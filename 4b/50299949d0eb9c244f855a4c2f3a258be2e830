@@ -1,0 +1,22 @@
+apps/packages/shared/src/email.ts
+  h_95aea6b4aa8772 28-29,31-32,34-53,56-57,60,62-63,65-67,89-90,94,96-112,115-116,120-121,123,134,137,143-153
+apps/services/core/src/routes/v1/admin/members.ts
+  h_95aea6b4aa8772 216
+apps/services/core/src/utils/signup-email.ts
+  h_95aea6b4aa8772 6,54,60
+apps/services/workers/src/email-worker.ts
+  h_95aea6b4aa8772 32
+nube-templates
+  h_95aea6b4aa8772 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4b50299949d0eb9c244f855a4c2f3a258be2e830",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
