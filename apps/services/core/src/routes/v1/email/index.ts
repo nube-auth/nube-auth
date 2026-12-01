@@ -24,6 +24,7 @@ import { Hono } from "hono";
 import { env } from "../../../config/env";
 import { getClientCountry, getClientIp } from "../../../middleware/rateLimit";
 import { ensureLicenseForApp } from "../../../utils/license";
+import { checkRedirectUri, NO_REDIRECT_URIS_MESSAGE } from "../../../utils/redirect-uri";
 import { enqueueSignupEmails } from "../../../utils/signup-email";
 
 const log = createLogger("email-routes");
@@ -176,6 +177,22 @@ router.post("/start", async (c: Context) => {
 			return c.json({ error: "App not found" }, 404);
 		}
 		const appName = app.name;
+
+		// The magic link redirects to redirectUrl with an exchange code, so it must be one the app
+		// registered, exactly as for OAuth return_to. Otherwise anyone could request a link for
+		// someone else's address and have the code sent to themselves.
+		if (redirectUrl !== undefined) {
+			const check =
+				typeof redirectUrl === "string"
+					? checkRedirectUri(app.redirect_uris, redirectUrl, { production: env.NODE_ENV === "production" })
+					: ({ ok: false, reason: "not_registered" } as const);
+			if (!check.ok) {
+				log.warn({ appId, redirectUrl, reason: check.reason }, "Email sign-in redirectUrl rejected");
+				return check.reason === "none_registered"
+					? c.json({ error: NO_REDIRECT_URIS_MESSAGE }, 403)
+					: c.json({ error: "redirectUrl is not registered for this app" }, 400);
+			}
+		}
 
 		// Check if email has verification record and is locked out
 		const emailVerification = await emailVerificationQueries.findByEmail(db, email);
@@ -371,6 +388,22 @@ router.post("/verify-magic", async (c: Context) => {
 		}
 
 		const db = getDb();
+
+		// Check the redirect again before creating a session: links issued before redirectUrl was
+		// checked at /start, or whose app has since removed that URI, must not deliver a code.
+		if (data.redirectUrl) {
+			const app = await appQueries.findByPublicId(db, data.appId);
+			const check = app
+				? checkRedirectUri(app.redirect_uris, data.redirectUrl, { production: env.NODE_ENV === "production" })
+				: ({ ok: false, reason: "not_registered" } as const);
+			if (!check.ok) {
+				log.warn(
+					{ appId: data.appId, redirectUrl: data.redirectUrl, reason: check.reason },
+					"Magic link redirectUrl rejected",
+				);
+				return c.json({ error: "Invalid or expired magic link" }, 400);
+			}
+		}
 
 		// Clean up any pending OTP verification for this email
 		const emailVerification = await emailVerificationQueries.findByEmail(db, data.email);

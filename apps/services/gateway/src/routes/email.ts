@@ -144,8 +144,10 @@ emailRoutes.post("/verify", async (c: Context) => {
  * Handle magic link click: verify token, create app session, and redirect with code
  */
 emailRoutes.get("/magic", async (c: Context) => {
+	// The link carries only the token. Where the code goes is the redirectUrl Core stored and
+	// checked against the app's registered URIs; a redirectUrl in the query is never used, or
+	// anyone could add one to a genuine link and receive the code.
 	const token = c.req.query("token");
-	const queryRedirectUrl = c.req.query("redirectUrl");
 
 	if (!token) {
 		return c.json({ error: "Missing token" }, 400);
@@ -166,7 +168,7 @@ emailRoutes.get("/magic", async (c: Context) => {
 		});
 
 		if (!response.ok()) {
-			const fallbackRedirect = queryRedirectUrl || env.FRONTEND_URL;
+			const fallbackRedirect = env.FRONTEND_URL;
 			if (fallbackRedirect) {
 				const delim = fallbackRedirect.includes("?") ? "&" : "?";
 				return c.redirect(`${fallbackRedirect}${delim}error=invalid_magic_link`);
@@ -212,7 +214,7 @@ emailRoutes.get("/magic", async (c: Context) => {
 			EXCHANGE_CODE_TTL,
 		);
 
-		const targetRedirect = data.redirectUrl || queryRedirectUrl || env.FRONTEND_URL;
+		const targetRedirect = data.redirectUrl || env.FRONTEND_URL;
 		const delim = targetRedirect.includes("?") ? "&" : "?";
 		return c.redirect(`${targetRedirect}${delim}code=${exchangeCode}`);
 	} catch (error) {
