@@ -22,6 +22,7 @@ import { TTL } from "../../../config/constants.js";
 import { env } from "../../../config/env";
 import { getClientCountry, getClientIp } from "../../../middleware/rateLimit";
 import { ensureLicenseForApp } from "../../../utils/license";
+import { checkRedirectUri, NO_REDIRECT_URIS_MESSAGE } from "../../../utils/redirect-uri.js";
 import { enqueueSignupEmails } from "../../../utils/signup-email.js";
 
 const log = createLogger("auth-routes");
@@ -53,15 +54,6 @@ async function deleteOAuthState(state: string): Promise<void> {
 	await cache.delete(`${OAUTH_STATE_PREFIX}${state}`);
 }
 
-function normalizeAppUri(uri: string): string {
-	try {
-		const url = new URL(uri);
-		return url.origin + url.pathname;
-	} catch {
-		return uri;
-	}
-}
-
 async function rejectUnregisteredReturnTo(
 	appId: string,
 	returnTo: string,
@@ -70,23 +62,15 @@ async function rejectUnregisteredReturnTo(
 	const app = await appQueries.findByPublicId(db, appId);
 	if (!app) return { status: 400, body: { error: "Unknown app_id" } };
 
-	const registered = (app.redirect_uris ?? []).map(normalizeAppUri);
-	const normalized = normalizeAppUri(returnTo);
-	if (registered.length === 0) {
-		if (env.NODE_ENV === "production") {
-			log.warn({ returnTo, appId }, "No redirect URIs registered for app — rejecting in production");
-			return {
-				status: 403,
-				body: { error: "No redirect URIs registered for this app. Configure them in the NubeAuth admin." },
-			};
-		}
-		return null;
+	const check = checkRedirectUri(app.redirect_uris, returnTo, { production: env.NODE_ENV === "production" });
+	if (check.ok) return null;
+	if (check.reason === "none_registered") {
+		log.warn({ returnTo, appId }, "No redirect URIs registered for app — rejecting in production");
+		return { status: 403, body: { error: NO_REDIRECT_URIS_MESSAGE } };
 	}
-	if (!registered.includes(normalized)) {
-		log.warn({ returnTo, registered, appId }, "return_to not in registered redirect URIs");
-		return { status: 400, body: { error: "return_to URI is not registered for this app_id" } };
-	}
-	return null;
+	log.warn({ returnTo, registered: app.redirect_uris, appId }, "return_to not in registered redirect URIs");
+	// The Gateway matches this exact message (routes/auth/oauth.ts).
+	return { status: 400, body: { error: "return_to URI is not registered for this app_id" } };
 }
 
 async function buildAdminEntitlements(userPublicId: string): Promise<SessionEntitlements> {
