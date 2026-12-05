@@ -232,16 +232,18 @@ export class DodoAdapter implements PaymentProviderAdapter {
 	private extractFromRefund(data: Record<string, unknown>): PaymentDetails {
 		const customer = data["customer"] as { customer_id?: string; email?: string } | undefined;
 		const metadata = (data["metadata"] as Record<string, string>) ?? {};
+		// Purchases are recorded under the payment ID, so report the refund under it too.
 		return {
-			transactionId: String(data["refund_id"] ?? ""),
+			transactionId: String(data["payment_id"] ?? data["refund_id"] ?? ""),
 			amount: Number(data["amount"] ?? 0),
 			currency: String(data["currency"] ?? "usd").toLowerCase(),
 			status: "refunded",
 			customerId: customer?.customer_id ?? "",
 			customerEmail: customer?.email ?? "",
-			metadata,
+			metadata: { ...metadata, refundId: String(data["refund_id"] ?? "") },
 		};
 	}
+
 	/**
 	 * Cancel a subscription via Dodo SDK.
 	 * If immediate=true, sets status to cancelled. Otherwise cancels at next billing date.
@@ -260,6 +262,22 @@ export class DodoAdapter implements PaymentProviderAdapter {
 			this.log.error(
 				{ err: serializeError(error as Error), subscriptionId },
 				"Failed to cancel Dodo subscription",
+			);
+			throw error;
+		}
+	}
+
+	/**
+	 * Undo a cancel-at-next-billing-date on a Dodo subscription.
+	 */
+	async resumeSubscription(subscriptionId: string): Promise<void> {
+		try {
+			await this.client.subscriptions.update(subscriptionId, { cancel_at_next_billing_date: false });
+			this.log.info({ subscriptionId }, "Dodo subscription resumed");
+		} catch (error) {
+			this.log.error(
+				{ err: serializeError(error as Error), subscriptionId },
+				"Failed to resume Dodo subscription",
 			);
 			throw error;
 		}

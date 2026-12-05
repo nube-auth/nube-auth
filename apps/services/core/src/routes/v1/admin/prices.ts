@@ -50,6 +50,11 @@ const CreatePriceSchema = z
 		trialDays: z.number().int().positive().optional().nullable(),
 		externalProvider: z.string().max(50).optional().nullable(),
 		externalPriceId: z.string().max(255).optional().nullable(),
+		// Free-form data for the app, such as { "macs": 2 }. Flat values only.
+		metadata: z
+			.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+			.optional()
+			.default({}),
 	})
 	.refine(
 		(data) => {
@@ -79,6 +84,7 @@ const UpdatePriceSchema = z.object({
 	externalProvider: z.string().max(50).optional().nullable(),
 	externalPriceId: z.string().max(255).optional().nullable(),
 	isActive: z.boolean().optional(),
+	metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
 });
 
 function formatPrice(price: typeof prices.$inferSelect, planPublicId: string) {
@@ -94,6 +100,7 @@ function formatPrice(price: typeof prices.$inferSelect, planPublicId: string) {
 		trialDays: price.trial_days,
 		externalProvider: price.external_provider,
 		externalPriceId: price.external_price_id,
+		metadata: price.metadata ?? {},
 		isActive: price.is_active,
 		createdAt: price.created_at.toISOString(),
 		updatedAt: price.updated_at.toISOString(),
@@ -140,6 +147,7 @@ pricesRouter.post("/", async (c: Context) => {
 				trial_days: validated.trialDays ?? null,
 				external_provider: validated.externalProvider ?? null,
 				external_price_id: validated.externalPriceId ?? null,
+				metadata: validated.metadata,
 			})
 			.returning();
 
@@ -276,6 +284,7 @@ pricesRouter.patch("/:priceId", async (c: Context) => {
 				external_provider: validated.externalProvider,
 				external_price_id: validated.externalPriceId,
 				is_active: validated.isActive,
+				metadata: validated.metadata,
 				updated_at: new Date(),
 			})
 			.where(eq(prices.id, existingPrice.id))

@@ -261,6 +261,9 @@ export const prices = pgTable(
 		currency: varchar("currency", { length: 3 }).notNull().default("usd"),
 		duration_days: integer("duration_days"), // License duration. NULL = perpetual/until canceled
 
+		// Free-form data for the app, such as { "macs": 2 }. Sent with licence events.
+		metadata: jsonb("metadata").notNull().default({}),
+
 		// Trial
 		trial_enabled: boolean("trial_enabled").notNull().default(false),
 		trial_days: integer("trial_days"), // Trial period in days (requires trial_enabled=true)
@@ -309,6 +312,10 @@ export const apps = pgTable(
 		cors_origins: text("cors_origins").array().notNull().default(sql`'{}'::text[]`),
 		session_ttl_days: smallint("session_ttl_days").notNull().default(28),
 		licensing_required: boolean("licensing_required").notNull().default(false),
+		// When true, a user can hold several licences in this app at once: every purchase or
+		// subscription gets its own licence instead of replacing the user's one licence.
+		// The app decides what several licences mean (for example, adding up seats).
+		multiple_licenses: boolean("multiple_licenses").notNull().default(false),
 		default_plan_id: integer("default_plan_id"),
 		is_active: boolean("is_active").notNull().default(true),
 		is_test: boolean("is_test").notNull().default(false),
@@ -356,7 +363,8 @@ export const auth_codes = pgTable(
 /**
  * Licenses table (Access Control)
  * Can they access the app? The artifact the SDK checks.
- * One active license per user per app.
+ * One license per user per app, unless the app allows multiple licenses: then each
+ * subscription, one-time purchase or grant has its own license, told apart by source_ref.
  */
 export const licenses = pgTable(
 	"licenses",
@@ -381,7 +389,12 @@ export const licenses = pgTable(
 
 		// Source
 		source: varchar("source", { length: 20 }).notNull().default("purchase"),
-		// 'purchase' | 'admin_grant' | 'auto_free' | 'invitation' | 'webhook'
+		// 'purchase' | 'admin_grant' | 'app_grant' | 'auto_free' | 'invitation' | 'webhook'
+
+		// What this license belongs to, so several can exist per user and app.
+		// '' for an app's single license; otherwise 'subscription:<config id>:<provider subscription id>',
+		// 'purchase:<purchase public id>' or 'grant:<license public id>'.
+		source_ref: varchar("source_ref", { length: 255 }).notNull().default(""),
 
 		// Metadata
 		max_activations: integer("max_activations"), // NULL = unlimited. Max concurrent devices/seats.
@@ -392,7 +405,7 @@ export const licenses = pgTable(
 		deleted_at: timestamp("deleted_at"),
 	},
 	(table) => [
-		unique("licenses_user_app_unique").on(table.user_id, table.app_id),
+		unique("licenses_user_app_source_ref_unique").on(table.user_id, table.app_id, table.source_ref),
 		index("licenses_user_id_idx").on(table.user_id),
 		index("licenses_app_id_idx").on(table.app_id),
 		index("licenses_plan_id_idx").on(table.plan_id),

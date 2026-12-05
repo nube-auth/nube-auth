@@ -4,13 +4,20 @@ import {
 	appQueries,
 	auditLogQueries,
 	getDb,
+	licenseQueries,
 	planQueries,
 	projectMemberQueries,
 	projectQueries,
 	protectSecret,
 	userQueries,
 } from "@nube-auth/db";
-import { CreateAppRequestSchema, createId, idPatterns, serializeError } from "@nube-auth/shared";
+import {
+	CreateAppRequestSchema,
+	createId,
+	idPatterns,
+	serializeError,
+	UpdateAppRequestSchema,
+} from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { requiredParam } from "../../../../utils/route-param.js";
@@ -47,6 +54,8 @@ recordRoutes.get("/:projectId/apps", async (c: Context) => {
 				name: app.name,
 				slug: app.slug,
 				...(app.description != null ? { description: app.description } : {}),
+				icon: app.icon,
+				multipleLicenses: app.multiple_licenses,
 				enabledProviders: app.enabled_providers || [],
 				createdAt: new Date(app.created_at).toISOString(),
 				updatedAt: new Date(app.updated_at).toISOString(),
@@ -201,6 +210,7 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 			name: body.name,
 			slug: appSlug,
 			description: body.description || null,
+			...(body.icon ? { icon: body.icon } : {}),
 			enabled_providers: body.enabledProviders,
 			client_secret_hash: protectedClientSecret.hash,
 			client_secret_enc: protectedClientSecret.enc,
@@ -214,6 +224,7 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 			allowed_hosts: body.allowedHosts || [],
 			session_ttl_days: body.sessionTtlDays ?? 28,
 			licensing_required: body.requiresLicensing,
+			multiple_licenses: body.multipleLicenses,
 			is_active: true,
 		});
 
@@ -257,6 +268,7 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 					slug: appSlug,
 					description: body.description,
 					requiresLicensing: body.requiresLicensing,
+					multipleLicenses: body.multipleLicenses,
 				},
 				ip_address: c.req.header("X-Forwarded-For") || c.req.header("X-Real-IP") || null,
 			});
@@ -336,17 +348,23 @@ recordRoutes.patch("/:projectId/apps/:appId", async (c: Context) => {
 	try {
 		const projectId = requiredParam(c, "projectId");
 		const appId = requiredParam(c, "appId");
-		const { name, slug, description, enabledProviders, redirectUris, allowedHosts, corsOrigins, sessionTtlDays } =
-			(await c.req.json()) as {
-				name?: string;
-				slug?: string;
-				description?: string;
-				enabledProviders?: string[];
-				redirectUris?: string[];
-				allowedHosts?: string[];
-				corsOrigins?: string[];
-				sessionTtlDays?: number;
-			};
+		const parsed = UpdateAppRequestSchema.safeParse(await c.req.json());
+		if (!parsed.success) {
+			return c.json({ error: "Invalid request body", details: parsed.error.flatten().fieldErrors }, 400);
+		}
+		const {
+			name,
+			slug,
+			description,
+			icon,
+			enabledProviders,
+			redirectUris,
+			allowedHosts,
+			corsOrigins,
+			sessionTtlDays,
+			requiresLicensing,
+			multipleLicenses,
+		} = parsed.data;
 
 		if (!appId || !idPatterns.app.test(appId)) {
 			return c.json({ error: "Invalid appId" }, 400);
@@ -388,12 +406,41 @@ recordRoutes.patch("/:projectId/apps/:appId", async (c: Context) => {
 			}
 		}
 
-		// Update app basic fields
-		const updateData: Record<string, any> = {};
+		if (slug !== undefined && slug !== app.slug) {
+			const taken = await appQueries.findByProjectAndSlug(db, app.project_id, slug);
+			if (taken && taken.id !== app.id) {
+				return c.json(
+					{ error: "An app with this slug already exists in this project. Please choose a different one." },
+					409,
+				);
+			}
+		}
+
+		// Update app basic fields. updated_at is always set, so a PATCH of security fields
+		// alone still has something to write here.
+		const updateData: Record<string, any> = { updated_at: new Date() };
 		if (name !== undefined) updateData["name"] = name;
 		if (slug !== undefined) updateData["slug"] = slug;
-		if (description !== undefined) updateData["description"] = description;
+		if (description !== undefined) updateData["description"] = description || null;
+		if (icon !== undefined) updateData["icon"] = icon;
 		if (enabledProviders !== undefined) updateData["enabled_providers"] = enabledProviders;
+		if (requiresLicensing !== undefined) updateData["licensing_required"] = requiresLicensing;
+		if (multipleLicenses !== undefined) {
+			// Turning it off would leave users with several licenses in an app that expects one.
+			if (
+				!multipleLicenses &&
+				app.multiple_licenses &&
+				(await licenseQueries.countWithSourceRef(db, app.id)) > 0
+			) {
+				return c.json(
+					{
+						error: "Users already hold multiple licenses in this app, so it can't go back to one license each",
+					},
+					409,
+				);
+			}
+			updateData["multiple_licenses"] = multipleLicenses;
+		}
 
 		const results = await appQueries.update(db, app.id, updateData);
 		let updated = results;
@@ -428,6 +475,31 @@ recordRoutes.patch("/:projectId/apps/:appId", async (c: Context) => {
 				"Failed to invalidate app security settings cache",
 			);
 		});
+
+		const licensingChanges: Record<string, unknown> = {};
+		if (requiresLicensing !== undefined && requiresLicensing !== app.licensing_required) {
+			licensingChanges["requiresLicensing"] = { from: app.licensing_required, to: requiresLicensing };
+		}
+		if (multipleLicenses !== undefined && multipleLicenses !== app.multiple_licenses) {
+			licensingChanges["multipleLicenses"] = { from: app.multiple_licenses, to: multipleLicenses };
+		}
+		if (Object.keys(licensingChanges).length > 0) {
+			try {
+				await auditLogQueries.create(db, {
+					public_id: createId("auditLog"),
+					user_id: user.id,
+					project_id: app.project_id,
+					app_id: app.id,
+					action: "app.updated",
+					entity_type: "app",
+					entity_id: app.public_id,
+					changes: licensingChanges,
+					ip_address: c.req.header("X-Forwarded-For") || c.req.header("X-Real-IP") || null,
+				});
+			} catch (auditError) {
+				log.error({ err: serializeError(auditError as Error) }, "Failed to create audit log");
+			}
+		}
 
 		// Get project for response
 		const projectForResponse = await projectQueries.findByInternalId_(db, updated.project_id);

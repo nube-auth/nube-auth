@@ -7,6 +7,7 @@ import {
 	Button,
 	Card,
 	CardBody,
+	Checkbox,
 	Heading,
 	Icon,
 	IconType,
@@ -22,6 +23,7 @@ import {
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { IconPicker } from "../components/IconPicker";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
 import config from "../config";
@@ -48,10 +50,13 @@ export function AppSettingsPage() {
 			name: app.name,
 			slug: app.slug,
 			description: app.description,
+			icon: app.icon || "dashboard",
 			redirectUris: app.redirectUris || [],
 			allowedHosts: app.allowedHosts || [],
 			sessionTtlDays: app.sessionTtlDays || 30,
 			corsOrigins: app.corsOrigins || [],
+			requiresLicensing: app.requiresLicensing ?? false,
+			multipleLicenses: app.multipleLicenses ?? false,
 		});
 	}
 
@@ -124,16 +129,28 @@ export function AppSettingsPage() {
 			name: formData.name,
 			slug: formData.slug,
 			description: formData.description ?? undefined,
+			icon: formData.icon,
 			redirectUris: (formData.redirectUris || []).filter((uri: string) => uri.trim()),
 			allowedHosts: (formData.allowedHosts || []).filter((host: string) => host.trim()),
 			sessionTtlDays: formData.sessionTtlDays || 30,
-			corsOrigins: formData.corsOrigins || [],
+			corsOrigins: (formData.corsOrigins || []).filter((origin: string) => origin.trim()),
+			requiresLicensing: formData.requiresLicensing,
+			multipleLicenses: formData.multipleLicenses,
 		};
 
 		try {
 			await updateAppMutation.mutateAsync(dataToSend);
 			showToast("Settings saved successfully", "success");
 		} catch (error) {
+			// The server can refuse a change (for example, turning off several licenses per user
+			// while users hold several); show the saved state again rather than the refused one.
+			if (app) {
+				setFormData((prev) => ({
+					...prev,
+					requiresLicensing: app.requiresLicensing ?? false,
+					multipleLicenses: app.multipleLicenses ?? false,
+				}));
+			}
 			showToast(error instanceof Error ? error.message : "Failed to save settings", "error");
 		} finally {
 			setIsSaving(false);
@@ -180,6 +197,7 @@ export function AppSettingsPage() {
 				<TabsList>
 					<TabsItem value="general">General</TabsItem>
 					<TabsItem value="authentication">Authentication</TabsItem>
+					<TabsItem value="licensing">Licensing</TabsItem>
 					<TabsItem value="danger">Danger Zone</TabsItem>
 				</TabsList>
 
@@ -241,6 +259,15 @@ export function AppSettingsPage() {
 										Optional description for internal reference
 									</Text>
 								</div>
+
+								<div className="space-y-1.5">
+									<Label>App Icon</Label>
+									<IconPicker
+										selectedIconId={formData.icon || "dashboard"}
+										onSelect={(icon) => setFormData((prev) => ({ ...prev, icon }))}
+										label=""
+									/>
+								</div>
 							</CardBody>
 						</Card>
 
@@ -262,6 +289,37 @@ export function AppSettingsPage() {
 				{/* Authentication Tab */}
 				<TabsPanel value="authentication">
 					<form onSubmit={handleSave} className="space-y-6">
+						<Card>
+							<CardBody className="space-y-5">
+								<Heading level={3} size="sm">
+									Sessions
+								</Heading>
+								<div className="space-y-1.5">
+									<Label htmlFor="sessionTtlDays">Session length (days)</Label>
+									<Input
+										id="sessionTtlDays"
+										name="sessionTtlDays"
+										type="number"
+										min={1}
+										max={365}
+										value={formData.sessionTtlDays ?? ""}
+										onChange={handleInputChange}
+									/>
+									<Text className="text-muted text-xs">
+										How long a user stays signed in to this app, from 1 to 365 days. Sign-in
+										providers are chosen on the{" "}
+										<Link
+											to={`/projects/${projectId}/apps/${appId}/oauth`}
+											className="text-primary"
+										>
+											OAuth page
+										</Link>
+										.
+									</Text>
+								</div>
+							</CardBody>
+						</Card>
+
 						<Card>
 							<CardBody className="space-y-5">
 								<div>
@@ -399,6 +457,82 @@ export function AppSettingsPage() {
 									<Icon icon={IconType.Add} size={14} />
 									Add CORS Origin
 								</Button>
+							</CardBody>
+						</Card>
+
+						<div className="flex gap-3">
+							<Button type="submit" disabled={isSaving || updateAppMutation.isPending}>
+								{isSaving || updateAppMutation.isPending ? "Saving..." : "Save Changes"}
+							</Button>
+							<Button
+								type="button"
+								variant="secondary"
+								onClick={() => navigate(`/projects/${projectId}/apps/${appId}`)}
+							>
+								Cancel
+							</Button>
+						</div>
+					</form>
+				</TabsPanel>
+
+				{/* Licensing Tab */}
+				<TabsPanel value="licensing">
+					<form onSubmit={handleSave} className="space-y-6">
+						<Card>
+							<CardBody className="space-y-5">
+								<Heading level={3} size="sm">
+									Licensing
+								</Heading>
+
+								<div className="space-y-1.5">
+									<Label className="flex items-center gap-3 cursor-pointer">
+										<Checkbox
+											checked={!!formData.requiresLicensing}
+											onCheckedChange={(checked) =>
+												setFormData((prev) => ({
+													...prev,
+													requiresLicensing: checked === true,
+												}))
+											}
+										/>
+										<span className="font-semibold">Licensing & payments</span>
+									</Label>
+									<Text className="text-muted text-xs">
+										When on, each user gets the app's default plan the first time they sign in.
+										Plans, prices and licenses are managed on{" "}
+										<Link
+											to={`/projects/${projectId}/apps/${appId}/licenses`}
+											className="text-primary"
+										>
+											Licenses & Plans
+										</Link>
+										.
+									</Text>
+								</div>
+
+								<div className="space-y-1.5">
+									<Label className="flex items-center gap-3 cursor-pointer">
+										<Checkbox
+											checked={!!formData.multipleLicenses}
+											onCheckedChange={(checked) =>
+												setFormData((prev) => ({ ...prev, multipleLicenses: checked === true }))
+											}
+										/>
+										<span className="font-semibold">Allow several licenses per user</span>
+									</Label>
+									<Text className="text-muted text-xs">
+										Each purchase or subscription gets a license of its own, so a user can hold
+										several at once, such as a product license and an add-on subscription. Renewals,
+										cancellations and refunds change only the license they belong to, and webhooks
+										name it. Your app decides what the licenses add up to. When off, a user has one
+										license and a new purchase replaces it.
+									</Text>
+									{app.multipleLicenses && (
+										<Alert variant="warning">
+											This can't be turned off once users hold several licenses in this app.
+										</Alert>
+									)}
+								</div>
 							</CardBody>
 						</Card>
 

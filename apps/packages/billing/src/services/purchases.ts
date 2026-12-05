@@ -52,7 +52,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		// Get app internal ID
 		const app = await db.query.apps.findFirst({
 			where: eq(apps.public_id, appPublicId),
-			columns: { id: true },
+			columns: { id: true, multiple_licenses: true },
 		});
 
 		if (!app) {
@@ -88,11 +88,13 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		let price:
 			| {
 					id: number;
+					public_id: string;
 					interval: string | null;
 					amount_cents: number;
 					currency: string;
 					duration_days: number | null;
 					billing_type: string | null;
+					metadata: unknown;
 			  }
 			| undefined;
 		if (pricePublicId) {
@@ -104,11 +106,13 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 					and(eqCol(p.plan_id, plan.id), eqCol(p.external_provider, provider), eqCol(p.is_active, true)),
 				columns: {
 					id: true,
+					public_id: true,
 					interval: true,
 					amount_cents: true,
 					currency: true,
 					duration_days: true,
 					billing_type: true,
+					metadata: true,
 				},
 			});
 		}
@@ -219,36 +223,63 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			validUntil = ONE_TIME_EXPIRY;
 		}
 
-		// Upsert license (update if exists for this user+app, create if not)
-		const existingLicense = await db.query.licenses.findFirst({
-			where: sql`${licenses.user_id} = ${user.id} AND ${licenses.app_id} = ${app.id}`,
-			columns: { id: true, public_id: true, plan_id: true, status: true, valid_until: true },
-		});
+		// Which license this payment belongs to.
+		// - Apps with one license per user: always that license (sourceRef '').
+		// - Apps with multiple licenses: one license per subscription, or per one-time purchase.
+		//   A retried webhook for a payment already recorded goes to the license it was recorded on.
+		let sourceRef = "";
+		if (app.multiple_licenses) {
+			sourceRef = paymentDetails.subscriptionId
+				? `subscription:${providerConfigId}:${paymentDetails.subscriptionId}`
+				: `purchase:${purchase.public_id}`;
+			const recorded = await db.query.payment_transactions.findFirst({
+				where: (t, { and, eq: eqCol }) =>
+					and(
+						eqCol(t.provider_config_id, providerConfigId),
+						eqCol(t.provider_transaction_id, paymentDetails.transactionId),
+					),
+				columns: { license_id: true },
+			});
+			if (recorded) {
+				const recordedLicense = await db.query.licenses.findFirst({
+					where: eq(licenses.id, recorded.license_id),
+					columns: { source_ref: true },
+				});
+				if (recordedLicense) sourceRef = recordedLicense.source_ref;
+			}
+		}
+
+		const findLicense = () =>
+			db.query.licenses.findFirst({
+				where: sql`${licenses.user_id} = ${user.id} AND ${licenses.app_id} = ${app.id} AND ${licenses.source_ref} = ${sourceRef}`,
+			});
+
+		const updateLicense = async (licenseId: number) => {
+			const [updated] = await db
+				.update(licenses)
+				.set({
+					plan_id: plan.id,
+					price_id: price.id,
+					status: "active",
+					valid_until: validUntil,
+					deleted_at: null,
+					updated_at: new Date(),
+				})
+				.where(eq(licenses.id, licenseId))
+				.returning();
+			if (!updated) throw new Error("Failed to update license");
+			return updated;
+		};
+
+		const existingLicense = await findLicense();
 
 		let license: typeof licenses.$inferSelect;
 		let createdLicense = false;
 
 		if (existingLicense) {
-			// Update existing license
-			const [updatedLicense] = await db
-				.update(licenses)
-				.set({
-					plan_id: plan.id,
-					status: "active",
-					valid_until: validUntil,
-					updated_at: new Date(),
-				})
-				.where(eq(licenses.id, existingLicense.id))
-				.returning();
-
-			if (!updatedLicense) {
-				throw new Error("Failed to update license");
-			}
-
-			license = updatedLicense;
-
+			license = await updateLicense(existingLicense.id);
 			log.info(
-				{ licenseId: license.public_id, userId: userPublicId, appId: appPublicId },
+				{ licenseId: license.public_id, userId: userPublicId, appId: appPublicId, sourceRef },
 				"License updated via purchase",
 			);
 		} else {
@@ -261,8 +292,10 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 						user_id: user.id,
 						app_id: app.id,
 						plan_id: plan.id,
+						price_id: price.id,
 						status: "active",
 						valid_until: validUntil,
+						source_ref: sourceRef,
 					})
 					.returning();
 
@@ -271,51 +304,28 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				}
 
 				license = newLicense;
-
-				log.info({ licenseId: license.public_id, userId: userPublicId, appId: appPublicId }, "License created");
-
 				createdLicense = true;
+
+				log.info(
+					{ licenseId: license.public_id, userId: userPublicId, appId: appPublicId, sourceRef },
+					"License created",
+				);
 			} catch (error) {
 				// Handle unique constraint violation (race condition with parallel webhooks)
-				if ((error as any)?.code === "23505" && (error as any)?.constraint === "licenses_user_app_unique") {
+				if (
+					(error as any)?.code === "23505" &&
+					(error as any)?.constraint === "licenses_user_app_source_ref_unique"
+				) {
 					log.info(
-						{ userId: userPublicId, appId: appPublicId },
-						"License already exists (created by parallel webhook), fetching existing license",
+						{ userId: userPublicId, appId: appPublicId, sourceRef },
+						"License already exists (created by parallel webhook), updating it",
 					);
-
-					// Fetch the license that was created by the other webhook
-					const raceLicense = await db.query.licenses.findFirst({
-						where: sql`${licenses.user_id} = ${user.id} AND ${licenses.app_id} = ${app.id}`,
-					});
-
+					const raceLicense = await findLicense();
 					if (!raceLicense) {
 						throw new Error("License not found after race condition");
 					}
-
-					// Update it with the current plan/validity
-					const [updatedRaceLicense] = await db
-						.update(licenses)
-						.set({
-							plan_id: plan.id,
-							status: "active",
-							valid_until: validUntil,
-							updated_at: new Date(),
-						})
-						.where(eq(licenses.id, raceLicense.id))
-						.returning();
-
-					if (!updatedRaceLicense) {
-						throw new Error("Failed to update license after race condition");
-					}
-
-					license = updatedRaceLicense;
-
-					log.info(
-						{ licenseId: license.public_id, userId: userPublicId, appId: appPublicId },
-						"License updated after race condition",
-					);
+					license = await updateLicense(raceLicense.id);
 				} else {
-					// Re-throw if it's a different error
 					throw error;
 				}
 			}
@@ -485,10 +495,14 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				try {
 					await fireWebhookEvent(db, app.id, subscriptionEvent, {
 						subscriptionId: subscription.public_id,
+						providerSubscriptionId: paymentDetails.subscriptionId,
 						licenseId: license.public_id,
 						appId: appPublicId,
 						userId: userPublicId,
 						planId: planPublicId,
+						priceId: price.public_id,
+						priceMetadata: price.metadata ?? {},
+						purchaseId: purchase.public_id,
 						status: subscription.status,
 						billingInterval: subscription.billing_interval,
 						billingPeriodStart: subscription.billing_period_start
@@ -524,6 +538,9 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				appId: appPublicId,
 				userId: userPublicId,
 				planId: planPublicId,
+				priceId: price.public_id,
+				priceMetadata: price.metadata ?? {},
+				purchaseId: purchase.public_id,
 				status: "active",
 				validUntil: validUntil.toISOString(),
 				transactionId: paymentDetails.transactionId,

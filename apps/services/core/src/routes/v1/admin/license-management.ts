@@ -120,16 +120,25 @@ licenseManagementRouter.post("/grant", async (c: Context) => {
 			validUntil = new Date(Date.now() + validated.durationDays * 24 * 60 * 60 * 1000);
 		}
 
-		const license = await licenseQueries.upsert(db, user.id, app.id, {
-			public_id: createId("license"),
-			plan_id: plan.id,
-			price_id: priceRow?.id ?? null,
-			status: "active",
-			source: validated.source,
-			valid_until: validUntil,
-			max_activations: validated.maxActivations ?? null,
-			metadata: validated.note ? { note: validated.note } : null,
-		});
+		// With multiple licenses a grant is a license of its own, so it never replaces one
+		// that was paid for.
+		const grantedId = createId("license");
+		const license = await licenseQueries.upsert(
+			db,
+			user.id,
+			app.id,
+			{
+				public_id: grantedId,
+				plan_id: plan.id,
+				price_id: priceRow?.id ?? null,
+				status: "active",
+				source: validated.source,
+				valid_until: validUntil,
+				max_activations: validated.maxActivations ?? null,
+				metadata: validated.note ? { note: validated.note } : null,
+			},
+			app.multiple_licenses ? `grant:${grantedId}` : "",
+		);
 
 		// Write history
 		const adminUser = await userQueries.findByPublicId(db, adminUserId);

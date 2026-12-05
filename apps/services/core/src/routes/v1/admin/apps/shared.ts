@@ -16,6 +16,7 @@ export function appSettingsResponse(
 		name: string;
 		slug: string;
 		description: string | null;
+		icon: string;
 		redirect_uris: string[];
 		allowed_hosts: string[];
 		cors_origins: string[];
@@ -24,6 +25,7 @@ export function appSettingsResponse(
 		session_ttl_days: number;
 		enabled_providers: string[];
 		licensing_required: boolean;
+		multiple_licenses: boolean;
 		created_at: Date;
 		updated_at: Date;
 	},
@@ -36,6 +38,7 @@ export function appSettingsResponse(
 		name: app.name,
 		slug: app.slug,
 		description: presentDescription(app.description),
+		icon: app.icon,
 		redirectUris: app.redirect_uris,
 		allowedHosts: app.allowed_hosts,
 		corsOrigins: app.cors_origins,
@@ -44,6 +47,7 @@ export function appSettingsResponse(
 		sessionTtlDays: app.session_ttl_days,
 		enabledProviders: app.enabled_providers,
 		requiresLicensing: app.licensing_required,
+		multipleLicenses: app.multiple_licenses,
 		createdAt: new Date(app.created_at).toISOString(),
 		updatedAt: new Date(app.updated_at).toISOString(),
 		...extras,

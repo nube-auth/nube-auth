@@ -15,6 +15,8 @@ export * from "./outbound-events.js";
 export * from "./queue.js";
 // License manager
 export * from "./services/license-manager.js";
+// Payment adapter for a stored provider configuration
+export * from "./services/provider-adapter-for-config.js";
 // Provider routing
 export * from "./services/provider-selector.js";
 // Purchases service

@@ -1,3 +1,5 @@
+import { fireWebhookEvent } from "@nube-auth/billing";
+import { forgetUserAppCache } from "@nube-auth/cache";
 import {
 	and,
 	appQueries,
@@ -5,6 +7,7 @@ import {
 	getDb,
 	inArray,
 	isNull,
+	licenseHistoryQueries,
 	licenseQueries,
 	planQueries,
 	plans,
@@ -17,7 +20,16 @@ import {
 import { createId, createLogger, idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
 import { requiredParam } from "../../utils/route-param.js";
+import {
+	canCancel,
+	cancelSubscription,
+	canResume,
+	describeSubscription,
+	pickSubscription,
+	resumeSubscription,
+} from "../../utils/subscription-actions.js";
 
 const log = createLogger("edge-routes");
 export const edgeRoutes = new Hono();
@@ -235,6 +247,7 @@ edgeRoutes.get("/apps/:appId/plans/:planId/prices", async (c: Context) => {
 			currency: price.currency,
 			trialEnabled: price.trial_enabled,
 			trialDays: price.trial_days ?? null,
+			metadata: price.metadata ?? {},
 		})),
 	});
 });
@@ -296,22 +309,17 @@ edgeRoutes.get("/apps/:appId/users", async (c: Context) => {
 	return c.json({ users: listed, total, page, limit, hasMore: offset + limit < total });
 });
 
-edgeRoutes.get("/apps/:appId/users/:userId/license", async (c: Context) => {
-	const userPublicId = requiredParam(c, "userId");
-	if (!idPatterns.user.test(userPublicId)) return c.json({ error: "Invalid userId" }, 400);
-	const db = getDb();
-	const app = await loadApp(requiredParam(c, "appId"));
-	if (!app) return c.json({ error: "App not found" }, 404);
-	const user = await userQueries.findByPublicId(db, userPublicId);
-	if (!user) return c.json({ error: "User not found" }, 404);
-	const license = await licenseQueries.findByUserAndApp(db, user.id, app.id);
-	if (!license) return c.json({ error: "No license found for this user" }, 404);
+/** A license as the app backend sees it: plan, price (with its metadata) and subscription. */
+async function describeLicense(
+	db: ReturnType<typeof getDb>,
+	license: NonNullable<Awaited<ReturnType<typeof licenseQueries.findByInternalId_>>>,
+) {
 	const price = license.price_id ? await priceQueries.findByInternalId_(db, license.price_id) : null;
 	const plan = price
 		? await planQueries.findByInternalId_(db, price.plan_id)
 		: await planQueries.findByInternalId_(db, license.plan_id);
-	const subscription = await subscriptionQueries.findActiveByUserAndApp(db, user.id, app.id);
-	return c.json({
+	const subscription = (await subscriptionQueries.findByLicenseId(db, license.id))[0] ?? null;
+	return {
 		licenseId: license.public_id,
 		status: license.status,
 		source: license.source ?? null,
@@ -326,16 +334,191 @@ edgeRoutes.get("/apps/:appId/users/:userId/license", async (c: Context) => {
 					features: (plan.features as Record<string, unknown>) ?? {},
 				}
 			: null,
+		price: price
+			? {
+					priceId: price.public_id,
+					billingType: price.billing_type,
+					interval: price.interval ?? null,
+					metadata: price.metadata ?? {},
+				}
+			: null,
 		subscription: subscription
 			? {
+					subscriptionId: subscription.public_id,
 					status: subscription.status,
 					billingInterval: subscription.billing_interval ?? null,
 					periodEnd: subscription.billing_period_end
 						? new Date(subscription.billing_period_end).toISOString()
 						: null,
+					cancelAtPeriodEnd: subscription.cancel_at_period_end,
 				}
 			: null,
+	};
+}
+
+async function loadAppAndUser(c: Context) {
+	const userPublicId = requiredParam(c, "userId");
+	if (!idPatterns.user.test(userPublicId)) return { error: c.json({ error: "Invalid userId" }, 400) };
+	const db = getDb();
+	const app = await loadApp(requiredParam(c, "appId"));
+	if (!app) return { error: c.json({ error: "App not found" }, 404) };
+	const user = await userQueries.findByPublicId(db, userPublicId);
+	if (!user) return { error: c.json({ error: "User not found" }, 404) };
+	return { db, app, user };
+}
+
+/** The user's license. With multiple licenses, the primary one; use /licenses for all of them. */
+edgeRoutes.get("/apps/:appId/users/:userId/license", async (c: Context) => {
+	const loaded = await loadAppAndUser(c);
+	if ("error" in loaded) return loaded.error;
+	const { db, app, user } = loaded;
+	const license = await licenseQueries.findByUserAndApp(db, user.id, app.id);
+	if (!license) return c.json({ error: "No license found for this user" }, 404);
+	return c.json(await describeLicense(db, license));
+});
+
+/** Every license the user holds in this app. */
+edgeRoutes.get("/apps/:appId/users/:userId/licenses", async (c: Context) => {
+	const loaded = await loadAppAndUser(c);
+	if ("error" in loaded) return loaded.error;
+	const { db, app, user } = loaded;
+	const all = await licenseQueries.findAllByUserAndApp(db, user.id, app.id);
+	return c.json({
+		multipleLicenses: app.multiple_licenses,
+		licenses: await Promise.all(all.map((license) => describeLicense(db, license))),
 	});
+});
+
+const GrantSchema = z.object({
+	planId: z.string().min(1),
+	priceId: z.string().min(1).optional(),
+	durationDays: z.number().int().min(1).max(3650),
+	maxActivations: z.number().int().min(1).optional(),
+	note: z.string().max(500).optional(),
+});
+
+/**
+ * Grant the user a license for a set number of days, with no payment: for example free
+ * months that come with a purchase. Only for apps with multiple licenses, so a grant is
+ * always its own license and never replaces one that was paid for.
+ */
+edgeRoutes.post("/apps/:appId/users/:userId/licenses", async (c: Context) => {
+	try {
+		const loaded = await loadAppAndUser(c);
+		if ("error" in loaded) return loaded.error;
+		const { db, app, user } = loaded;
+		if (!app.multiple_licenses) {
+			return c.json({ error: "Granting licenses needs an app that allows multiple licenses" }, 400);
+		}
+
+		const body = GrantSchema.parse(await c.req.json());
+		const plan = await planQueries.findByPublicId(db, body.planId);
+		if (!plan || plan.app_id !== app.id) return c.json({ error: "Plan not found" }, 404);
+		const price = body.priceId ? await priceQueries.findByPublicId(db, body.priceId) : null;
+		if (body.priceId && (!price || price.plan_id !== plan.id)) return c.json({ error: "Price not found" }, 404);
+
+		const licensePublicId = createId("license");
+		const validUntil = new Date(Date.now() + body.durationDays * 24 * 60 * 60 * 1000);
+		const license = await licenseQueries.create(db, {
+			public_id: licensePublicId,
+			user_id: user.id,
+			app_id: app.id,
+			plan_id: plan.id,
+			price_id: price?.id ?? null,
+			status: "active",
+			valid_until: validUntil,
+			source: "app_grant",
+			source_ref: `grant:${licensePublicId}`,
+			max_activations: body.maxActivations ?? null,
+			metadata: body.note ? { note: body.note } : null,
+		});
+
+		await licenseHistoryQueries.create(db, {
+			public_id: createId("licenseHistory"),
+			license_id: license.id,
+			change_type: "created",
+			old_value: null,
+			new_value: { plan_id: plan.id, status: "active", valid_until: validUntil.toISOString() },
+			reason: "app_grant",
+			changed_by_system: true,
+			notes: body.note ?? null,
+		});
+
+		try {
+			await fireWebhookEvent(db, app.id, "license.created", {
+				licenseId: license.public_id,
+				appId: app.public_id,
+				userId: user.public_id,
+				planId: plan.public_id,
+				priceId: price?.public_id ?? null,
+				priceMetadata: price?.metadata ?? {},
+				status: "active",
+				source: "app_grant",
+				validUntil: validUntil.toISOString(),
+			});
+		} catch (webhookEventError) {
+			log.error(
+				{ err: serializeError(webhookEventError as Error), licenseId: license.public_id },
+				"Failed to emit license.created outbound event",
+			);
+		}
+
+		await forgetUserAppCache(user.public_id, app.public_id);
+		return c.json(await describeLicense(db, license), 201);
+	} catch (error) {
+		if (error instanceof z.ZodError) return c.json({ error: "Invalid request", details: error.issues }, 400);
+		log.error({ err: serializeError(error as Error) }, "Grant license error");
+		return c.json({ error: "Failed to grant license" }, 500);
+	}
+});
+
+/** Every subscription the user has in this app. */
+edgeRoutes.get("/apps/:appId/users/:userId/subscriptions", async (c: Context) => {
+	const loaded = await loadAppAndUser(c);
+	if ("error" in loaded) return loaded.error;
+	const { db, app, user } = loaded;
+	const all = await subscriptionQueries.findAllByUserAndApp(db, user.id, app.id);
+	return c.json({ subscriptions: await Promise.all(all.map((sub) => describeSubscription(db, sub))) });
+});
+
+/** Cancel one subscription at the payment provider, at the end of the paid period. */
+edgeRoutes.post("/apps/:appId/users/:userId/subscriptions/:subscriptionId/cancel", async (c: Context) => {
+	try {
+		const loaded = await loadAppAndUser(c);
+		if ("error" in loaded) return loaded.error;
+		const { db, app, user } = loaded;
+		const body = z.object({ reason: z.string().max(500).optional() }).parse(await c.req.json().catch(() => ({})));
+		const picked = await pickSubscription(db, app, user, requiredParam(c, "subscriptionId"), canCancel);
+		if ("error" in picked) return c.json({ error: picked.error }, picked.status);
+		const result = await cancelSubscription(db, {
+			app,
+			user,
+			sub: picked.sub,
+			...(body.reason ? { reason: body.reason } : {}),
+			actor: "app",
+		});
+		return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
+	} catch (error) {
+		if (error instanceof z.ZodError) return c.json({ error: "Invalid request", details: error.issues }, 400);
+		log.error({ err: serializeError(error as Error) }, "Cancel subscription error");
+		return c.json({ error: "Failed to cancel subscription" }, 500);
+	}
+});
+
+/** Undo a cancellation before the paid period ends. */
+edgeRoutes.post("/apps/:appId/users/:userId/subscriptions/:subscriptionId/resume", async (c: Context) => {
+	try {
+		const loaded = await loadAppAndUser(c);
+		if ("error" in loaded) return loaded.error;
+		const { db, app, user } = loaded;
+		const picked = await pickSubscription(db, app, user, requiredParam(c, "subscriptionId"), canResume);
+		if ("error" in picked) return c.json({ error: picked.error }, picked.status);
+		const result = await resumeSubscription(db, { app, user, sub: picked.sub, actor: "app" });
+		return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Resume subscription error");
+		return c.json({ error: "Failed to resume subscription" }, 500);
+	}
 });
 
 edgeRoutes.get("/apps/:appId/users/:userId", async (c: Context) => {
