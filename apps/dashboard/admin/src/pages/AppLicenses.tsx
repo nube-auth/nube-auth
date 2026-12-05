@@ -39,6 +39,7 @@ import {
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { MetadataEditor, type MetadataRow, metadataFromRows, rowsFromMetadata } from "../components/MetadataEditor";
 
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -53,6 +54,7 @@ import {
 	useSyncPrice,
 	useUpdateV2License,
 	useUpdateV2Plan,
+	useUpdateV2Price,
 	useV2LicenseHistory,
 	useV2LicenseSummary,
 	useV2Licenses,
@@ -60,7 +62,11 @@ import {
 	useV2Prices,
 	type V2License,
 	type V2Plan,
+	type V2Price,
 } from "../hooks/api";
+
+const METADATA_HINT =
+	"Sent with this price in webhooks and API responses, so your app can tell prices apart. Numbers and true/false are kept as such.";
 
 export function AppLicensesPage() {
 	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
@@ -579,15 +585,19 @@ function PricesSection({
 			minimumFractionDigits: 2,
 		}).format(amountCents / 100);
 
-	const [showModal, setShowModal] = useState(false);
-	const [form, setForm] = useState({
+	const emptyForm = {
 		billingType: "recurring",
 		interval: "month",
-		intervalCount: "1",
 		amount: "",
 		currency: "usd",
-	});
+		trialEnabled: false,
+		trialDays: "7",
+	};
+	const [showModal, setShowModal] = useState(false);
+	const [form, setForm] = useState(emptyForm);
+	const [metadataRows, setMetadataRows] = useState<MetadataRow[]>([]);
 	const [saving, setSaving] = useState(false);
+	const [editing, setEditing] = useState<V2Price | null>(null);
 
 	const prices = data?.prices ?? [];
 
@@ -597,18 +607,32 @@ function PricesSection({
 			showToast("Enter a valid amount", "error");
 			return;
 		}
+		const recurring = form.billingType === "recurring";
+		const trialDays = parseInt(form.trialDays, 10);
+		if (recurring && form.trialEnabled && (Number.isNaN(trialDays) || trialDays < 1)) {
+			showToast("Enter the number of trial days", "error");
+			return;
+		}
+		const meta = metadataFromRows(metadataRows);
+		if ("error" in meta) {
+			showToast(meta.error, "error");
+			return;
+		}
 		setSaving(true);
 		try {
 			await createPrice.mutateAsync({
 				billingType: form.billingType,
-				interval: form.billingType === "recurring" ? form.interval : null,
-				intervalCount: form.billingType === "recurring" ? parseInt(form.intervalCount, 10) : null,
+				interval: recurring ? form.interval : null,
 				amountCents: Math.round(parsed * 100),
 				currency: form.currency,
+				trialEnabled: recurring && form.trialEnabled,
+				trialDays: recurring && form.trialEnabled ? trialDays : null,
+				metadata: meta.metadata,
 			});
 			showToast("Price created", "success");
 			setShowModal(false);
-			setForm({ billingType: "recurring", interval: "month", intervalCount: "1", amount: "", currency: "usd" });
+			setForm(emptyForm);
+			setMetadataRows([]);
 		} catch (err) {
 			showToast(err instanceof Error ? err.message : "Failed to create price", "error");
 		} finally {
@@ -651,7 +675,22 @@ function PricesSection({
 										{price.isActive ? "active" : "inactive"}
 									</Chip>
 								</div>
-								<Text className="text-muted text-xs">{price.currency.toUpperCase()}</Text>
+								<Text className="text-muted text-xs">
+									{price.currency.toUpperCase()}
+									{price.trialEnabled && price.trialDays ? ` · ${price.trialDays}-day trial` : ""}
+								</Text>
+								{price.metadata && Object.keys(price.metadata).length > 0 && (
+									<div className="flex flex-wrap gap-1 mt-1.5">
+										{Object.entries(price.metadata).map(([key, value]) => (
+											<code
+												key={key}
+												className="text-xs font-mono text-muted bg-bg-subtle px-1.5 py-0.5 rounded"
+											>
+												{key}: {String(value)}
+											</code>
+										))}
+									</div>
+								)}
 								<div className="flex items-center gap-1 mt-1.5 min-w-0">
 									<code className="text-xs font-mono text-muted bg-bg-subtle px-1.5 py-0.5 rounded truncate flex-1 min-w-0">
 										{price.priceId}
@@ -678,6 +717,15 @@ function PricesSection({
 											{isSynced ? price.externalProvider : "Not synced"}
 										</Text>
 									</div>
+									<button
+										type="button"
+										className="text-xs text-muted hover:text-text-primary flex items-center gap-1 ml-auto mr-3"
+										title="Edit metadata, trial and status"
+										onClick={() => setEditing(price)}
+									>
+										<Icon icon={IconType.Edit} size={12} />
+										Edit
+									</button>
 									<button
 										type="button"
 										className="text-xs text-muted hover:text-text-primary disabled:opacity-40 flex items-center gap-1"
@@ -729,14 +777,26 @@ function PricesSection({
 										]}
 									/>
 								</div>
-								<div>
-									<Label>Interval Count</Label>
-									<Input
-										type="number"
-										value={form.intervalCount}
-										onChange={(e) => setForm({ ...form, intervalCount: e.target.value })}
-										placeholder="1"
-									/>
+								<div className="space-y-2">
+									<Label className="flex items-center gap-2 cursor-pointer">
+										<Checkbox
+											checked={form.trialEnabled}
+											onCheckedChange={(checked) =>
+												setForm({ ...form, trialEnabled: checked === true })
+											}
+										/>
+										Free trial
+									</Label>
+									{form.trialEnabled && (
+										<Input
+											type="number"
+											min="1"
+											value={form.trialDays}
+											onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
+											placeholder="Trial days"
+											aria-label="Trial days"
+										/>
+									)}
 								</div>
 							</>
 						)}
@@ -773,6 +833,10 @@ function PricesSection({
 								</Text>
 							)}
 						</div>
+						<div>
+							<Label>Metadata</Label>
+							<MetadataEditor rows={metadataRows} onChange={setMetadataRows} hint={METADATA_HINT} />
+						</div>
 					</DialogBody>
 					<DialogFooter>
 						<Button variant="outline" onClick={() => setShowModal(false)}>
@@ -784,7 +848,125 @@ function PricesSection({
 					</DialogFooter>
 				</DialogPopup>
 			</Dialog>
+
+			{editing && (
+				<EditPriceDialog
+					appId={appId}
+					planId={plan.planId}
+					price={editing}
+					label={formatPrice(editing.amountCents, editing.currency)}
+					onClose={() => setEditing(null)}
+					showToast={showToast}
+				/>
+			)}
 		</div>
+	);
+}
+
+// Amount, currency and billing are fixed once a price exists, as payment providers treat them;
+// what can change is the metadata, the trial and whether the price is offered.
+function EditPriceDialog({
+	appId,
+	planId,
+	price,
+	label,
+	onClose,
+	showToast,
+}: {
+	appId: string;
+	planId: string;
+	price: V2Price;
+	label: string;
+	onClose: () => void;
+	showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
+}) {
+	const updatePrice = useUpdateV2Price(appId, planId);
+	const recurring = price.billingType === "recurring";
+	const [rows, setRows] = useState<MetadataRow[]>(() => rowsFromMetadata(price.metadata));
+	const [isActive, setIsActive] = useState(price.isActive);
+	const [trialEnabled, setTrialEnabled] = useState(!!price.trialEnabled);
+	const [trialDays, setTrialDays] = useState(String(price.trialDays ?? 7));
+
+	const handleSave = async () => {
+		const meta = metadataFromRows(rows);
+		if ("error" in meta) {
+			showToast(meta.error, "error");
+			return;
+		}
+		const days = parseInt(trialDays, 10);
+		if (recurring && trialEnabled && (Number.isNaN(days) || days < 1)) {
+			showToast("Enter the number of trial days", "error");
+			return;
+		}
+		try {
+			await updatePrice.mutateAsync({
+				priceId: price.priceId,
+				data: {
+					metadata: meta.metadata,
+					isActive,
+					...(recurring ? { trialEnabled, trialDays: trialEnabled ? days : null } : {}),
+				},
+			});
+			showToast("Price updated", "success");
+			onClose();
+		} catch (err) {
+			showToast(err instanceof Error ? err.message : "Failed to update price", "error");
+		}
+	};
+
+	return (
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup>
+				<DialogHeader>
+					<DialogTitle>
+						Edit price {label}
+						{price.interval ? ` / ${price.interval}` : ""}
+					</DialogTitle>
+				</DialogHeader>
+				<DialogBody className="space-y-4">
+					<Text className="text-muted text-sm">
+						The amount, currency and billing period can't change once a price exists. To charge a different
+						amount, add a new price and turn this one off.
+					</Text>
+					<Label className="flex items-center gap-2 cursor-pointer">
+						<Checkbox checked={isActive} onCheckedChange={(checked) => setIsActive(checked === true)} />
+						Offered for sale
+					</Label>
+					{recurring && (
+						<div className="space-y-2">
+							<Label className="flex items-center gap-2 cursor-pointer">
+								<Checkbox
+									checked={trialEnabled}
+									onCheckedChange={(checked) => setTrialEnabled(checked === true)}
+								/>
+								Free trial
+							</Label>
+							{trialEnabled && (
+								<Input
+									type="number"
+									min="1"
+									value={trialDays}
+									onChange={(e) => setTrialDays(e.target.value)}
+									aria-label="Trial days"
+								/>
+							)}
+						</div>
+					)}
+					<div>
+						<Label>Metadata</Label>
+						<MetadataEditor rows={rows} onChange={setRows} hint={METADATA_HINT} />
+					</div>
+				</DialogBody>
+				<DialogFooter>
+					<Button variant="outline" onClick={onClose}>
+						Cancel
+					</Button>
+					<Button onClick={handleSave} disabled={updatePrice.isPending}>
+						{updatePrice.isPending ? <Spinner /> : "Save"}
+					</Button>
+				</DialogFooter>
+			</DialogPopup>
+		</Dialog>
 	);
 }
 
@@ -928,9 +1110,11 @@ function LicensesTab({
 					onChange={setSourceFilter}
 					options={[
 						{ value: "", label: "All sources" },
-						{ value: "admin_grant", label: "Admin Grant" },
 						{ value: "purchase", label: "Purchase" },
-						{ value: "system", label: "System" },
+						{ value: "admin_grant", label: "Admin Grant" },
+						{ value: "app_grant", label: "Granted by App" },
+						{ value: "auto_free", label: "Free Plan at Sign-up" },
+						{ value: "invitation", label: "Invitation" },
 					]}
 				/>
 				<div className="flex-1" />

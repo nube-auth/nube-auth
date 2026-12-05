@@ -242,6 +242,7 @@ export type WebhookEventName =
 	| "license.canceled"
 	| "license.expired"
 	| "license.renewed"
+	| "license.refunded"
 	| "license.reactivated"
 	| "license.trial_started"
 	| "license.trial_ended"
@@ -328,13 +329,27 @@ export interface WebhookSessionAllRevokedData {
 	sessionCount: number;
 }
 
+/** Sent when a purchase creates a license, or when an app or admin grants one. */
 export interface WebhookLicenseCreatedData {
 	licenseId: string;
+	appId: string;
 	userId: string;
 	planId: string;
-	planName: string;
+	/** The price paid or granted, or null when none was named. */
+	priceId: string | null;
+	/** The price's metadata, as set on the price (for example `{ "macs": 2 }`). */
+	priceMetadata: Record<string, unknown>;
 	status: string;
-	createdAt: string;
+	/** ISO-8601 end of access, or null for no end. */
+	validUntil: string | null;
+	/** Set on grants: `"app_grant"`. Absent for purchases. */
+	source?: string;
+	/** Set for purchases. */
+	purchaseId?: string;
+	transactionId?: string;
+	subscriptionId?: string | null;
+	amountCents?: number;
+	currency?: string;
 }
 
 export interface WebhookLicenseUpgradedData {
@@ -369,12 +384,37 @@ export interface WebhookLicenseExpiredData {
 	expiredAt: string;
 }
 
+/** Sent when a payment extends an existing license: a renewal, or another purchase of a single-license app. */
 export interface WebhookLicenseRenewedData {
 	licenseId: string;
+	appId: string;
 	userId: string;
-	planName: string;
-	renewedAt: string;
-	nextRenewalAt: string;
+	planId: string;
+	priceId: string;
+	priceMetadata: Record<string, unknown>;
+	purchaseId: string;
+	status: string;
+	validUntil: string;
+	transactionId: string;
+	subscriptionId: string | null;
+	amountCents: number;
+	currency: string;
+}
+
+/** Sent when a payment for a license is refunded at the payment provider. */
+export interface WebhookLicenseRefundedData {
+	licenseId: string;
+	userId: string | null;
+	status: "refunded";
+	provider: string;
+	refundedAt: string;
+	amountCents: number;
+	currency: string;
+	/** The refunded payment's ID at the provider. */
+	transactionId: string;
+	refundId: string | null;
+	subscriptionId: string | null;
+	validUntil: string | null;
 }
 
 export interface WebhookLicenseReactivatedData {
@@ -443,6 +483,11 @@ export interface WebhookSubscriptionCreatedData {
 	appId: string;
 	userId: string;
 	planId: string;
+	/** The provider's own ID for the subscription. */
+	providerSubscriptionId: string;
+	priceId: string;
+	priceMetadata: Record<string, unknown>;
+	purchaseId: string;
 	status: string;
 	billingInterval: string | null;
 	billingPeriodStart: string | null;
@@ -459,6 +504,11 @@ export interface WebhookSubscriptionRenewedData {
 	appId: string;
 	userId: string;
 	planId: string;
+	/** The provider's own ID for the subscription. */
+	providerSubscriptionId: string;
+	priceId: string;
+	priceMetadata: Record<string, unknown>;
+	purchaseId: string;
 	status: string;
 	billingInterval: string | null;
 	billingPeriodStart: string | null;
@@ -538,6 +588,7 @@ export interface WebhookEventData {
 	"license.canceled": WebhookLicenseCanceledData;
 	"license.expired": WebhookLicenseExpiredData;
 	"license.renewed": WebhookLicenseRenewedData;
+	"license.refunded": WebhookLicenseRefundedData;
 	"license.reactivated": WebhookLicenseReactivatedData;
 	"license.trial_started": WebhookLicenseTrialStartedData;
 	"license.trial_ended": WebhookLicenseTrialEndedData;

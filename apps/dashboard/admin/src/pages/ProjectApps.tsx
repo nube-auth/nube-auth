@@ -22,6 +22,7 @@ import {
 } from "@nube-auth/components";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { getIconById } from "../components/IconPicker";
 import { PageLoader } from "../components/PageLoader";
 import { useProject, useProjectApps, useProjectAppsStats } from "../hooks/api";
 
@@ -119,7 +120,11 @@ export function ProjectAppsPage() {
 									<div className="flex items-center justify-between mb-3">
 										<div className="flex items-center gap-2.5">
 											<div className="w-9 h-9 bg-surface-secondary rounded-lg flex items-center justify-center">
-												<Icon icon={IconType.Key} size={20} className="text-primary" />
+												<Icon
+													icon={IconType[getIconById(app.icon || "dashboard")]}
+													size={20}
+													className="text-primary"
+												/>
 											</div>
 											<div>
 												<Heading level={3} size="sm" className="font-semibold">
@@ -164,9 +169,16 @@ export function ProjectAppsPage() {
 
 									{/* Footer */}
 									<div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
-										<Chip variant="success" size="sm">
-											Active
-										</Chip>
+										<div className="flex gap-1.5">
+											<Chip variant="success" size="sm">
+												Active
+											</Chip>
+											{app.multipleLicenses && (
+												<Chip variant="default" size="sm">
+													Several licenses
+												</Chip>
+											)}
+										</div>
 										<Chip variant="info" size="sm">
 											{app.id}
 										</Chip>
@@ -199,7 +211,11 @@ export function ProjectAppsPage() {
 									<TableCell>
 										<div className="flex items-center gap-3">
 											<div className="w-8 h-8 bg-surface-secondary rounded-md flex items-center justify-center shrink-0">
-												<Icon icon={IconType.Key} size={18} className="text-primary" />
+												<Icon
+													icon={IconType[getIconById(app.icon || "dashboard")]}
+													size={18}
+													className="text-primary"
+												/>
 											</div>
 											<div>
 												<Text className="font-medium mb-0.5">{app.name}</Text>

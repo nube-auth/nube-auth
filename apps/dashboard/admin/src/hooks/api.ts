@@ -59,8 +59,9 @@ async function fetchAPI<T>(path: string, options?: RequestInit, schema?: any): P
 	});
 
 	if (!response.ok()) {
-		const error = response.data ?? { message: "Request failed" };
-		throw new Error(error.message || "Request failed");
+		// The API answers errors with { error: "..." }; some routes use { message: "..." }.
+		const error = response.data ?? {};
+		throw new Error(error.message || error.error || "Request failed");
 	}
 
 	const json = response.data;
@@ -1215,6 +1216,10 @@ export interface V2Price {
 	currency: string;
 	externalProvider: string | null;
 	externalPriceId: string | null;
+	durationDays?: number | null;
+	trialEnabled?: boolean;
+	trialDays?: number | null;
+	metadata?: Record<string, string | number | boolean | null>;
 	isActive: boolean;
 	createdAt: string;
 }
@@ -1277,6 +1282,21 @@ export function useCreateV2Price(appId: string, planId: string) {
 		mutationFn: (data: Record<string, unknown>) =>
 			fetchAPI<V2Price>(`/v1/admin/apps/${appId}/plans/${planId}/prices`, {
 				method: "POST",
+				body: JSON.stringify(data),
+			}),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ["v2-prices", appId, planId] });
+			queryClient.invalidateQueries({ queryKey: ["v2-plans", appId] });
+		},
+	});
+}
+
+export function useUpdateV2Price(appId: string, planId: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ priceId, data }: { priceId: string; data: Record<string, unknown> }) =>
+			fetchAPI<V2Price>(`/v1/admin/apps/${appId}/plans/${planId}/prices/${priceId}`, {
+				method: "PATCH",
 				body: JSON.stringify(data),
 			}),
 		onSuccess: () => {

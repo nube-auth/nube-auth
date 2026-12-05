@@ -289,8 +289,14 @@ export class StripeAdapter implements PaymentProviderAdapter {
 			if (event.type === "charge.refunded") {
 				const charge = event.data as Stripe.Charge;
 
+				// Purchases are recorded under the payment intent, so report the refund under it too.
+				const refundedPaymentIntentId =
+					typeof charge.payment_intent === "string"
+						? charge.payment_intent
+						: ((charge.payment_intent as { id?: string } | null)?.id ?? charge.id);
+
 				const result: PaymentDetails = {
-					transactionId: charge.id,
+					transactionId: refundedPaymentIntentId,
 					amount: charge.amount_refunded || 0, // Minor units — do NOT divide
 					currency: charge.currency,
 					status: "refunded",
@@ -298,9 +304,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					customerEmail: charge.billing_details?.email || "",
 				};
 
-				if (charge.metadata) {
-					result.metadata = charge.metadata as Record<string, string>;
-				}
+				result.metadata = { ...((charge.metadata as Record<string, string>) ?? {}), chargeId: charge.id };
 
 				this.log.info(
 					{
@@ -380,6 +384,19 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				},
 				"Failed to cancel subscription",
 			);
+			throw error;
+		}
+	}
+
+	/**
+	 * Undo a cancel-at-period-end on a Stripe subscription
+	 */
+	async resumeSubscription(subscriptionId: string): Promise<void> {
+		try {
+			await this.stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+			this.log.info({ subscriptionId }, "Subscription resumed");
+		} catch (error) {
+			this.log.error({ err: serializeError(error as Error), subscriptionId }, "Failed to resume subscription");
 			throw error;
 		}
 	}
