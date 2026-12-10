@@ -1,7 +1,7 @@
 // Ported from apps/services/gateway/src/index.ts: the same middleware chain, as a Hono app the
 // Worker's fetch handler calls (src/index.ts) instead of a Node server.
 //
-// Not here yet: the /v1/admin, /v1/app, /v1/payment and /v1/license routes, which arrive with
+// Not here yet: the /v1/app, /v1/payment and /v1/license routes, and the admin routes beyond projects, apps and members,, which arrive with
 // later slices, and /v1/debug, which was development-only. Their middleware lines stay so that
 // each later slice only mounts its routes.
 
@@ -22,6 +22,7 @@ import { csrfProtection } from "./middleware/csrf";
 import { httpLogger } from "./middleware/logger";
 import { rateLimitPresets } from "./middleware/rateLimit";
 import { s2sAuthMiddleware } from "./middleware/s2s";
+import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { emailRoutes } from "./routes/email";
 import { meRoutes } from "./routes/me";
@@ -213,6 +214,7 @@ app.use("/v1/email/*", rateLimitPresets.auth);
 app.route("/v1/auth", authRoutes);
 app.route("/v1/email", emailRoutes);
 app.route("/v1/me", meRoutes);
+app.route("/v1/admin", adminRoutes);
 // S2S routes — protected by X-Nube-Service-Token header
 app.use("/v1/s2s/*", s2sAuthMiddleware);
 app.route("/v1/s2s", s2sRoutes);
