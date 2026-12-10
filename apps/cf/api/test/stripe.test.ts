@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { describe, expect, it } from "vite-plus/test";
-import { jobs, webhookEvents } from "../src/db/schema.ts";
+import { jobs, webhook_logs } from "../src/db/schema.ts";
 import { call, db } from "./helpers.ts";
 
 const stripe = new Stripe("sk_test_spike", { httpClient: Stripe.createFetchHttpClient() });
@@ -35,8 +35,8 @@ describe("Stripe webhooks", () => {
 		});
 		expect(await redelivered.json()).toEqual({ received: true, duplicate: true });
 
-		expect(await db().select().from(webhookEvents).where(eq(webhookEvents.eventId, "evt_spike_1"))).toHaveLength(1);
-		const processed = await db().select().from(jobs).where(eq(jobs.idempotencyKey, "stripe:evt_spike_1"));
+		expect(await db().select().from(webhook_logs).where(eq(webhook_logs.event_id, "evt_spike_1"))).toHaveLength(1);
+		const processed = await db().select().from(jobs).where(eq(jobs.idempotency_key, "stripe:evt_spike_1"));
 		expect(processed.map((j) => j.status)).toEqual(["done"]);
 	});
 
@@ -49,6 +49,6 @@ describe("Stripe webhooks", () => {
 		});
 		expect(forged.status).toBe(400);
 		expect((await call("/v1/webhooks/stripe", { method: "POST", body })).status).toBe(400);
-		expect(await db().select().from(webhookEvents).where(eq(webhookEvents.eventId, "evt_spike_2"))).toHaveLength(0);
+		expect(await db().select().from(webhook_logs).where(eq(webhook_logs.event_id, "evt_spike_2"))).toHaveLength(0);
 	});
 });
