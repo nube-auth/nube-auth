@@ -11,6 +11,12 @@ export const handlers: JobHandlers = {
 	},
 	"webhook.outbound": fanOutWebhookEvent,
 	"webhook.deliver": deliverWebhook,
+	"plan.sync": async (_env, job) => {
+		// Payment providers are configured through admin routes that arrive with the billing port,
+		// so no plan has anything to sync yet. The handler is replaced there.
+		console.log(JSON.stringify({ msg: "plan sync skipped: no providers ported", planId: job.payload.planId }));
+		return undefined;
+	},
 	"stripe.event": async (_env, job) => {
 		// Spike only: the real processing arrives with the billing port.
 		console.log(

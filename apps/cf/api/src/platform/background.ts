@@ -37,3 +37,11 @@ export async function enqueueEmail(options: EnqueueEmailOptions): Promise<void> 
 		maxAttempts: 5,
 	});
 }
+
+/**
+ * Replaces @nube-auth/billing's enqueuePlanSync: asks for a plan's prices to be created at the
+ * payment providers. The "plan.sync" handler arrives with the billing port.
+ */
+export async function enqueuePlanSync(data: { planId: string }): Promise<void> {
+	await enqueueNow({ type: "plan.sync", payload: data, maxAttempts: 5 });
+}

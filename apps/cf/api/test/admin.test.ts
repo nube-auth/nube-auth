@@ -1,69 +1,10 @@
-import { createSessionCookie } from "@nube-auth/auth";
 import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vite-plus/test";
-import { app_users, apps, audit_logs, licenses, plans, sessions, users } from "../src/db/schema.ts";
-import { sessionStore } from "../src/platform/app-sessions.ts";
-import { APP_SECRET, client, uniqueIp } from "./gateway-helpers.ts";
-import { db, uniqueEmail } from "./helpers.ts";
-
-let n = 0;
-
-/** A signed-in admin dashboard user: a core session, a gateway admin session and its CSRF token. */
-async function adminUser() {
-	const d = db();
-	const email = uniqueEmail("admin");
-	const [user] = await d
-		.insert(users)
-		.values({ public_id: createId("user"), primary_email: email })
-		.returning();
-	const [session] = await d
-		.insert(sessions)
-		.values({ public_id: createId("session"), user_id: user!.id, expires_at: new Date(Date.now() + 3_600_000) })
-		.returning();
-	const token = `admin-token-${++n}-${Date.now()}`;
-	const csrf = `csrf-${n}-${Date.now()}`;
-	await sessionStore.setAppSession(
-		token,
-		user!.public_id,
-		"admin-dashboard",
-		3600,
-		{
-			coreSessionId: session!.public_id,
-			csrfToken: csrf,
-			sessionType: "admin",
-			createdAt: Date.now(),
-			lastActivityAt: Date.now(),
-		},
-		{},
-	);
-	const ip = uniqueIp();
-	const http = client(ip);
-	const cookie = `nube_admin_session=${createSessionCookie(token).value}; nube_csrf_token=${csrf}`;
-	const read = (path: string) => http.get(path, { cookie });
-	const write = (method: string, path: string, json?: unknown, csrfHeader = csrf) =>
-		http.send(path, {
-			method,
-			headers: { cookie, "x-nube-csrf-token": csrfHeader, "content-type": "application/json" },
-			...(json === undefined ? {} : { body: JSON.stringify(json) }),
-		});
-	return { user: user!, email, token, cookie, csrf, read, write, http };
-}
-
-async function createProject(admin: Awaited<ReturnType<typeof adminUser>>) {
-	const response = await admin.write("POST", "/v1/admin/projects", { name: `Project ${++n}` });
-	expect(response.status).toBe(201);
-	return ((await response.json()) as { id: string }).id;
-}
-
-async function createApp(admin: Awaited<ReturnType<typeof adminUser>>, projectId: string) {
-	const response = await admin.write("POST", `/v1/admin/projects/${projectId}/apps`, {
-		name: `App ${++n}`,
-		redirectUris: ["https://app.example.test/callback"],
-	});
-	expect(response.status).toBe(201);
-	return (await response.json()) as { id: string; clientSecret?: string; credentials?: { clientSecret?: string } };
-}
+import { app_users, apps, audit_logs, licenses, plans, sessions } from "../src/db/schema.ts";
+import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
+import { APP_SECRET, client } from "./gateway-helpers.ts";
+import { db } from "./helpers.ts";
 
 describe("admin routes through the gateway", () => {
 	it("an admin creates a project and an app, lists them and sees themselves as owner", async () => {
@@ -188,7 +129,7 @@ describe("admin routes through the gateway", () => {
 		await db().insert(app_users).values({ app_id: app!.id, user_id: member.user.id });
 		const [plan] = await db()
 			.insert(plans)
-			.values({ public_id: createId("plan"), app_id: app!.id, name: "Pro", slug: `pro-${++n}` })
+			.values({ public_id: createId("plan"), app_id: app!.id, name: "Pro", slug: `pro-${next()}` })
 			.returning();
 		for (let i = 0; i < 2; i++) {
 			await db()
@@ -198,7 +139,7 @@ describe("admin routes through the gateway", () => {
 					plan_id: plan!.id,
 					user_id: member.user.id,
 					app_id: app!.id,
-					source_ref: `ref-${++n}`,
+					source_ref: `ref-${next()}`,
 				});
 		}
 		await db()
