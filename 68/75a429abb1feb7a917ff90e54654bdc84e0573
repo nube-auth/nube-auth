@@ -1,0 +1,72 @@
+apps/dashboard/admin/src/components/MetadataEditor.tsx
+  h_95aea6b4aa8772 1-87
+apps/dashboard/admin/src/hooks/api.ts
+  h_95aea6b4aa8772 62-64,1219-1222,1294-1308
+apps/dashboard/admin/src/pages/AppLicenses.tsx
+  h_95aea6b4aa8772 42,57,65,68-70,588,593-598,600,610-620,625,628-630,634-635,678-693,720-728,780-799,836-839,851-861,866-972,1114-1117
+apps/dashboard/admin/src/pages/AppSettings.tsx
+  h_95aea6b4aa8772 10,26,53,58-59,132,136-138,145-153,200,262-270,292-322,478-553
+apps/dashboard/admin/src/pages/AppSetup.tsx
+  h_95aea6b4aa8772 60,148,154,158-164,275,582-585,665-668,673-698,721-724
+apps/dashboard/admin/src/pages/ProjectApps.tsx
+  h_95aea6b4aa8772 25,123-127,172-181,214-218
+apps/packages/billing/src/adapters/dodo.ts
+  h_95aea6b4aa8772 235,237,243,246,270-285
+apps/packages/billing/src/adapters/lemonsqueezy.ts
+  h_95aea6b4aa8772 352-383
+apps/packages/billing/src/adapters/stripe.ts
+  h_95aea6b4aa8772 292-297,299,307,391-403
+apps/packages/billing/src/adapters/types.ts
+  h_95aea6b4aa8772 160-161
+apps/packages/billing/src/index.ts
+  h_95aea6b4aa8772 18-19
+apps/packages/billing/src/services/provider-adapter-for-config.ts
+  h_95aea6b4aa8772 1-25
+apps/packages/billing/src/services/purchases.ts
+  h_95aea6b4aa8772 55,91,97,109,115,226-250,252-255,257-258,262,265,268,270-272,274,276-277,279-280,282,295,298,308-312,315-318,320-321,323,327,498,503-505,541-543
+apps/packages/billing/src/services/webhook-processor.ts
+  h_95aea6b4aa8772 7,136-145,164-165,233,236-237,325,328-329,364-384,427-428,431,440,492-500
+apps/packages/client/src/types.ts
+  h_95aea6b4aa8772 245,332,335,338-341,343-352,387,390,392-417,486-490,507-511,591
+apps/packages/db/drizzle/0008_multiple_licenses.sql
+  h_95aea6b4aa8772 1-5
+apps/packages/db/drizzle/meta/_journal.json
+  h_95aea6b4aa8772 60-66
+apps/packages/db/src/queries.ts
+  h_95aea6b4aa8772 575-579,584-590,594-624,629,677-691,697-698,708,1395-1403
+apps/packages/db/src/schema.ts
+  h_95aea6b4aa8772 264-266,315-318,366-367,392-397,408
+apps/packages/shared/src/types/schemas/admin.ts
+  h_95aea6b4aa8772 15,50-52,57,61,63,78-88,90-93,208-209,221-222
+apps/services/core/src/routes/v1/admin/apps/record.ts
+  h_95aea6b4aa8772 7,14-20,57-58,213,227,271,351-367,409-421,424-425,427-443,479-503
+apps/services/core/src/routes/v1/admin/apps/shared.ts
+  h_95aea6b4aa8772 19,28,41,50
+apps/services/core/src/routes/v1/admin/license-management.ts
+  h_95aea6b4aa8772 123-141
+apps/services/core/src/routes/v1/admin/prices.ts
+  h_95aea6b4aa8772 53-57,87,103,150,287
+apps/services/core/src/routes/v1/admin/webhooks/shared.ts
+  h_95aea6b4aa8772 29
+apps/services/core/src/routes/v1/edge.ts
+  h_95aea6b4aa8772 1-2,10,23,25-32,250,312-316,321-322,337-344,347,353,356-388,392-523
+apps/services/core/src/routes/v1/subscription/index.ts
+  h_95aea6b4aa8772 1-2,7-14,20-22,38-39,42-43,52-53,58,67,73-74,76-81,83,92,97,105,111-112,114-115
+apps/services/core/src/utils/subscription-actions.ts
+  h_95aea6b4aa8772 1-263
+apps/services/gateway/src/routes/appCatalog.ts
+  h_95aea6b4aa8772 19,22-24,57-92
+apps/services/workers/src/sync-license.ts
+  h_95aea6b4aa8772 83-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6875a429abb1feb7a917ff90e54654bdc84e0573",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
