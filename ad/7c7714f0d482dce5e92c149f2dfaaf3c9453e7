@@ -1,0 +1,257 @@
+apps/cf/api/src/gateway/routes/auth/shared.ts
+  s_7199f6899644e5::t_56adb7a65131ce 2
+  s_7199f6899644e5::t_98c61c49f22365 1,3-62
+apps/cf/api/src/gateway/config/appHosts.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-40
+apps/cf/api/src/gateway/routes/auth/oauth.ts
+  s_7199f6899644e5::t_f002124f8d6a55 171
+  s_7199f6899644e5::t_98c61c49f22365 1,3-6,10-18,20-32,34-105,111,117-118,120,122,124-163,165-170,175-176,178,180-329,331,333,335-385,387-408,412-424,427-428,430-490,492-495,497-596
+  s_7199f6899644e5::t_b3f3dc63fec863 2,7-9,19,33,106-110,112-116,119,121,123,164,172-174,177,179,330,332,334,386,409-411,425-426,429,491,496
+apps/cf/api/migrations/meta/0001_snapshot.json
+  s_7199f6899644e5::t_b5ff78c7c2a7b3 1
+  s_7199f6899644e5::t_56adb7a65131ce 2-5231
+apps/cf/api/src/core/middleware/forwarded-session.ts
+  s_7199f6899644e5::t_56adb7a65131ce 2
+  s_7199f6899644e5::t_98c61c49f22365 1,3-24
+apps/cf/api/src/gateway/types/index.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-2
+apps/cf/api/src/gateway/routes/s2s.ts
+  s_7199f6899644e5::t_56adb7a65131ce 9
+  s_7199f6899644e5::t_b0794c7fb890ba 6
+  s_7199f6899644e5::t_98c61c49f22365 1-5,7-8,10-49
+apps/cf/api/src/core/middleware/client-info.ts
+  s_7199f6899644e5::t_73d9750d489e2f 1,6-9,11-14,16
+  s_7199f6899644e5::t_985df79e0498fc 2-5,10,15
+apps/cf/api/src/gateway/middleware/csrf.ts
+  s_7199f6899644e5::t_56adb7a65131ce 6
+  s_7199f6899644e5::t_98c61c49f22365 1-5,7-107
+apps/cf/api/src/gateway/middleware/logger.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-2,4-7,9-48
+  s_7199f6899644e5::t_b0794c7fb890ba 3,8
+apps/cf/api/src/core/types/auth.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-53
+apps/cf/api/src/gateway/lib/appClientSecret.ts
+  s_7199f6899644e5::t_f74e09c6e08199 3-4,6
+  s_7199f6899644e5::t_f002124f8d6a55 5
+  s_7199f6899644e5::t_98c61c49f22365 1-2,7-14
+apps/cf/api/src/core/utils/route-param.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-16
+apps/cf/api/src/core/middleware/logger.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-2,4-17,19-42
+  s_7199f6899644e5::t_b0794c7fb890ba 3,18
+apps/cf/api/src/gateway/middleware/auth.ts
+  s_7199f6899644e5::t_5d6967e6b79acc 139,146,148
+  s_7199f6899644e5::t_0cc4a677e0bdaa 6,34,82,206
+  s_7199f6899644e5::t_98c61c49f22365 1-5,7-33,35-40,42-81,83-138,140-145,147,149-205,207-251
+  s_7199f6899644e5::t_f0adecdecb9f71 41
+apps/cf/api/src/index.ts
+  s_7199f6899644e5::t_96a6b05e79babb 3,6-11,15-17,19-22,26-37
+  s_7199f6899644e5::t_726d9187b0ea18 14
+apps/cf/api/src/app.ts
+  s_7199f6899644e5::t_96a6b05e79babb 9
+apps/cf/api/src/platform/outbound-webhooks.ts
+  s_7199f6899644e5::t_12651117475080 1-33,35-147
+  s_7199f6899644e5::t_1a89f063fb7c33 34
+apps/cf/api/src/gateway/middleware/appSecret.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-10,12-13,15-48
+  s_7199f6899644e5::t_b0794c7fb890ba 11
+  s_7199f6899644e5::t_56adb7a65131ce 14
+apps/cf/api/vitest.config.ts
+  s_7199f6899644e5::t_11460166fcfeaf 25
+  s_7199f6899644e5::t_88cde05aa35819 15-16,20-24
+apps/cf/api/src/gateway/middleware/s2s.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-19
+apps/cf/api/src/core/utils/slug.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-79
+apps/cf/api/src/gateway/config/env.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-36,40,47-117
+  s_7199f6899644e5::t_f626c33016e705 37,41-46
+  s_7199f6899644e5::t_d644287ac5c3e3 38-39
+apps/cf/api/src/gateway/utils/cookieNames.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-13
+apps/cf/api/src/core/config/constants.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-54
+apps/cf/api/src/platform/app-sessions.ts
+  s_7199f6899644e5::t_96a6b05e79babb 11,31-39
+  s_7199f6899644e5::t_f002124f8d6a55 6
+  s_7199f6899644e5::t_5cb0dfcdf64961 10
+  s_7199f6899644e5::t_bede916b022840 1-5,7-9,12-30,40-52,59-133,137-151
+  s_7199f6899644e5::t_56adb7a65131ce 53-58,134-136
+apps/cf/api/src/gateway/lib/client-info.ts
+  s_7199f6899644e5::t_f002124f8d6a55 3-4
+  s_7199f6899644e5::t_985df79e0498fc 1-2,5-22
+apps/cf/api/src/gateway/routes/auth/login.ts
+  s_7199f6899644e5::t_9a9a228a47073d 7-8,11,47,312-313,327-328,333
+  s_7199f6899644e5::t_98c61c49f22365 1-6,9-10,12-46,48-311,314-326,329-332,334-386
+apps/cf/api/migrations/0001_rate_limits.sql
+  s_7199f6899644e5::t_5a396fb415ac1f 1-7
+apps/cf/api/src/core/utils/signup-email.ts
+  s_7199f6899644e5::t_56adb7a65131ce 13
+  s_7199f6899644e5::t_98c61c49f22365 1-11,15-64
+  s_7199f6899644e5::t_b0794c7fb890ba 12,14
+apps/cf/api/cloudflare.config.ts
+  s_7199f6899644e5::t_56adb7a65131ce 36-38
+  s_7199f6899644e5::t_941144757e8301 10-35,39-69,71-72
+apps/cf/api/src/db/schema.ts
+  s_7199f6899644e5::t_b5ff78c7c2a7b3 1053-1067
+apps/cf/api/src/gateway/lib/core-client.ts
+  s_7199f6899644e5::t_98c61c49f22365 1,5-8,11-13,15-16,18-64,66,68-74
+  s_7199f6899644e5::t_b0794c7fb890ba 2,4
+  s_7199f6899644e5::t_c0eab377fb9fb0 3,9-10,14,17,65,67
+apps/cf/api/test/outbound-webhooks.test.ts
+  s_7199f6899644e5::t_ef1db6641fbcfe 1-6,8-37,46-61,65-129,134-137
+  s_7199f6899644e5::t_56adb7a65131ce 7,38-45,62-64,130-133
+apps/cf/api/.dev.vars.example
+  s_7199f6899644e5::t_c5838b0498116d 6-12
+  s_7199f6899644e5::t_11460166fcfeaf 13-14
+apps/cf/api/package.json
+  s_7199f6899644e5::t_c8a239c2162c0c 15-16
+apps/cf/api/src/gateway/routes/email.ts
+  s_7199f6899644e5::t_985df79e0498fc 6-9,12,35,40,69,71,89,136,138,167
+  s_7199f6899644e5::t_56adb7a65131ce 102-107,180-185
+  s_7199f6899644e5::t_b0794c7fb890ba 2
+  s_7199f6899644e5::t_98c61c49f22365 1,3-5,10-11,13-34,36-39,41-68,70,72-88,90-101,108-135,137,139-166,168-179,186-194
+apps/cf/api/src/gateway/utils/token.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-38
+apps/cf/api/src/core/utils/redirect-uri.test.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-65
+apps/cf/api/test/gateway-helpers.ts
+  s_7199f6899644e5::t_20194b910389bf 1-5,7-59,73-85
+  s_7199f6899644e5::t_c016475d962a71 6,60,63-64,69
+  s_7199f6899644e5::t_ef1db6641fbcfe 61-62,65-68,70-72
+apps/cf/api/src/platform/background.ts
+  s_7199f6899644e5::t_d570a9db13784d 1-39
+apps/cf/api/src/core/routes/v1/auth/index.ts
+  s_7199f6899644e5::t_73d9750d489e2f 24,32,46,49,51-53,215,233
+  s_7199f6899644e5::t_b8087374fc1a26 50
+  s_7199f6899644e5::t_f002124f8d6a55 232
+  s_7199f6899644e5::t_56adb7a65131ce 5-21
+  s_7199f6899644e5::t_98c61c49f22365 1,3-4,22-23,25-31,33-45,47-48,54-214,216-231,234-637
+  s_7199f6899644e5::t_b0794c7fb890ba 2
+apps/cf/api/src/core/utils/index.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-4
+apps/cf/api/src/gateway/config/constants.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-64
+apps/cf/api/test/compat.test.ts
+  s_7199f6899644e5::t_88cde05aa35819 26-29,34-40,42-44,48
+apps/cf/api/src/jobs.ts
+  s_7199f6899644e5::t_983b56d56c86d9 17
+apps/cf/api/src/platform/core-bridge.ts
+  s_7199f6899644e5::t_060c8e644fe152 1-58
+apps/cf/api/src/gateway/middleware/appResolver.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-50
+apps/cf/api/src/gateway/routes/auth/sessions.ts
+  s_7199f6899644e5::t_0ed776b1f17272 6,91-92,134-135,145,165,209,219,224
+  s_7199f6899644e5::t_98c61c49f22365 1-5,7-90,93-133,136-144,146-164,166-208,210-218,220-223,225-241
+apps/packages/auth/src/pingpong.ts
+  s_7199f6899644e5::t_d92e46a8875eba 83-84
+  s_7199f6899644e5::t_8c612dfa2fc479 8-68,70-71,73-76,78,80-81,85-95,98-122
+apps/cf/api/src/core/routes/v1/edge.ts
+  s_7199f6899644e5::t_56adb7a65131ce 8-26
+  s_7199f6899644e5::t_98c61c49f22365 5-7,27-439
+  s_7199f6899644e5::t_319cbb398694cf 1-3
+  s_7199f6899644e5::t_b0794c7fb890ba 4
+apps/cf/api/src/core/middleware/error.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-2,4-42
+  s_7199f6899644e5::t_56adb7a65131ce 3
+apps/cf/api/migrations/meta/_journal.json
+  s_7199f6899644e5::t_56adb7a65131ce 11-17
+apps/cf/api/src/core/config/env.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-8,11-16,19-61,64-67,69-82,85-89,91-182
+  s_7199f6899644e5::t_980725f6f31b20 17-18,68,90
+  s_7199f6899644e5::t_2c3f26be1cc2eb 9-10,62-63,83-84
+apps/cf/api/src/gateway/utils/logger.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-43
+apps/cf/api/src/db/index.ts
+  s_7199f6899644e5::t_cb4c856ea80e32 1-67
+apps/cf/api/src/gateway/index.ts
+  s_7199f6899644e5::t_164819bfba9eae 1-7,12-13,27,105,159,220-221,223-226,232,234,237,279
+  s_7199f6899644e5::t_98c61c49f22365 8,10-11,14-26,28-104,106-158,160-219,222,227-231,233,235-236,238-278,280
+  s_7199f6899644e5::t_b0794c7fb890ba 9
+apps/cf/api/src/core/index.ts
+  s_7199f6899644e5::t_98c61c49f22365 8,10-17,19,22,26,28-30
+  s_7199f6899644e5::t_f2bb43b679e4ba 1-7,9,18,20-21,23-25,27
+apps/cf/api/src/gateway/types/session.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-33
+apps/cf/api/src/core/utils/redirect-uri.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-43
+apps/cf/api/src/platform/rate-limit.ts
+  s_7199f6899644e5::t_f52d7abb51e02c 1-60
+apps/cf/api/src/gateway/middleware/error.ts
+  s_7199f6899644e5::t_56adb7a65131ce 4
+  s_7199f6899644e5::t_98c61c49f22365 1-3,5-68
+apps/cf/api/src/core/types/index.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-13
+apps/cf/api/src/gateway/middleware/rateLimit.ts
+  s_7199f6899644e5::t_5d6967e6b79acc 1-7,10-11,20-22,24-27,29-45,49,51-52,54-58,61-63,68-69,73,75-94,97,99-104
+  s_7199f6899644e5::t_f002124f8d6a55 17-18
+  s_7199f6899644e5::t_98c61c49f22365 8-9,12-16,19,23,28,46-48,50,53,59-60,64-67,70-72,74,95-96,98,105
+.github/workflows/cf-workers-verify.yml
+  s_7199f6899644e5::t_964d54ce191ee9 46-48
+apps/cf/api/src/gateway/middleware/allowedHosts.ts
+  s_7199f6899644e5::t_56adb7a65131ce 25
+  s_7199f6899644e5::t_98c61c49f22365 1-22,24,26-87
+  s_7199f6899644e5::t_b0794c7fb890ba 23
+pnpm-lock.yaml
+  s_7199f6899644e5::t_72275c28f9bc1e 300-305
+apps/cf/api/src/core/utils/license.ts
+  s_7199f6899644e5::t_98c61c49f22365 4-83
+  s_7199f6899644e5::t_471085bd8fde55 2
+  s_7199f6899644e5::t_b0794c7fb890ba 1,3
+apps/cf/api/src/handlers.ts
+  s_7199f6899644e5::t_e4ab6dbdab49b8 3,12-13
+apps/cf/api/src/gateway/routes/auth.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-10
+apps/cf/api/src/core/utils/date.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-47
+apps/cf/api/test/auth-flow.test.ts
+  s_7199f6899644e5::t_fb001557a7dd4e 1-4,7-8,10-12,14-19,21-28,30-45,48-49,51,53-56,58-62,64-100,102-105,109-142,144-339
+  s_7199f6899644e5::t_56adb7a65131ce 5,106-108
+  s_7199f6899644e5::t_c016475d962a71 6,9,13,20,29,46-47,50,52,57,63,101,143
+apps/cf/api/src/gateway/lib/secret-match.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-12
+apps/cf/api/src/platform/logger.ts
+  s_7199f6899644e5::t_b11db8b90f6cb9 1-43,46-70
+  s_7199f6899644e5::t_56adb7a65131ce 44-45
+apps/cf/api/src/core/utils/crypto.ts
+  s_7199f6899644e5::t_98c61c49f22365 1-59
+apps/cf/api/src/platform/one-time-codes.ts
+  s_7199f6899644e5::t_730e7c901dc581 1-54
+apps/cf/api/test/schema.test.ts
+  s_7199f6899644e5::t_b5ff78c7c2a7b3 23
+apps/cf/api/test/gateway.test.ts
+  s_7199f6899644e5::t_995e9eb57b32f5 195-196
+  s_7199f6899644e5::t_8f75b6c98d898b 1,190
+  s_7199f6899644e5::t_b7e4a387a75184 2-30,32-34,44-99,105-106,112-117,119-133,135-138,140-158,160-189,191-194,197-199
+  s_7199f6899644e5::t_f0adecdecb9f71 31,35-43,100-104,107-111,118,134,139,159
+apps/cf/api/src/gateway/lib/appSecuritySettings.ts
+  s_7199f6899644e5::t_98c61c49f22365 3-11,16-29
+  s_7199f6899644e5::t_b0794c7fb890ba 1-2
+  s_7199f6899644e5::t_f74e09c6e08199 12-15
+apps/cf/api/src/core/routes/v1/email/index.ts
+  s_7199f6899644e5::t_980725f6f31b20 5-18,20,200-202,205-212,215,217,282-288,290-298,302-305,308,311,336-337,342
+  s_7199f6899644e5::t_98c61c49f22365 1,3-4,19,21-199,203-204,213-214,216,218-281,289,299-301,306-307,309-310,312-335,338-341,343,345-386
+  s_7199f6899644e5::t_471085bd8fde55 344
+  s_7199f6899644e5::t_b0794c7fb890ba 2
+apps/cf/api/src/gateway/routes/me.ts
+  s_7199f6899644e5::t_b0794c7fb890ba 4
+  s_7199f6899644e5::t_f0dbe3c491d52c 8-9,17-20,22
+  s_7199f6899644e5::t_98c61c49f22365 5-7,10-16,21,23-171
+  s_7199f6899644e5::t_319cbb398694cf 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ad7c7714f0d482dce5e92c149f2dfaaf3c9453e7",
+  "prompts": {},
+  "sessions": {
+    "s_7199f6899644e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af663433-8df2-4ef0-a37e-6f20c4b4c9b5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
