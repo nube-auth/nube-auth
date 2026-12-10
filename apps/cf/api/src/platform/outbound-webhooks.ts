@@ -145,3 +145,21 @@ export async function deliverWebhook(_env: Env, job: JobRow): Promise<undefined>
 	}
 	return undefined;
 }
+
+/**
+ * Sends a logged event again to one endpoint (the admin "resend" action). Uses a fresh
+ * idempotency key, so it is not taken for the delivery already made.
+ */
+export async function resendWebhookEvent(
+	webhookId: number,
+	appId: number,
+	event: string,
+	payload: Record<string, unknown>,
+) {
+	await enqueueNow({
+		type: "webhook.deliver",
+		payload: { webhookId, appId, event, payload },
+		maxAttempts: DELIVERY_ATTEMPTS,
+		idempotencyKey: `resend:${crypto.randomUUID()}`,
+	});
+}

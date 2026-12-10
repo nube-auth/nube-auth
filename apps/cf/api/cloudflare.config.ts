@@ -62,10 +62,12 @@ export default defineConfig(({ mode }) => {
 				GITHUB_CLIENT_SECRET: bindings.secret(),
 				// 32-byte hex key that seals stored secrets (webhook signing secrets, provider credentials).
 				PAYMENT_CONFIGS_KEY: bindings.secret(),
+				// Only the payment playground reads it (to tell test keys from live ones). Provider
+				// credentials and webhook secrets are stored per provider config, sealed in D1.
 				STRIPE_SECRET_KEY: bindings.secret(),
-				STRIPE_WEBHOOK_SECRET: bindings.secret(),
 			},
-			// One trigger drives the jobs table: retries and anything the immediate attempt missed.
+			// One trigger drives the jobs table (retries and anything the immediate attempt missed), the
+			// purges, and every ten minutes the provider-webhook rescue.
 			triggers: [triggers.scheduled({ schedule: "* * * * *" })],
 		},
 	};

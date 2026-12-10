@@ -303,6 +303,9 @@ importers:
       '@nube-auth/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      dodopayments:
+        specifier: ^2.21.0
+        version: 2.21.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@types/pg@8.23.1)(pg@8.16.3)

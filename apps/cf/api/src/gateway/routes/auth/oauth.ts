@@ -422,8 +422,6 @@ oauthRoutes.get("/callback", async (c: Context) => {
 			// Combined OAuth+checkout flow: create a checkout session on Core and
 			// redirect the user to the payment provider. The exchange code is
 			// embedded in the successUrl so the app receives it after payment.
-			// Core's /v1/billing routes arrive with the billing port; until then this
-			// falls back to the direct returnTo below.
 			if (hasPlanCheckout) {
 				try {
 					const checkoutResponse = await corePingpong("/v1/billing/checkout", {

@@ -43,7 +43,6 @@ describe("runtime compatibility", () => {
 				"PUBLIC_RATE_LIMIT",
 				"SESSION_SECRET",
 				"STRIPE_SECRET_KEY",
-				"STRIPE_WEBHOOK_SECRET",
 				"TEST_MIGRATIONS",
 				"USER_DASHBOARD_URL",
 			].sort(),

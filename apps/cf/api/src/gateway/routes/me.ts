@@ -1,11 +1,12 @@
-// Ported from apps/services/gateway/src/routes/me.ts. The /subscription routes arrive with the
-// billing port, together with the core endpoints they call.
+// Ported from apps/services/gateway/src/routes/me.ts. The subscription and license read caches
+// are gone; each call goes to core in-process.
 
 import { idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { sessionStore } from "../../platform/app-sessions.ts";
+import { corePingpong } from "../../platform/core-bridge.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { coreClient } from "../lib/core-client";
 import { getAuth } from "../middleware/auth";
@@ -167,5 +168,104 @@ meRoutes.delete("/sessions/:sessionId", async (c: Context) => {
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Revoke session error:");
 		return c.json({ error: "Failed to revoke session" }, 500);
+	}
+});
+
+/**
+ * GET /v1/me/subscription
+ *
+ * Returns the active subscription for the authenticated user in the context of
+ * the app that issued the session token (audience=app sessions only).
+ *
+ * Used by Native/CLI clients to check license/plan status after OAuth.
+ *
+ * Returns:
+ *  { hasActivePlan: boolean, planSlug: string | null, status: string | null,
+ *    billingInterval: string | null, periodEnd: string | null }
+ */
+meRoutes.get("/subscription", async (c: Context) => {
+	try {
+		const auth = getAuth(c);
+
+		if (!auth.appId) {
+			return c.json({ error: "Subscription check is only available for app sessions" }, 400);
+		}
+
+		const subscription = await coreClient.edge<Record<string, unknown>>(
+			"GET",
+			`/v1/edge/users/${encodeURIComponent(auth.userId)}/apps/${encodeURIComponent(auth.appId)}/subscription`,
+		);
+		if (subscription.status !== 200) return c.json({ error: "Failed to fetch subscription" }, 500);
+		return c.json(subscription.data);
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Subscription check error:");
+		return c.json({ error: "Failed to fetch subscription" }, 500);
+	}
+});
+/**
+ * POST /v1/me/subscription/cancel
+ *
+ * Cancels the active subscription for the authenticated user.
+ * Calls core in-process.
+ */
+meRoutes.post("/subscription/cancel", async (c: Context) => {
+	try {
+		const auth = getAuth(c);
+		if (!auth.appId) {
+			return c.json({ error: "Subscription cancel is only available for app sessions" }, 400);
+		}
+
+		let reason: string | undefined;
+		try {
+			const body = await c.req.json();
+			reason = typeof body?.reason === "string" ? body.reason : undefined;
+		} catch {
+			// Body is optional
+		}
+
+		const response = await corePingpong("/v1/subscription/cancel", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"X-Nube-User-Id": auth.userId,
+				"X-Nube-Session-Id": auth.coreSessionId || "",
+			},
+			body: { appId: auth.appId, ...(reason ? { reason } : {}) },
+		});
+
+		return c.json(response.data, response.status as ContentfulStatusCode);
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Subscription cancel error:");
+		return c.json({ error: "Failed to cancel subscription" }, 500);
+	}
+});
+
+/**
+ * POST /v1/me/subscription/resume
+ *
+ * Resumes a subscription that was scheduled for cancellation at period end.
+ * Calls core in-process.
+ */
+meRoutes.post("/subscription/resume", async (c: Context) => {
+	try {
+		const auth = getAuth(c);
+		if (!auth.appId) {
+			return c.json({ error: "Subscription resume is only available for app sessions" }, 400);
+		}
+
+		const response = await corePingpong("/v1/subscription/resume", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"X-Nube-User-Id": auth.userId,
+				"X-Nube-Session-Id": auth.coreSessionId || "",
+			},
+			body: { appId: auth.appId },
+		});
+
+		return c.json(response.data, response.status as ContentfulStatusCode);
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Subscription resume error:");
+		return c.json({ error: "Failed to resume subscription" }, 500);
 	}
 });
