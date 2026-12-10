@@ -1,0 +1,69 @@
+apps/cf/api/src/core/routes/v1/admin/apps/record.ts
+  s_7199f6899644e5::t_099e9e421a13ff 273,488
+  s_7199f6899644e5::t_7d0577fad54d66 1,9-10,23-272,274-487,489-574
+  s_7199f6899644e5::t_dd29aad2983142 2-8,11-22
+apps/cf/api/src/core/routes/v1/admin/index.ts
+  s_7199f6899644e5::t_ad56643656ed87 1-24
+apps/cf/api/src/gateway/index.ts
+  s_7199f6899644e5::t_ad56643656ed87 4,25,217
+apps/cf/api/src/core/routes/v1/admin/members.ts
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+  s_7199f6899644e5::t_099e9e421a13ff 168,208,345
+  s_7199f6899644e5::t_7d0577fad54d66 2-3,17-167,169-207,209-344,346-554
+  s_7199f6899644e5::t_dd29aad2983142 4-16
+apps/cf/api/src/core/routes/v1/admin/apps/index.ts
+  s_7199f6899644e5::t_7d0577fad54d66 1-10
+apps/cf/api/src/gateway/routes/admin.ts
+  s_7199f6899644e5::t_ad56643656ed87 1-58
+apps/cf/api/src/core/middleware/admin-access.ts
+  s_7199f6899644e5::t_dd29aad2983142 3-11
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+  s_7199f6899644e5::t_7d0577fad54d66 2,12-109
+apps/cf/api/src/core/routes/v1/admin/apps/credentials.ts
+  s_7199f6899644e5::t_099e9e421a13ff 134,206
+  s_7199f6899644e5::t_dd29aad2983142 5-15
+  s_7199f6899644e5::t_7d0577fad54d66 1-4,16-133,135-205,207-219
+apps/cf/api/src/core/routes/v1/admin/apps/users.ts
+  s_7199f6899644e5::t_dd29aad2983142 4-15,153-162
+  s_7199f6899644e5::t_099e9e421a13ff 181
+  s_7199f6899644e5::t_7d0577fad54d66 1-3,16-152,163-180,182-200
+apps/cf/api/src/core/routes/v1/admin/me.ts
+  s_7199f6899644e5::t_dd29aad2983142 4-5
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+  s_7199f6899644e5::t_7d0577fad54d66 2-3,6-28
+apps/cf/api/src/core/routes/v1/admin/projects.ts
+  s_7199f6899644e5::t_7d0577fad54d66 2-3,7-175,180-186,190-200,202-383
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+  s_7199f6899644e5::t_099e9e421a13ff 201
+  s_7199f6899644e5::t_dd29aad2983142 4-6,176-179,187-189
+apps/cf/api/src/core/index.ts
+  s_7199f6899644e5::t_ad56643656ed87 12,24
+apps/cf/api/test/admin.test.ts
+  s_7199f6899644e5::t_20e8374aff0dfe 180-188,193-197,199-200,202-228
+  s_7199f6899644e5::t_443beba15a5330 201
+  s_7199f6899644e5::t_6ce5aad7819b7d 1-4,6-179,229-236
+  s_7199f6899644e5::t_ddc80abaf3055d 5,189-192,198
+apps/cf/api/src/core/routes/v1/admin/apps/shared.ts
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+  s_7199f6899644e5::t_7d0577fad54d66 2-55
+apps/cf/api/src/core/routes/v1/admin/stats.ts
+  s_7199f6899644e5::t_7d0577fad54d66 2-3,16-364
+  s_7199f6899644e5::t_dd29aad2983142 4-15
+  s_7199f6899644e5::t_eba0b90ceaaab9 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f2b64abd723231a95df290950fe3ae2b44514e3f",
+  "prompts": {},
+  "sessions": {
+    "s_7199f6899644e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af663433-8df2-4ef0-a37e-6f20c4b4c9b5",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
