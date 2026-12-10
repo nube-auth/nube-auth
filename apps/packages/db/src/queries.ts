@@ -572,19 +572,61 @@ export const authCodeQueries = {
  * License queries
  */
 export const licenseQueries = {
+	/**
+	 * The user's license in this app. When the app allows several licenses, this is the
+	 * primary one: an active or trialing license first, then the one valid longest
+	 * (no end date counts as longest), then the most recently changed.
+	 */
 	async findByUserAndApp(db: DbClient, userId: number, appId: number) {
 		const results = await db
 			.select()
 			.from(licenses)
-			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId), isNull(licenses.deleted_at)));
+			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId), isNull(licenses.deleted_at)))
+			.orderBy(
+				sql`CASE WHEN ${licenses.status} IN ('active', 'trialing') THEN 0 ELSE 1 END`,
+				sql`${licenses.valid_until} DESC NULLS FIRST`,
+				desc(licenses.updated_at),
+			)
+			.limit(1);
 		return results[0];
 	},
 
+	/** How many licenses in this app belong to a subscription, purchase or grant of their own. */
+	async countWithSourceRef(db: DbClient, appId: number) {
+		const result = await db
+			.select({ count: sql<number>`count(*)` })
+			.from(licenses)
+			.where(and(eq(licenses.app_id, appId), sql`${licenses.source_ref} <> ''`, isNull(licenses.deleted_at)));
+		return Number(result[0]?.count ?? 0);
+	},
+
+	/** Every license the user holds in this app, oldest first. */
+	async findAllByUserAndApp(db: DbClient, userId: number, appId: number) {
+		return db
+			.select()
+			.from(licenses)
+			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId), isNull(licenses.deleted_at)))
+			.orderBy(asc(licenses.created_at), asc(licenses.id));
+	},
+
+	/** The license created for one subscription, purchase or grant, including soft-deleted ones. */
+	async findBySourceRef(db: DbClient, userId: number, appId: number, sourceRef: string) {
+		const results = await db
+			.select()
+			.from(licenses)
+			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId), eq(licenses.source_ref, sourceRef)));
+		return results[0];
+	},
+
+	/**
+	 * The user's plain license in this app (source_ref ''), including a soft-deleted one, so it
+	 * can be brought back. Licenses that belong to a subscription, purchase or grant are left out.
+	 */
 	async findAnyByUserAndApp(db: DbClient, userId: number, appId: number) {
 		const results = await db
 			.select()
 			.from(licenses)
-			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId)));
+			.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId), eq(licenses.source_ref, "")));
 		return results[0];
 	},
 
@@ -632,18 +674,28 @@ export const licenseQueries = {
 			.returning();
 	},
 
-	async upsert(db: DbClient, userId: number, appId: number, data: Partial<typeof licenses.$inferInsert>) {
-		// Use findAnyByUserAndApp so soft-deleted records are found too.
-		// Without this, upsert tries INSERT on a soft-deleted row and hits the
-		// unique(user_id, app_id) constraint → 500.
-		const existing = await licenseQueries.findAnyByUserAndApp(db, userId, appId);
+	/**
+	 * Create or update the license identified by user, app and sourceRef. The default
+	 * sourceRef '' is the app's single license, which is what every app without multiple
+	 * licenses uses.
+	 */
+	async upsert(
+		db: DbClient,
+		userId: number,
+		appId: number,
+		data: Partial<typeof licenses.$inferInsert>,
+		sourceRef = "",
+	) {
+		// Soft-deleted records are found too. Without this, upsert tries INSERT on a
+		// soft-deleted row and hits the unique(user_id, app_id, source_ref) constraint → 500.
+		const existing = await licenseQueries.findBySourceRef(db, userId, appId, sourceRef);
 		const now = new Date();
 
 		if (existing) {
 			const results = await db
 				.update(licenses)
-				.set({ ...data, deleted_at: null, updated_at: now })
-				.where(and(eq(licenses.user_id, userId), eq(licenses.app_id, appId)))
+				.set({ ...data, source_ref: sourceRef, deleted_at: null, updated_at: now })
+				.where(eq(licenses.id, existing.id))
 				.returning();
 			return results[0]!;
 		} else {
@@ -653,6 +705,7 @@ export const licenseQueries = {
 					user_id: userId,
 					app_id: appId,
 					...data,
+					source_ref: sourceRef,
 					created_at: now,
 					updated_at: now,
 				} as typeof licenses.$inferInsert)
@@ -1337,6 +1390,15 @@ export const subscriptionQueries = {
 			.where(and(eq(subscriptions.user_id, userId), eq(subscriptions.app_id, appId)))
 			.orderBy(desc(subscriptions.created_at));
 		return results[0];
+	},
+
+	/** Every subscription the user has in this app, newest first. */
+	async findAllByUserAndApp(db: DbClient, userId: number, appId: number) {
+		return db
+			.select()
+			.from(subscriptions)
+			.where(and(eq(subscriptions.user_id, userId), eq(subscriptions.app_id, appId)))
+			.orderBy(desc(subscriptions.created_at));
 	},
 
 	async findActiveByUserAndApp(db: DbClient, userId: number, appId: number) {

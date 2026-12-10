@@ -80,6 +80,17 @@ export async function setupSyncLicenseWorker(): Promise<Worker<SyncLicenseJobDat
 						? new Date(Date.now() + price.duration_days * 24 * 60 * 60 * 1000)
 						: ONE_TIME_EXPIRY;
 
+			// Apps with multiple licenses keep one license per payment, which only the webhook
+			// flow can attach correctly. Syncing here would merge them into one.
+			const app = await db.query.apps.findFirst({
+				where: (a, { eq: eqCol }) => eqCol(a.id, appId),
+				columns: { multiple_licenses: true },
+			});
+			if (app?.multiple_licenses) {
+				log.info({ purchaseId, appId }, "Skipping license sync — app has multiple licenses per user");
+				return { success: true, skipped: true, reason: "multiple_licenses" };
+			}
+
 			// 4. Check if license already exists (idempotent)
 			const existingLicense = await licenseQueries.findByUserAndApp(db, subjectId, appId);
 

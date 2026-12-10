@@ -157,6 +157,8 @@ export interface PaymentProviderAdapter {
 	verifyWebhook(signature: string, rawBody: string): Promise<WebhookEvent | null>;
 	extractPaymentDetails(event: WebhookEvent): Promise<PaymentDetails | null>;
 	cancelSubscription(subscriptionId: string, immediate?: boolean): Promise<void>;
+	/** Undo a cancellation that was set to take effect at the end of the period. */
+	resumeSubscription(subscriptionId: string): Promise<void>;
 	getSubscription(subscriptionId: string): Promise<SubscriptionDetails | null>;
 	createProduct(params: CreateProductParams): Promise<CreateProductResult>;
 	createPrice(params: CreatePriceParams): Promise<CreatePriceResult>;

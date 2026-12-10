@@ -350,6 +350,38 @@ export class LemonSqueezyAdapter implements PaymentProviderAdapter {
 	}
 
 	/**
+	 * Undo a cancellation while the subscription is still in its paid period
+	 */
+	async resumeSubscription(subscriptionId: string): Promise<void> {
+		try {
+			const response = await fetch(`${this.baseUrl}/subscriptions/${subscriptionId}`, {
+				method: "PATCH",
+				headers: {
+					Accept: "application/vnd.api+json",
+					"Content-Type": "application/vnd.api+json",
+					Authorization: `Bearer ${this.apiKey}`,
+				},
+				body: JSON.stringify({
+					data: { type: "subscriptions", id: subscriptionId, attributes: { cancelled: false } },
+				}),
+			});
+
+			if (!response.ok) {
+				const errorText = await response.text();
+				throw new Error(`LemonSqueezy API error: ${response.status} ${errorText}`);
+			}
+
+			this.log.info({ subscriptionId }, "LemonSqueezy subscription resumed");
+		} catch (error) {
+			this.log.error(
+				{ err: serializeError(error as Error), subscriptionId },
+				"Failed to resume LemonSqueezy subscription",
+			);
+			throw error;
+		}
+	}
+
+	/**
 	 * Get subscription details
 	 */
 	async getSubscription(subscriptionId: string): Promise<SubscriptionDetails | null> {

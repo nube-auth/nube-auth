@@ -26,6 +26,7 @@ export const SUPPORTED_EVENTS = [
 	"license.canceled",
 	"license.expired",
 	"license.renewed",
+	"license.refunded",
 	"license.reactivated",
 	"license.trial_started",
 	"license.trial_ended",

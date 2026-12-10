@@ -1,25 +1,25 @@
-import { fireWebhookEvent } from "@nube-auth/billing";
-import { forgetUserAppCache } from "@nube-auth/cache";
-import {
-	appQueries,
-	getDb,
-	licenseHistoryQueries,
-	licenseQueries,
-	planQueries,
-	priceQueries,
-	subscriptionQueries,
-} from "@nube-auth/db";
-import { createId, createLogger, serializeError } from "@nube-auth/shared";
+import { appQueries, getDb, subscriptionQueries } from "@nube-auth/db";
+import { createLogger, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireMatchingSession } from "../../../middleware/forwarded-session.js";
+import {
+	canCancel,
+	cancelSubscription,
+	canResume,
+	describeSubscription,
+	pickSubscription,
+	resumeSubscription,
+} from "../../../utils/subscription-actions.js";
 
 const log = createLogger("subscription-routes");
 const router = new Hono();
 
 // ---------------------------------------------------------------------------
-// GET / — Get current user's subscription for an app
+// GET / — The current user's subscriptions for an app
+// `subscription` is the active one (kept for existing callers); `subscriptions` lists
+// every subscription, which matters for apps that allow multiple licenses.
 // ---------------------------------------------------------------------------
 
 router.get("/", async (c: Context) => {
@@ -35,35 +35,12 @@ router.get("/", async (c: Context) => {
 		const app = await appQueries.findByPublicId(db, appId);
 		if (!app) return c.json({ error: "App not found" }, 404);
 
-		const sub = await subscriptionQueries.findActiveByUserAndApp(db, user.id, app.id);
-
-		if (!sub) {
-			return c.json({ subscription: null });
-		}
-
-		const license = sub.license_id ? await licenseQueries.findByInternalId_(db, sub.license_id) : null;
-		const plan = license ? await planQueries.findByInternalId_(db, license.plan_id) : null;
-		const price = sub.price_id ? await priceQueries.findByInternalId_(db, sub.price_id) : null;
+		const active = await subscriptionQueries.findActiveByUserAndApp(db, user.id, app.id);
+		const all = await subscriptionQueries.findAllByUserAndApp(db, user.id, app.id);
 
 		return c.json({
-			subscription: {
-				subscriptionId: sub.public_id,
-				status: sub.status,
-				plan: plan ? { planId: plan.public_id, name: plan.name, slug: plan.slug } : null,
-				price: price
-					? {
-							priceId: price.public_id,
-							billingType: price.billing_type,
-							interval: price.interval,
-							amountCents: price.amount_cents,
-						}
-					: null,
-				billingPeriodEnd: sub.billing_period_end ? new Date(sub.billing_period_end).toISOString() : null,
-				nextBillingDate: sub.next_billing_date ? new Date(sub.next_billing_date).toISOString() : null,
-				cancelAtPeriodEnd: sub.cancel_at_period_end,
-				canceledAt: sub.canceled_at ? new Date(sub.canceled_at).toISOString() : null,
-				trialEnd: sub.trial_end ? new Date(sub.trial_end).toISOString() : null,
-			},
+			subscription: active ? await describeSubscription(db, active) : null,
+			subscriptions: await Promise.all(all.map((sub) => describeSubscription(db, sub))),
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get subscription error");
@@ -72,11 +49,13 @@ router.get("/", async (c: Context) => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /cancel — Cancel subscription at period end
+// POST /cancel — Cancel at the payment provider, at the end of the paid period
+// (a trial ends at once)
 // ---------------------------------------------------------------------------
 
 const CancelSchema = z.object({
 	appId: z.string().min(1),
+	subscriptionId: z.string().min(1).optional(),
 	reason: z.string().max(500).optional(),
 });
 
@@ -85,126 +64,23 @@ router.post("/cancel", async (c: Context) => {
 		const user = await requireMatchingSession(c);
 		if (!user) return c.json({ error: "Unauthorized" }, 401);
 
-		const body = await c.req.json();
-		const validated = CancelSchema.parse(body);
-
+		const validated = CancelSchema.parse(await c.req.json());
 		const db = getDb();
 
 		const app = await appQueries.findByPublicId(db, validated.appId);
 		if (!app) return c.json({ error: "App not found" }, 404);
 
-		const sub = await subscriptionQueries.findActiveByUserAndApp(db, user.id, app.id);
-		if (!sub) return c.json({ error: "No active subscription found" }, 404);
+		const picked = await pickSubscription(db, app, user, validated.subscriptionId, canCancel);
+		if ("error" in picked) return c.json({ error: picked.error }, picked.status);
 
-		const now = new Date();
-		const isTrial = sub.status === "trialing";
-
-		// Trial cancellation is immediate per PRD §5.7
-		if (isTrial) {
-			await subscriptionQueries.update(db, sub.id, {
-				status: "canceled",
-				canceled_at: now,
-				ended_at: now,
-				cancel_at_period_end: false,
-			});
-
-			// Transition license to free plan immediately
-			if (sub.license_id) {
-				const freePlan = await planQueries.findByAppAndSlug(db, app.id, "free");
-				if (freePlan) {
-					await licenseQueries.transitionToFreePlan(db, sub.license_id, freePlan.id);
-				}
-
-				await licenseHistoryQueries.create(db, {
-					public_id: createId("licenseHistory"),
-					license_id: sub.license_id,
-					change_type: "status_changed",
-					old_value: { status: "trialing" },
-					new_value: { status: "canceled", source: "auto_free" },
-					reason: "user_canceled",
-					changed_by_user_id: user.id,
-					changed_by_system: false,
-					notes: validated.reason ?? null,
-				});
-			}
-
-			try {
-				await fireWebhookEvent(db, app.id, "subscription.canceled", {
-					subscriptionId: sub.public_id,
-					licenseId: sub.license_id || null,
-					userId: user.public_id,
-					status: "canceled",
-					cancelAtPeriodEnd: false,
-					canceledAt: now.toISOString(),
-					reason: validated.reason || "user_canceled",
-				});
-			} catch (webhookEventError) {
-				log.error(
-					{ err: serializeError(webhookEventError as Error), subId: sub.public_id },
-					"Failed to emit subscription.canceled outbound event",
-				);
-			}
-
-			await forgetUserAppCache(user.public_id, app.public_id);
-			return c.json({
-				subscriptionId: sub.public_id,
-				status: "canceled",
-				canceledAt: now.toISOString(),
-				accessUntil: now.toISOString(),
-			});
-		}
-
-		// Non-trial: cancel at period end
-		const accessUntil = sub.billing_period_end ?? sub.next_billing_date;
-
-		await subscriptionQueries.update(db, sub.id, {
-			status: "canceled",
-			canceled_at: now,
-			cancel_at_period_end: true,
+		const result = await cancelSubscription(db, {
+			app,
+			user,
+			sub: picked.sub,
+			...(validated.reason ? { reason: validated.reason } : {}),
+			actor: "user",
 		});
-
-		// Write license history
-		if (sub.license_id) {
-			await licenseHistoryQueries.create(db, {
-				public_id: createId("licenseHistory"),
-				license_id: sub.license_id,
-				change_type: "status_changed",
-				old_value: { subscription_status: sub.status },
-				new_value: { subscription_status: "canceled", cancel_at_period_end: true },
-				reason: "user_canceled",
-				changed_by_user_id: user.id,
-				changed_by_system: false,
-				notes: validated.reason ?? null,
-			});
-		}
-
-		try {
-			await fireWebhookEvent(db, app.id, "subscription.canceled", {
-				subscriptionId: sub.public_id,
-				licenseId: sub.license_id || null,
-				userId: user.public_id,
-				status: "canceled",
-				cancelAtPeriodEnd: true,
-				canceledAt: now.toISOString(),
-				accessUntil: accessUntil ? new Date(accessUntil).toISOString() : null,
-				reason: validated.reason || "user_canceled",
-			});
-		} catch (webhookEventError) {
-			log.error(
-				{ err: serializeError(webhookEventError as Error), subId: sub.public_id },
-				"Failed to emit subscription.canceled outbound event",
-			);
-		}
-
-		log.info({ subId: sub.public_id, userId: user.public_id }, "Subscription canceled by user");
-		await forgetUserAppCache(user.public_id, app.public_id);
-
-		return c.json({
-			subscriptionId: sub.public_id,
-			status: "canceled",
-			canceledAt: now.toISOString(),
-			accessUntil: accessUntil ? new Date(accessUntil).toISOString() : null,
-		});
+		return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
 	} catch (error) {
 		if (error instanceof z.ZodError) return c.json({ error: "Invalid request", details: error.issues }, 400);
 		log.error({ err: serializeError(error as Error) }, "Cancel subscription error");
@@ -213,11 +89,12 @@ router.post("/cancel", async (c: Context) => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /resume — Resume a canceled subscription (before period ends)
+// POST /resume — Undo a cancellation before the paid period ends
 // ---------------------------------------------------------------------------
 
 const ResumeSchema = z.object({
 	appId: z.string().min(1),
+	subscriptionId: z.string().min(1).optional(),
 });
 
 router.post("/resume", async (c: Context) => {
@@ -225,72 +102,17 @@ router.post("/resume", async (c: Context) => {
 		const user = await requireMatchingSession(c);
 		if (!user) return c.json({ error: "Unauthorized" }, 401);
 
-		const body = await c.req.json();
-		const validated = ResumeSchema.parse(body);
-
+		const validated = ResumeSchema.parse(await c.req.json());
 		const db = getDb();
 
 		const app = await appQueries.findByPublicId(db, validated.appId);
 		if (!app) return c.json({ error: "App not found" }, 404);
 
-		// Find the most recent subscription (canceled with cancel_at_period_end)
-		const sub = await subscriptionQueries.findByUserAndApp(db, user.id, app.id);
-		if (!sub) return c.json({ error: "No subscription found" }, 404);
+		const picked = await pickSubscription(db, app, user, validated.subscriptionId, canResume);
+		if ("error" in picked) return c.json({ error: picked.error }, picked.status);
 
-		if (sub.status !== "canceled" || !sub.cancel_at_period_end) {
-			return c.json({ error: "Subscription cannot be resumed — it was not canceled at period end" }, 400);
-		}
-
-		// Check if billing period has already ended
-		if (sub.billing_period_end && new Date(sub.billing_period_end) < new Date()) {
-			return c.json({ error: "Billing period has already ended — cannot resume" }, 400);
-		}
-
-		await subscriptionQueries.update(db, sub.id, {
-			status: "active",
-			canceled_at: null,
-			cancel_at_period_end: false,
-		});
-
-		// Write license history
-		if (sub.license_id) {
-			await licenseHistoryQueries.create(db, {
-				public_id: createId("licenseHistory"),
-				license_id: sub.license_id,
-				change_type: "status_changed",
-				old_value: { subscription_status: "canceled" },
-				new_value: { subscription_status: "active", resumed: true },
-				reason: "user_resumed",
-				changed_by_user_id: user.id,
-				changed_by_system: false,
-				notes: null,
-			});
-		}
-
-		try {
-			await fireWebhookEvent(db, app.id, "subscription.resumed", {
-				subscriptionId: sub.public_id,
-				licenseId: sub.license_id || null,
-				userId: user.public_id,
-				status: "active",
-				resumedAt: new Date().toISOString(),
-				source: "user_action",
-			});
-		} catch (webhookEventError) {
-			log.error(
-				{ err: serializeError(webhookEventError as Error), subId: sub.public_id },
-				"Failed to emit subscription.resumed outbound event",
-			);
-		}
-
-		log.info({ subId: sub.public_id, userId: user.public_id }, "Subscription resumed by user");
-		await forgetUserAppCache(user.public_id, app.public_id);
-
-		return c.json({
-			subscriptionId: sub.public_id,
-			status: "active",
-			resumedAt: new Date().toISOString(),
-		});
+		const result = await resumeSubscription(db, { app, user, sub: picked.sub, actor: "user" });
+		return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
 	} catch (error) {
 		if (error instanceof z.ZodError) return c.json({ error: "Invalid request", details: error.issues }, 400);
 		log.error({ err: serializeError(error as Error) }, "Resume subscription error");

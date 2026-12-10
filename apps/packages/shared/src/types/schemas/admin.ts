@@ -12,7 +12,7 @@ import {
 	SlugSchema,
 	TrialDaysSchema,
 } from "./common";
-import { SecuritySettingsSchema, PlanSettingsSchema } from "./jsonb";
+import { PlanSettingsSchema, SecuritySettingsSchema } from "./jsonb";
 
 /**
  * Project Schemas
@@ -47,19 +47,20 @@ export const ProjectsListResponseSchema = z.object({
  * App Schemas (all camelCase)
  */
 
+const AppIconSchema = z.string().min(1).max(50);
+const AppProvidersSchema = z.array(z.enum(["google", "github"]));
+
 export const CreateAppRequestSchema = z.object({
 	name: NameSchema,
 	slug: SlugSchema.optional(),
 	description: DescriptionSchema,
-	icon: z.string().optional(),
+	icon: AppIconSchema.optional(),
 	redirectUris: RedirectUrisSchema,
 	allowedHosts: AllowedHostsSchema,
 	sessionTtlDays: AppSessionTtlDaysSchema.default(28),
-	enabledProviders: z
-		.array(z.enum(["google", "github"]))
-		.optional()
-		.default(["google", "github"]),
+	enabledProviders: AppProvidersSchema.optional().default(["google", "github"]),
 	requiresLicensing: z.boolean().default(false),
+	multipleLicenses: z.boolean().default(false),
 	defaultLicensePlan: z
 		.object({
 			name: NameSchema,
@@ -74,8 +75,22 @@ export const CreateAppRequestSchema = z.object({
 		.optional(),
 });
 
-export const UpdateAppRequestSchema = CreateAppRequestSchema.partial().extend({
+/**
+ * Written out rather than CreateAppRequestSchema.partial(): in zod 4 a field's default still
+ * applies inside .partial(), so a PATCH that left a setting out would reset it.
+ */
+export const UpdateAppRequestSchema = z.object({
+	name: NameSchema.optional(),
+	slug: SlugSchema.optional(),
+	description: z.string().max(500).nullable().optional(),
+	icon: AppIconSchema.optional(),
+	redirectUris: RedirectUrisSchema.optional(),
+	allowedHosts: z.array(z.string()).optional(),
 	corsOrigins: z.array(z.string()).optional(),
+	sessionTtlDays: z.number().int().min(1).max(365).optional(),
+	enabledProviders: AppProvidersSchema.min(1, "Enable at least one sign-in provider").optional(),
+	requiresLicensing: z.boolean().optional(),
+	multipleLicenses: z.boolean().optional(),
 });
 
 /**
@@ -190,6 +205,8 @@ export const AppDTOSchema = z.object({
 	serviceToken: z.string().nullish(),
 	sessionTtlDays: z.number(),
 	enabledProviders: z.array(z.string()),
+	requiresLicensing: z.boolean().optional(),
+	multipleLicenses: z.boolean().optional(),
 	createdAt: z.coerce.date(),
 	updatedAt: z.coerce.date(),
 });
@@ -201,6 +218,8 @@ export const AppsListResponseSchema = z.object({
 			name: NameSchema,
 			slug: SlugSchema,
 			description: DescriptionSchema.nullish(),
+			icon: z.string().optional(),
+			multipleLicenses: z.boolean().optional(),
 			createdAt: z.coerce.date().optional(),
 		}),
 	),
