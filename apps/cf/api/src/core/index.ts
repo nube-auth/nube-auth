@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { createLogger } from "../platform/logger.ts";
 import { errorHandler } from "./middleware/error";
 import { httpLogger, requestIdMiddleware } from "./middleware/logger";
+import { adminRoutes } from "./routes/v1/admin";
 import { authRoutes } from "./routes/v1/auth";
 import { edgeRoutes } from "./routes/v1/edge";
 import { emailRoutes } from "./routes/v1/email";
@@ -20,6 +21,7 @@ export const coreApp = new Hono();
 coreApp.use("*", httpLogger(log));
 coreApp.use("*", requestIdMiddleware);
 
+coreApp.route("/v1/admin", adminRoutes);
 coreApp.route("/v1/auth", authRoutes);
 coreApp.route("/v1/email", emailRoutes);
 coreApp.route("/v1/edge", edgeRoutes);
