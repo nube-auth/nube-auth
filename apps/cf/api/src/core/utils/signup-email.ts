@@ -9,6 +9,7 @@
  * email worker.
  */
 
+import { waitUntil } from "cloudflare:workers";
 import { serializeError } from "@nube-auth/shared";
 import { enqueueEmail } from "../../platform/background.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -37,28 +38,33 @@ export function enqueueSignupEmails(params: SignupEmailParams): void {
 	}
 
 	// 1. Nube Auth account welcome (always) — links to the user dashboard.
-	enqueueEmail({
-		to: email,
-		templateSlug: "account-welcome",
-		variables: {
-			userName,
-			dashboardUrl: env.USER_DASHBOARD_URL,
-		},
-	}).catch((err: unknown) => {
-		log.error({ err: serializeError(err as Error), email }, "Failed to enqueue account-welcome email");
-	});
+	// waitUntil keeps the Worker alive for the insert after the response is sent.
+	waitUntil(
+		enqueueEmail({
+			to: email,
+			templateSlug: "account-welcome",
+			variables: {
+				userName,
+				dashboardUrl: env.USER_DASHBOARD_URL,
+			},
+		}).catch((err: unknown) => {
+			log.error({ err: serializeError(err as Error), email }, "Failed to enqueue account-welcome email");
+		}),
+	);
 
 	// 2. App-specific signup welcome (only when the signup came through an app).
 	if (appName) {
-		enqueueEmail({
-			to: email,
-			templateSlug: "app-signup",
-			variables: {
-				userName,
-				appName,
-			},
-		}).catch((err: unknown) => {
-			log.error({ err: serializeError(err as Error), email, appName }, "Failed to enqueue app-signup email");
-		});
+		waitUntil(
+			enqueueEmail({
+				to: email,
+				templateSlug: "app-signup",
+				variables: {
+					userName,
+					appName,
+				},
+			}).catch((err: unknown) => {
+				log.error({ err: serializeError(err as Error), email, appName }, "Failed to enqueue app-signup email");
+			}),
+		);
 	}
 }

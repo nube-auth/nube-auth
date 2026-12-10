@@ -1,5 +1,8 @@
+import { processWebhook, WebhookLoggingService } from "./billing/index.ts";
+import { syncPlanToProviders } from "./billing/jobs/sync-plan.ts";
 import { sendTemplateEmail, type TemplateEmail } from "./email.ts";
 import type { JobHandlers } from "./jobs.ts";
+import type { ProcessWebhookJobData } from "./platform/background.ts";
 import { deliverWebhook, fanOutWebhookEvent } from "./platform/outbound-webhooks.ts";
 
 export const handlers: JobHandlers = {
@@ -12,16 +15,23 @@ export const handlers: JobHandlers = {
 	"webhook.outbound": fanOutWebhookEvent,
 	"webhook.deliver": deliverWebhook,
 	"plan.sync": async (_env, job) => {
-		// Payment providers are configured through admin routes that arrive with the billing port,
-		// so no plan has anything to sync yet. The handler is replaced there.
-		console.log(JSON.stringify({ msg: "plan sync skipped: no providers ported", planId: job.payload.planId }));
-		return undefined;
+		const planId = String(job.payload.planId);
+		const result = await syncPlanToProviders({ planId });
+		return { planId, synced: result.synced.map((s) => s.provider) };
 	},
-	"stripe.event": async (_env, job) => {
-		// Spike only: the real processing arrives with the billing port.
-		console.log(
-			JSON.stringify({ msg: "stripe event processed", eventId: job.payload.eventId, type: job.payload.type }),
-		);
-		return undefined;
+	"billing.webhook": async (_env, job) => {
+		const data = job.payload as unknown as ProcessWebhookJobData;
+		if (data.webhookLogId != null) await WebhookLoggingService.markPicked(data.webhookLogId);
+		const ok = await processWebhook({
+			provider: data.provider,
+			rawBody: data.rawBody,
+			signature: data.signature,
+			ipAddress: data.ipAddress,
+			...(data.webhookLogId != null ? { webhookLogId: data.webhookLogId } : {}),
+			...(data.providerConfigPublicId ? { providerConfigPublicId: data.providerConfigPublicId } : {}),
+		});
+		// processWebhook has already written the outcome to the webhook log.
+		if (!ok) throw new Error("Webhook processing returned false");
+		return { provider: data.provider, webhookLogId: data.webhookLogId ?? null };
 	},
 };

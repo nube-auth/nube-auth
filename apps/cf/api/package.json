@@ -14,6 +14,7 @@
 	"dependencies": {
 		"@nube-auth/auth": "workspace:*",
 		"@nube-auth/shared": "workspace:*",
+		"dodopayments": "^2.21.0",
 		"drizzle-orm": "^0.45.4",
 		"hono": "catalog:",
 		"stripe": "^17.3.0",

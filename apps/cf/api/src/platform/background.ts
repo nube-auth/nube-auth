@@ -39,9 +39,50 @@ export async function enqueueEmail(options: EnqueueEmailOptions): Promise<void> 
 }
 
 /**
- * Replaces @nube-auth/billing's enqueuePlanSync: asks for a plan's prices to be created at the
- * payment providers. The "plan.sync" handler arrives with the billing port.
+ * Replaces @nube-auth/billing's enqueuePlanSync: creates a plan's prices at the payment providers.
+ * Retries back off to an hour apart, so ten attempts cover about four and a half hours.
  */
 export async function enqueuePlanSync(data: { planId: string }): Promise<void> {
-	await enqueueNow({ type: "plan.sync", payload: data, maxAttempts: 5 });
+	await enqueueNow({ type: "plan.sync", payload: data, maxAttempts: 10 });
+}
+
+/** The payload of a "billing.webhook" job: a provider webhook kept as received, verified when run. */
+export interface ProcessWebhookJobData {
+	provider: string;
+	rawBody: string;
+	signature: string;
+	ipAddress: string;
+	webhookLogId?: number;
+	/** public_id of the payment_provider_config named in the webhook URL (CFG0...). */
+	providerConfigPublicId?: string;
+}
+
+/**
+ * Replaces @nube-auth/billing's enqueueWebhookProcessing. A webhook log gets one job; the rescue
+ * cron passes its own key so a stuck log can be queued again.
+ */
+export async function enqueueWebhookProcessing(
+	provider: string,
+	rawBody: string,
+	signature: string,
+	ipAddress: string,
+	webhookLogId?: number,
+	providerConfigPublicId?: string,
+	idempotencyKey?: string,
+): Promise<void> {
+	const payload: ProcessWebhookJobData = {
+		provider,
+		rawBody,
+		signature,
+		ipAddress,
+		...(webhookLogId != null ? { webhookLogId } : {}),
+		...(providerConfigPublicId ? { providerConfigPublicId } : {}),
+	};
+	const key = idempotencyKey ?? (webhookLogId != null ? `webhook-log:${webhookLogId}` : undefined);
+	await enqueueNow({
+		type: "billing.webhook",
+		payload: payload as unknown as Record<string, unknown>,
+		maxAttempts: 3,
+		...(key ? { idempotencyKey: key } : {}),
+	});
 }

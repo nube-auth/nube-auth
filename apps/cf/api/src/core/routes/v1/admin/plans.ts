@@ -178,7 +178,7 @@ plansRouter.post("/", async (c: Context) => {
 		});
 
 		// Trigger async sync to payment providers
-		enqueuePlanSync({ planId: plan.public_id }).catch((error) => {
+		await enqueuePlanSync({ planId: plan.public_id }).catch((error) => {
 			log.error({ err: serializeError(error as Error), planId: plan.public_id }, "Failed to enqueue plan sync");
 		});
 

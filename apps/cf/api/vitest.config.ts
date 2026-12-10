@@ -24,7 +24,6 @@ export default defineConfig(async () => {
 						GITHUB_CLIENT_SECRET: "test-github-secret",
 						PAYMENT_CONFIGS_KEY: "ab".repeat(32),
 						STRIPE_SECRET_KEY: "sk_test_spike",
-						STRIPE_WEBHOOK_SECRET: "whsec_test_spike",
 					},
 				},
 			}),
