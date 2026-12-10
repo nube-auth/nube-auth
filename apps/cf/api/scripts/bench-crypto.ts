@@ -1,6 +1,6 @@
 /**
  * Rough CPU cost of the auth hot paths, run under Node on a dev machine. Production Workers CPUs
- * differ, so read these as orders of magnitude next to the Free plan's 10 ms per request.
+ * differ, so read these as orders of magnitude, not exact Workers CPU time.
  * Run: pnpm exec tsx scripts/bench-crypto.ts
  */
 import { pbkdf2Sync, randomBytes } from "node:crypto";

@@ -17,6 +17,7 @@ export function backoffMs(attempts: number): number {
 interface NewJob {
 	type: string;
 	payload: Record<string, unknown>;
+	/** Epoch milliseconds. Defaults to now. */
 	runAt?: number;
 	maxAttempts?: number;
 	/** A second enqueue with the same key is ignored. */
@@ -30,9 +31,9 @@ export function enqueue(db: Db, job: NewJob, now = Date.now()) {
 		.values({
 			type: job.type,
 			payload: job.payload,
-			runAt: job.runAt ?? now,
-			maxAttempts: job.maxAttempts ?? 8,
-			idempotencyKey: job.idempotencyKey ?? null,
+			run_at: new Date(job.runAt ?? now),
+			max_attempts: job.maxAttempts ?? 8,
+			idempotency_key: job.idempotencyKey ?? null,
 		})
 		.onConflictDoNothing()
 		.returning({ id: jobs.id });
@@ -40,9 +41,9 @@ export function enqueue(db: Db, job: NewJob, now = Date.now()) {
 
 const claimSet = (now: number) => ({
 	status: "running" as const,
-	lockedUntil: now + LEASE_MS,
+	locked_until: new Date(now + LEASE_MS),
 	attempts: sql`${jobs.attempts} + 1`,
-	updatedAt: now,
+	updated_at: new Date(now),
 });
 
 /**
@@ -50,16 +51,17 @@ const claimSet = (now: number) => ({
  * runners can never claim the same row. Jobs whose lease expired (runner crashed) are reclaimed.
  */
 export function claimDue(db: Db, now: number, limit = 10): Promise<JobRow[]> {
+	const at = new Date(now);
 	const due = db
 		.select({ id: jobs.id })
 		.from(jobs)
 		.where(
 			or(
-				and(eq(jobs.status, "pending"), lte(jobs.runAt, now)),
-				and(eq(jobs.status, "running"), lte(jobs.lockedUntil, now)),
+				and(eq(jobs.status, "pending"), lte(jobs.run_at, at)),
+				and(eq(jobs.status, "running"), lte(jobs.locked_until, at)),
 			),
 		)
-		.orderBy(asc(jobs.runAt))
+		.orderBy(asc(jobs.run_at))
 		.limit(limit);
 	return db.update(jobs).set(claimSet(now)).where(inArray(jobs.id, due)).returning();
 }
@@ -68,7 +70,7 @@ export async function claimById(db: Db, id: number, now: number): Promise<JobRow
 	const [job] = await db
 		.update(jobs)
 		.set(claimSet(now))
-		.where(and(eq(jobs.id, id), eq(jobs.status, "pending"), lte(jobs.runAt, now)))
+		.where(and(eq(jobs.id, id), eq(jobs.status, "pending"), lte(jobs.run_at, new Date(now))))
 		.returning();
 	return job ?? null;
 }
@@ -85,24 +87,24 @@ async function settle(
 			.update(jobs)
 			.set({
 				status: "done",
-				lockedUntil: null,
-				lastError: null,
-				updatedAt: now,
+				locked_until: null,
+				last_error: null,
+				updated_at: new Date(now),
 				...(outcome.payload ? { payload: outcome.payload } : {}),
 			})
 			.where(mine);
 		return;
 	}
-	const dead = job.attempts >= job.maxAttempts;
+	const dead = job.attempts >= job.max_attempts;
 	const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
 	await db
 		.update(jobs)
 		.set({
 			status: dead ? "dead" : "pending",
-			lockedUntil: null,
-			lastError: message.slice(0, 1000),
-			runAt: dead ? job.runAt : now + backoffMs(job.attempts),
-			updatedAt: now,
+			locked_until: null,
+			last_error: message.slice(0, 1000),
+			run_at: dead ? job.run_at : new Date(now + backoffMs(job.attempts)),
+			updated_at: new Date(now),
 		})
 		.where(mine);
 }
@@ -134,8 +136,11 @@ export async function runNow(env: Env, db: Db, handlers: JobHandlers, id: number
 	return job ? runClaimed(env, db, job, handlers, now) : "skipped";
 }
 
-/** Cron tick. Runs sequentially to stay well inside the Free plan's 50 subrequests per invocation. */
-export async function processDue(env: Env, db: Db, handlers: JobHandlers, now = Date.now(), limit = 10) {
+/**
+ * Cron tick. Runs jobs one at a time, so a struggling downstream API gets one request at a time.
+ * Each job costs about two D1 queries; the Paid plan allows 1,000 per invocation.
+ */
+export async function processDue(env: Env, db: Db, handlers: JobHandlers, now = Date.now(), limit = 50) {
 	const claimed = await claimDue(db, now, limit);
 	let done = 0;
 	for (const job of claimed) if ((await runClaimed(env, db, job, handlers, now)) === "done") done++;

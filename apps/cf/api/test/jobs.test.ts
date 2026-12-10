@@ -20,7 +20,7 @@ describe("jobs table", () => {
 		expect(new Set(ids).size).toBe(20);
 	});
 
-	it("backs off after failures and gives up after maxAttempts", async () => {
+	it("backs off after failures and gives up after max_attempts", async () => {
 		await add("always-fails", { maxAttempts: 3 });
 		const failing = { "always-fails": async () => Promise.reject(new Error("boom")) };
 
@@ -30,8 +30,8 @@ describe("jobs table", () => {
 			await processDue(env, db(), failing, now);
 			const [job] = await db().select().from(jobs);
 			if (!job) throw new Error("job missing");
-			seen.push({ status: job.status, attempts: job.attempts, delay: job.runAt - now });
-			now = job.runAt;
+			seen.push({ status: job.status, attempts: job.attempts, delay: job.run_at.getTime() - now });
+			now = job.run_at.getTime();
 		}
 		expect(seen.map((s) => [s.status, s.attempts])).toEqual([
 			["pending", 1],
@@ -42,7 +42,7 @@ describe("jobs table", () => {
 		expect(seen[0]?.delay).toBeGreaterThanOrEqual(30_000);
 		expect(seen[1]?.delay).toBeGreaterThanOrEqual(60_000);
 		const [dead] = await db().select().from(jobs);
-		expect(dead?.lastError).toBe("boom");
+		expect(dead?.last_error).toBe("boom");
 	});
 
 	it("reclaims a job whose runner died, once the lease expires", async () => {
@@ -64,7 +64,7 @@ describe("jobs table", () => {
 
 	it("rolls back a whole db.batch when one statement fails", async () => {
 		const d = db();
-		const row = { type: "noop", payload: {}, runAt: 1 };
+		const row = { type: "noop", payload: {}, run_at: new Date(1) };
 		// The second insert reuses the primary key, so the batch must fail and keep nothing.
 		await expect(
 			d.batch([d.insert(jobs).values({ id: 42, ...row }), d.insert(jobs).values({ id: 42, ...row })]),

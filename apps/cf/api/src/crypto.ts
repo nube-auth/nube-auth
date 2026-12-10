@@ -33,8 +33,9 @@ function otpKey(pepper: string): Promise<CryptoKey> {
  * Keyed hash of an OTP, bound to the email it was sent to.
  *
  * A 6-digit code has only 10^6 values, so slow hashing (the old 100k-round PBKDF2) adds no real
- * protection and costs far more CPU than the Workers Free plan allows. The secret pepper stops
- * offline guessing from a leaked database; attempt limits and expiry stop online guessing.
+ * protection: all codes can be tried offline in hours. The secret pepper, which is not stored in
+ * the database, stops offline guessing from a leaked copy; attempt limits and expiry stop online
+ * guessing. It is also about 700 times cheaper in CPU.
  */
 export async function hashOtp(pepper: string, email: string, otp: string): Promise<string> {
 	const signature = await crypto.subtle.sign("HMAC", await otpKey(pepper), encoder.encode(`${email}\n${otp}`));
