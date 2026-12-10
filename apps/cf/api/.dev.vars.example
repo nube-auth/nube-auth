@@ -1,0 +1,7 @@
+# Local development values for `cf dev`. Copy to .dev.vars (gitignored) and adjust.
+# Leave EMAIL_API_BASE_URL empty to log emails instead of sending them.
+EMAIL_API_BASE_URL=
+EMAIL_API_KEY=dev-email-key
+OTP_PEPPER=dev-otp-pepper-change-me
+STRIPE_SECRET_KEY=sk_test_replace_me
+STRIPE_WEBHOOK_SECRET=whsec_replace_me

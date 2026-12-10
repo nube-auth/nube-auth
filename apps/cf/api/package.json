@@ -1,0 +1,31 @@
+{
+	"name": "@nube-auth/cf-api",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"test": "vp test run",
+		"typecheck": "cf workers types && tsc --noEmit -p .",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local"
+	},
+	"dependencies": {
+		"drizzle-orm": "^0.45.4",
+		"hono": "catalog:",
+		"stripe": "^17.3.0",
+		"zod": "^4.1.0"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"@nube-auth/shared": "workspace:*",
+		"cf": "^1.0.0",
+		"drizzle-kit": "^0.31.8",
+		"typescript": "catalog:",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vite-plus": "1.4.0",
+		"vitest": "5.0.5"
+	}
+}
