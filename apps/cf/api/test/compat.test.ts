@@ -23,15 +23,29 @@ describe("runtime compatibility", () => {
 		const ours = Object.keys(env).filter((k) => !k.startsWith("__VITEST_POOL_WORKERS_"));
 		expect(ours.sort()).toEqual(
 			[
-				"AUTH_RATE_LIMIT",
+				"ADMIN_DASHBOARD_URL",
+				"ALLOWED_REDIRECT_ORIGINS",
+				"API_RATE_LIMIT",
+				"COOKIE_DOMAIN",
 				"DB",
 				"EMAIL_API_BASE_URL",
 				"EMAIL_API_KEY",
 				"EMAIL_FROM",
+				"FRONTEND_URL",
+				"GATEWAY_PUBLIC_URL",
+				"GITHUB_CLIENT_ID",
+				"GITHUB_CLIENT_SECRET",
+				"GOOGLE_CLIENT_ID",
+				"GOOGLE_CLIENT_SECRET",
+				"NODE_ENV",
 				"OTP_PEPPER",
+				"PAYMENT_CONFIGS_KEY",
+				"PUBLIC_RATE_LIMIT",
+				"SESSION_SECRET",
 				"STRIPE_SECRET_KEY",
 				"STRIPE_WEBHOOK_SECRET",
 				"TEST_MIGRATIONS",
+				"USER_DASHBOARD_URL",
 			].sort(),
 		);
 	});

@@ -6,12 +6,8 @@ import { handlers } from "./handlers.ts";
 import { enqueue, runNow } from "./jobs.ts";
 import { verifyStripeEvent } from "./stripe.ts";
 
+/** Provider webhooks. They sit outside the gateway's middleware (CORS, sessions, rate limits). */
 export const app = new Hono<{ Bindings: Env }>();
-
-app.get("/health", async (c) => {
-	const row = await c.env.DB.prepare("select 1 as ok").first<{ ok: number }>();
-	return c.json({ ok: row?.ok === 1 });
-});
 
 app.post("/v1/webhooks/stripe", async (c) => {
 	const signature = c.req.header("stripe-signature");

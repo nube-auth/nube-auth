@@ -1,0 +1,151 @@
+// The gateway's session store (Redis keys session:app:<token>) on the app_sessions table.
+//
+// Differences from Redis, all deliberate:
+// - Only a SHA-256 of the token is stored, so a copy of the database holds no usable tokens.
+// - Sessions are found per user through an index instead of scanning every key.
+// - Session lists identify a session by an opaque handle (the token's hash), not by its token.
+// - Sliding expiry writes at most once a minute per session, not on every request.
+
+import { createHash } from "node:crypto";
+import type { SessionEntitlements } from "@nube-auth/shared";
+import { and, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { getDb } from "../db/index.ts";
+import { app_sessions, sessions, users } from "../db/schema.ts";
+
+export interface AppSession {
+	userId: string;
+	appId: string;
+	metadata?: Record<string, unknown>;
+	entitlements?: SessionEntitlements;
+}
+
+/** How stale last_seen_at may get before a touch writes again. */
+const TOUCH_INTERVAL_MS = 60_000;
+
+/** The opaque handle of a session: hex SHA-256 of its token. */
+export function sessionHandle(token: string): string {
+	return createHash("sha256").update(token).digest("hex");
+}
+
+const live = (now: Date) => gt(app_sessions.expires_at, now);
+
+/** Deletes sessions past their expiry (the cron runs it). Returns how many. */
+export async function purgeExpiredSessions(now = new Date()): Promise<number> {
+	const removed = await getDb()
+		.delete(app_sessions)
+		.where(lte(app_sessions.expires_at, now))
+		.returning({ id: app_sessions.id });
+	return removed.length;
+}
+
+export const sessionStore = {
+	/** Same arguments as the Redis store. userId is the user's public id. */
+	async setAppSession(
+		sessionId: string,
+		userId: string,
+		appId: string,
+		ttlSeconds: number,
+		metadata?: Record<string, unknown>,
+		entitlements?: SessionEntitlements,
+	): Promise<void> {
+		const now = new Date();
+		const coreSessionId = metadata?.["coreSessionId"];
+		const value: AppSession = {
+			userId,
+			appId,
+			...(metadata ? { metadata } : {}),
+			...(entitlements ? { entitlements } : {}),
+		};
+		const row = {
+			user_id: sql<number>`(SELECT ${users.id} FROM ${users} WHERE ${users.public_id} = ${userId})`,
+			app_ref: appId,
+			core_session_id:
+				typeof coreSessionId === "string"
+					? sql<number>`(SELECT ${sessions.id} FROM ${sessions} WHERE ${sessions.public_id} = ${coreSessionId})`
+					: null,
+			data: value as unknown as Record<string, unknown>,
+			ip_address: typeof metadata?.["ipAddress"] === "string" ? (metadata["ipAddress"] as string) : null,
+			user_agent: typeof metadata?.["userAgent"] === "string" ? (metadata["userAgent"] as string) : null,
+			last_seen_at: now,
+			expires_at: new Date(now.getTime() + ttlSeconds * 1000),
+		};
+		// SETEX replaced the whole value, so a second set for the same token does too.
+		await getDb()
+			.insert(app_sessions)
+			.values({ token_hash: sessionHandle(sessionId), ...row })
+			.onConflictDoUpdate({ target: app_sessions.token_hash, set: row });
+	},
+
+	async getAppSession(sessionId: string): Promise<AppSession | null> {
+		return this.getAppSessionByHandle(sessionHandle(sessionId));
+	},
+
+	async getAppSessionByHandle(handle: string): Promise<AppSession | null> {
+		const [row] = await getDb()
+			.select({ data: app_sessions.data })
+			.from(app_sessions)
+			.where(and(eq(app_sessions.token_hash, handle), live(new Date())));
+		return row ? (row.data as unknown as AppSession) : null;
+	},
+
+	async revokeAppSession(sessionId: string): Promise<void> {
+		await this.revokeAppSessionByHandle(sessionHandle(sessionId));
+	},
+
+	async revokeAppSessionByHandle(handle: string): Promise<void> {
+		await getDb().delete(app_sessions).where(eq(app_sessions.token_hash, handle));
+	},
+
+	/**
+	 * Replaces `cache.expire("session:app:<token>", ttl)`: the session now ends ttlSeconds from
+	 * now. Writes only when the last write is over a minute old, so a busy session costs at most
+	 * one write a minute; its expiry can therefore be up to a minute earlier than with Redis.
+	 */
+	async touch(sessionId: string, ttlSeconds: number): Promise<void> {
+		const now = new Date();
+		await getDb()
+			.update(app_sessions)
+			.set({ last_seen_at: now, expires_at: new Date(now.getTime() + ttlSeconds * 1000) })
+			.where(
+				and(
+					eq(app_sessions.token_hash, sessionHandle(sessionId)),
+					live(now),
+					lt(app_sessions.last_seen_at, new Date(now.getTime() - TOUCH_INTERVAL_MS)),
+				),
+			);
+	},
+
+	/** The user's live sessions. `id` is the session's handle, not its token. */
+	async getUserSessions(userId: string): Promise<Array<{ id: string; sessionData: AppSession }>> {
+		const rows = await getDb()
+			.select({ handle: app_sessions.token_hash, data: app_sessions.data })
+			.from(app_sessions)
+			.innerJoin(users, eq(users.id, app_sessions.user_id))
+			.where(and(eq(users.public_id, userId), live(new Date())));
+		return rows.map((row) => ({ id: row.handle, sessionData: row.data as unknown as AppSession }));
+	},
+
+	/**
+	 * Ends the user's gateway sessions; with coreSessionId, only those that rest on that core
+	 * session. Replaces the scan over every session:app:* key. Returns how many ended.
+	 */
+	async revokeUserSessions(userId: string, coreSessionId?: string): Promise<number> {
+		const db = getDb();
+		const conditions = [
+			eq(app_sessions.user_id, sql`(SELECT ${users.id} FROM ${users} WHERE ${users.public_id} = ${userId})`),
+		];
+		if (coreSessionId) {
+			conditions.push(
+				eq(
+					app_sessions.core_session_id,
+					sql`(SELECT ${sessions.id} FROM ${sessions} WHERE ${sessions.public_id} = ${coreSessionId})`,
+				),
+			);
+		}
+		const removed = await db
+			.delete(app_sessions)
+			.where(and(...conditions))
+			.returning({ id: app_sessions.id });
+		return removed.length;
+	},
+};
