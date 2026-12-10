@@ -1,0 +1,30 @@
+// Core's Hono app, ported from apps/services/core/src/index.ts.
+//
+// In the Worker, core is not a server and has no public route: the gateway calls it in-process
+// through platform/core-bridge.ts. That is why the S2S token check, CORS and the readiness
+// endpoints are gone. Route groups are added here as they are ported.
+
+import { serializeError } from "@nube-auth/shared";
+import { Hono } from "hono";
+import { createLogger } from "../platform/logger.ts";
+import { errorHandler } from "./middleware/error";
+import { httpLogger, requestIdMiddleware } from "./middleware/logger";
+import { authRoutes } from "./routes/v1/auth";
+import { edgeRoutes } from "./routes/v1/edge";
+import { emailRoutes } from "./routes/v1/email";
+
+const log = createLogger("core");
+
+export const coreApp = new Hono();
+
+coreApp.use("*", httpLogger(log));
+coreApp.use("*", requestIdMiddleware);
+
+coreApp.route("/v1/auth", authRoutes);
+coreApp.route("/v1/email", emailRoutes);
+coreApp.route("/v1/edge", edgeRoutes);
+
+coreApp.onError((err, c) => {
+	log.error({ err: serializeError(err), path: c.req.path }, "Unhandled error");
+	return errorHandler(err, c);
+});

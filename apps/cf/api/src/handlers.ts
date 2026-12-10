@@ -1,5 +1,6 @@
 import { sendTemplateEmail, type TemplateEmail } from "./email.ts";
 import type { JobHandlers } from "./jobs.ts";
+import { deliverWebhook, fanOutWebhookEvent } from "./platform/outbound-webhooks.ts";
 
 export const handlers: JobHandlers = {
 	"email.send": async (env, job) => {
@@ -8,6 +9,8 @@ export const handlers: JobHandlers = {
 		// Keep a record of the send, but not the code or link it carried.
 		return { to: message.to, templateSlug: message.templateSlug };
 	},
+	"webhook.outbound": fanOutWebhookEvent,
+	"webhook.deliver": deliverWebhook,
 	"stripe.event": async (_env, job) => {
 		// Spike only: the real processing arrives with the billing port.
 		console.log(

@@ -20,7 +20,7 @@ const d1Tables = new Map(
 		}),
 );
 
-const NEW_TABLES = ["app_sessions", "one_time_codes", "jobs"];
+const NEW_TABLES = ["app_sessions", "one_time_codes", "rate_limits", "jobs"];
 
 function d1Table(name: string) {
 	const entry = d1Tables.get(name);

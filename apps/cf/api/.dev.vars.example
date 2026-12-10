@@ -3,5 +3,14 @@
 EMAIL_API_BASE_URL=
 EMAIL_API_KEY=dev-email-key
 OTP_PEPPER=dev-otp-pepper-change-me
+# Signs session cookies.
+SESSION_SECRET=dev-session-secret-change-me
+# OAuth apps whose callback is http://localhost:8787/v1/auth/callback/<provider>.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+# 32-byte hex key: openssl rand -hex 32
+PAYMENT_CONFIGS_KEY=
 STRIPE_SECRET_KEY=sk_test_replace_me
 STRIPE_WEBHOOK_SECRET=whsec_replace_me

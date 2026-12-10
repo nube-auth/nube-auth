@@ -1050,6 +1050,21 @@ export const one_time_codes = sqliteTable(
 	(t) => [index("one_time_codes_expires_at_idx").on(t.expires_at)],
 );
 
+/**
+ * Fixed-window request counters, one row per limited key (for example an IP and path, or an
+ * email and action). Replaces the Redis rate-limit counters wherever the window is longer than
+ * the 60 seconds the Workers rate-limit binding supports.
+ */
+export const rate_limits = sqliteTable(
+	"rate_limits",
+	{
+		key: text("key").primaryKey(),
+		count: integer("count").notNull(),
+		reset_at: timestamp("reset_at").notNull(),
+	},
+	(t) => [index("rate_limits_reset_at_idx").on(t.reset_at)],
+);
+
 // ── Replacing BullMQ ───────────────────────────────────────────────────────────
 
 export const JOB_STATUS = ["pending", "running", "done", "dead"] as const;

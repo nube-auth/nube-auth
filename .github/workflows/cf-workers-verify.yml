@@ -43,9 +43,9 @@ jobs:
       - name: Lint and format
         run: pnpm exec biome check apps/cf
 
-      # The api tests load @nube-auth/shared from its build output.
-      - name: Build shared package
-        run: pnpm exec turbo build --filter=@nube-auth/shared
+      # The api Worker loads @nube-auth/shared and @nube-auth/auth from their build output.
+      - name: Build shared packages
+        run: pnpm exec turbo build --filter=@nube-auth/shared --filter=@nube-auth/auth
 
       - name: Type check
         run: pnpm --filter "./apps/cf/*" run typecheck

@@ -14,7 +14,7 @@ export function backoffMs(attempts: number): number {
 	return Math.min(30_000 * 2 ** Math.max(attempts - 1, 0), 60 * 60_000);
 }
 
-interface NewJob {
+export interface NewJob {
 	type: string;
 	payload: Record<string, unknown>;
 	/** Epoch milliseconds. Defaults to now. */
