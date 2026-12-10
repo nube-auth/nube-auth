@@ -43,6 +43,7 @@ packages:
   - 'apps/services/*'
   - 'apps/dashboard/*'
   - 'apps/packages/*'
+  - 'apps/cf/*'
   - 'packages/*'
 
 catalogs:
@@ -54,6 +55,7 @@ catalogs:
 allowBuilds:
   esbuild: true
   msgpackr-extract: true
+  workerd: true
 
 minimumReleaseAgeExclude:
   - bullmq@6.5.4

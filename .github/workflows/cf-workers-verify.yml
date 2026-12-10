@@ -1,0 +1,54 @@
+name: Cloudflare Workers checks
+
+# Lint, type-check and test the Workers in apps/cf/* on the cf-workers branch.
+# The job reads code only: it uses no repository secrets, the token is read-only,
+# and every action is pinned to a commit SHA.
+
+on:
+  pull_request:
+    branches: [cf-workers]
+  push:
+    branches: [cf-workers]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, typecheck & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and format
+        run: pnpm exec biome check apps/cf
+
+      # The api tests load @nube-auth/shared from its build output.
+      - name: Build shared package
+        run: pnpm exec turbo build --filter=@nube-auth/shared
+
+      - name: Type check
+        run: pnpm --filter "./apps/cf/*" run typecheck
+
+      - name: Test
+        run: pnpm --filter "./apps/cf/*" run test

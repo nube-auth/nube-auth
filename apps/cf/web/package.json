@@ -1,0 +1,26 @@
+{
+	"name": "@nube-auth/cf-web",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"assemble": "node scripts/assemble-site.mjs",
+		"dev": "node scripts/assemble-site.mjs && cf dev",
+		"build": "node scripts/assemble-site.mjs && cf build",
+		"deploy": "cf deploy",
+		"test": "vp test run",
+		"typecheck": "cf workers types && tsc --noEmit -p ."
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"@nube-auth/dashboard-admin": "workspace:*",
+		"@nube-auth/dashboard-docs": "workspace:*",
+		"@nube-auth/dashboard-home": "workspace:*",
+		"@nube-auth/dashboard-user": "workspace:*",
+		"cf": "^1.0.0",
+		"typescript": "catalog:",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vite-plus": "1.4.0",
+		"vitest": "5.0.5"
+	}
+}
