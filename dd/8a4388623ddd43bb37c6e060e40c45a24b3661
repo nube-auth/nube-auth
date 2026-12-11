@@ -1,0 +1,149 @@
+apps/dashboard/admin/src/pages/Projects.tsx
+  s_a296f19eb55e83::t_372163378918ac 23,26,146-148,229-231
+apps/dashboard/home/src/config.ts
+  s_a296f19eb55e83::t_691deff128772c 15
+apps/dashboard/admin/src/pages/AppDetail.tsx
+  s_a296f19eb55e83::t_96f4d01eff2008 16,18,128
+apps/cf/api/test/auth-flow.test.ts
+  s_a296f19eb55e83::t_246b9940f16645 4,199-224
+  s_a296f19eb55e83::t_3cc7b88deec4b1 193-198,225-226
+apps/cf/api/src/core/routes/v1/admin/apps/record.ts
+  s_a296f19eb55e83::t_372163378918ac 5,214
+apps/dashboard/admin/src/pages/ProjectApps.tsx
+  s_a296f19eb55e83::t_372163378918ac 23,26,124-126,216-218
+apps/dashboard/admin/src/lib/pingpong.ts
+  s_a296f19eb55e83::t_9e626301ec0e04 1
+apps/cf/staging.ts
+  s_a296f19eb55e83::t_4c8467aec8849f 4
+  s_a296f19eb55e83::t_691deff128772c 1-2
+  s_a296f19eb55e83::t_9d44d7c2c1ba04 3
+apps/dashboard/admin/public/hugeicons-license.txt
+  s_a296f19eb55e83::t_6e7ba7c85bff40 1-21
+apps/dashboard/admin/src/pages/Root.tsx
+  s_a296f19eb55e83::t_da73d275fd0fa4 13,19-23,52,71
+apps/dashboard/admin/src/pages/PaymentTestingPlayground.tsx
+  s_a296f19eb55e83::t_9e626301ec0e04 6
+apps/cf/web/cloudflare.config.ts
+  s_a296f19eb55e83::t_9d44d7c2c1ba04 2,31
+  s_a296f19eb55e83::t_e9ed372f46f0d2 10-16,22-29,32-34,36
+  s_a296f19eb55e83::t_691deff128772c 21,30
+  s_a296f19eb55e83::t_ec51d055d6d1ad 3
+  s_a296f19eb55e83::t_083a6a2779545d 1,17-20
+  s_a296f19eb55e83::t_2a8edd7678cac9 9
+apps/cf/web/test/router.test.ts
+  s_a296f19eb55e83::t_3e7d5aa255cd83 89
+  s_a296f19eb55e83::t_647ac572a82f51 114-116,128
+  s_a296f19eb55e83::t_ec51d055d6d1ad 71-76,80
+  s_a296f19eb55e83::t_55365210e35001 70,83,88,91,94,99-100
+  s_a296f19eb55e83::t_20296cd4a5931c 77-79,81-82,87,90,92-93,95-98
+apps/dashboard/admin/vite.config.ts
+  s_a296f19eb55e83::t_8651bd75223d1f 5,9
+  s_a296f19eb55e83::t_9e626301ec0e04 23
+apps/dashboard/admin/src/lib/entity-icons.ts
+  s_a296f19eb55e83::t_0b78e056f8c1fe 1-5,9-10
+  s_a296f19eb55e83::t_6e7ba7c85bff40 6-8
+apps/cf/api/src/gateway/routes/auth/login.ts
+  s_a296f19eb55e83::t_47fdef3c3fec5c 9-15,61,65
+apps/cf/api/src/core/routes/v1/admin/projects.ts
+  s_a296f19eb55e83::t_372163378918ac 1,184
+apps/dashboard/browser-pingpong.ts
+  s_a296f19eb55e83::t_9e626301ec0e04 1-11
+apps/cf/api/test/gateway.test.ts
+  s_a296f19eb55e83::t_719ab6593827f2 34-37
+  s_a296f19eb55e83::t_0d204330638f91 32-33
+  s_a296f19eb55e83::t_246b9940f16645 6,10,172-203
+apps/cf/api/src/gateway/utils/logger.ts
+  s_a296f19eb55e83::t_719ab6593827f2 1,3,5
+apps/dashboard/admin/src/pages/ProjectSettings.tsx
+  s_a296f19eb55e83::t_6f586a5e7203fa 16,20-21,40,51,115-116,120,261-264,279
+  s_a296f19eb55e83::t_6e7ba7c85bff40 117-119
+apps/cf/web/src/router.ts
+  s_a296f19eb55e83::t_647ac572a82f51 85,98,100,103,126,128-129,143-147
+  s_a296f19eb55e83::t_ec51d055d6d1ad 4,58
+  s_a296f19eb55e83::t_691deff128772c 154,157,164,170
+  s_a296f19eb55e83::t_9d44d7c2c1ba04 5,18-24,51,57,59-60,70-71,87-89,121,127,135,137-139,148-149
+apps/dashboard/admin/src/pages/CreateProject.tsx
+  s_a296f19eb55e83::t_372163378918ac 16,25,49
+  s_a296f19eb55e83::t_346aade63ac94c 116
+apps/dashboard/user/src/lib/pingpong.ts
+  s_a296f19eb55e83::t_9e626301ec0e04 1
+apps/cf/api/src/gateway/routes/auth/oauth.ts
+  s_a296f19eb55e83::t_47fdef3c3fec5c 11,484,503
+  s_a296f19eb55e83::t_72f931ffb24b23 485-486
+apps/packages/shared/src/index.ts
+  s_a296f19eb55e83::t_372163378918ac 28-29
+apps/dashboard/admin/src/pages/AppSetup.tsx
+  s_a296f19eb55e83::t_372163378918ac 22,54
+  s_a296f19eb55e83::t_346aade63ac94c 278
+apps/cf/api/src/platform/app-sessions.ts
+  s_a296f19eb55e83::t_47fdef3c3fec5c 118-135
+apps/dashboard/admin/src/components/EntityIcon.tsx
+  s_a296f19eb55e83::t_0b78e056f8c1fe 1-23
+apps/dashboard/admin/src/components/IconPicker.tsx
+  s_a296f19eb55e83::t_6e7ba7c85bff40 36-40,80-81,123,125-127
+  s_a296f19eb55e83::t_d31339f0134ffe 1-13,17,23-35,41,44-53,55,57-62,66-67,71-74,76-79,83-90,92,98,101-109,112-113,115-117,119-122,129-147,149-155,158-160,164-171,173-180,182-194
+  s_a296f19eb55e83::t_372163378918ac 172,181
+  s_a296f19eb55e83::t_565b3e3c565052 42-43,56,93,114,118,163
+  s_a296f19eb55e83::t_ee5861dd8856e4 22,70
+apps/cf/api/src/gateway/middleware/auth.ts
+  s_a296f19eb55e83::t_72f931ffb24b23 185-186
+  s_a296f19eb55e83::t_8c31674135d9b2 190-193
+  s_a296f19eb55e83::t_47fdef3c3fec5c 7,181-184,187-189,194-200
+  s_a296f19eb55e83::t_a466435cc87da2 201-202
+apps/packages/auth/src/pingpong.ts
+  s_a296f19eb55e83::t_9e626301ec0e04 5,104
+apps/dashboard/admin/src/hooks/api.ts
+  s_a296f19eb55e83::t_372163378918ac 195
+  s_a296f19eb55e83::t_da73d275fd0fa4 97,100-106
+apps/packages/shared/src/constants/index.ts
+  s_a296f19eb55e83::t_372163378918ac 14-16
+apps/dashboard/admin/scripts/entity-icon-assets.ts
+  s_a296f19eb55e83::t_0b78e056f8c1fe 1-74
+apps/dashboard/admin/src/pages/ProjectDetail.tsx
+  s_a296f19eb55e83::t_372163378918ac 29,31,78,211
+apps/cf/api/cloudflare.config.ts
+  s_a296f19eb55e83::t_1297e37886d47a 100-105
+  s_a296f19eb55e83::t_25b57acb9542fc 46-52
+  s_a296f19eb55e83::t_47fdef3c3fec5c 69-74
+  s_a296f19eb55e83::t_4c8467aec8849f 37
+  s_a296f19eb55e83::t_b3dc1f11724638 56
+  s_a296f19eb55e83::t_2a8edd7678cac9 43,54-55,57,60-67,77-79
+  s_a296f19eb55e83::t_3cc7b88deec4b1 25
+  s_a296f19eb55e83::t_691deff128772c 2,17-18,20-24,39-40,68
+  s_a296f19eb55e83::t_ec51d055d6d1ad 3
+  s_a296f19eb55e83::t_cdce11c969b9e4 91-93
+  s_a296f19eb55e83::t_083a6a2779545d 97-99,106-107
+apps/dashboard/admin/src/App.tsx
+  s_a296f19eb55e83::t_08fc9aaa1f1dda 3,14-69,74,79,112
+apps/dashboard/user/vite.config.ts
+  s_a296f19eb55e83::t_9e626301ec0e04 13
+apps/dashboard/admin/src/pages/AppSettings.tsx
+  s_a296f19eb55e83::t_372163378918ac 23,54,266
+  s_a296f19eb55e83::t_346aade63ac94c 268
+nube-scripts
+  s_e0fee73ba207bf::t_4c86352c0420c0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dd8a4388623ddd43bb37c6e060e40c45a24b3661",
+  "prompts": {},
+  "sessions": {
+    "s_a296f19eb55e83": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2611e-9e0c-7953-a9c9-4972b526dcf2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    },
+    "s_e0fee73ba207bf": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "65fa24e0-8194-4263-892d-7de6e916796d",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
