@@ -20,9 +20,10 @@ import {
 	TableHeader,
 	Text,
 } from "@nube-auth/components";
+import { DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getIconById } from "../components/IconPicker";
+import { EntityIcon } from "../components/EntityIcon";
 import { useProjects, useProjectsStats } from "../hooks/api";
 import type { Project } from "../types/admin";
 
@@ -142,8 +143,9 @@ export default function Projects() {
 									<div className="flex items-center justify-between mb-3">
 										<div className="flex items-center gap-2.5">
 											<div className="w-9 h-9 bg-surface-secondary rounded-lg flex items-center justify-center">
-												<Icon
-													icon={IconType[getIconById(project.icon || "dashboard")]}
+												<EntityIcon
+													id={project.icon}
+													fallbackId={DEFAULT_PROJECT_ICON_ID}
 													size={20}
 													className="text-primary"
 												/>
@@ -224,8 +226,9 @@ export default function Projects() {
 								<TableCell>
 									<div className="flex items-center gap-3">
 										<div className="w-8 h-8 bg-surface-secondary rounded-md flex items-center justify-center shrink-0">
-											<Icon
-												icon={IconType[getIconById(project.icon || "dashboard")]}
+											<EntityIcon
+												id={project.icon}
+												fallbackId={DEFAULT_PROJECT_ICON_ID}
 												size={18}
 												className="text-primary"
 											/>

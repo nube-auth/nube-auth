@@ -26,8 +26,9 @@ import {
 	TableHeader,
 	Text,
 } from "@nube-auth/components";
+import { DEFAULT_APP_ICON_ID, DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getIconById } from "../components/IconPicker";
+import { EntityIcon } from "../components/EntityIcon";
 import { PageLoader } from "../components/PageLoader";
 import { useProject, useProjectApps, useProjectAppsStats, useProjectMembers, useProjectStats } from "../hooks/api";
 
@@ -74,7 +75,7 @@ export function ProjectDetailPage() {
 						{/* Left: Main Info */}
 						<div className="flex items-start gap-5 flex-1">
 							<IconBox size="lg" variant="primary-subtle">
-								<Icon icon={IconType[getIconById(project.icon || "dashboard")]} size={28} />
+								<EntityIcon id={project.icon} fallbackId={DEFAULT_PROJECT_ICON_ID} size={28} />
 							</IconBox>
 							<div className="flex-1">
 								<div className="mb-2">
@@ -207,7 +208,7 @@ export function ProjectDetailPage() {
 									<TableCell>
 										<div className="flex items-center gap-3">
 											<IconBox size="sm" variant="secondary-subtle">
-												<Icon icon={IconType[getIconById(app.icon || "dashboard")]} size={18} />
+												<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={18} />
 											</IconBox>
 											<Text className="font-medium">{app.name}</Text>
 										</div>

@@ -1,6 +1,8 @@
 // Serves the four frontends from one Worker. The hostname picks the folder in
 // the static assets (site/<app>/); the rules mirror the old nginx config.
 
+import { type NubeHosts, nubeHosts } from "../../../../scripts/nube-hosts.mjs";
+
 export type App = "home" | "admin" | "user" | "docs";
 
 type Route = { kind: "app"; app: App } | { kind: "redirect"; host: string } | { kind: "unknown" };
@@ -11,6 +13,13 @@ const SERVED = new Map<string, App>([
 	["manage", "admin"],
 	["me", "user"],
 	["docs", "docs"],
+]);
+
+const STAGING_SERVED = new Map<string, App>([
+	["s-home", "home"],
+	["s-manage", "admin"],
+	["s-me", "user"],
+	["s-docs", "docs"],
 ]);
 
 // Hosts that only redirect. "" is the bare domain.
@@ -38,14 +47,17 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 const CONFIG_SCRIPT_PATH = "/__config.js";
-const CONFIG_SCRIPT_TAG = `<script src="${CONFIG_SCRIPT_PATH}"></script>`;
 
-export function routeHost(hostname: string, domain: string): Route {
+export function routeHost(hostname: string, domain: string, staging = false): Route {
 	const host = hostname.toLowerCase();
 	// *.localhost resolves to this machine, so manage.localhost:8787 works in local dev.
 	const base = [domain, "localhost"].find((d) => host === d || host.endsWith(`.${d}`));
 	if (!base) return { kind: "unknown" };
 	const label = host === base ? "" : host.slice(0, -(base.length + 1));
+	if (staging && base !== "localhost") {
+		const app = STAGING_SERVED.get(label);
+		return app ? { kind: "app", app } : { kind: "unknown" };
+	}
 	const app = SERVED.get(label);
 	if (app) return { kind: "app", app };
 	const target = REDIRECTS.get(label);
@@ -55,8 +67,8 @@ export function routeHost(hostname: string, domain: string): Route {
 
 export async function handle(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
-	const domain: string = env.DOMAIN;
-	const route = routeHost(url.hostname, domain);
+	const hosts = nubeHosts(env.DOMAIN, env.DEPLOYMENT);
+	const route = routeHost(url.hostname, hosts.domain, hosts.env === "staging");
 
 	if (route.kind === "unknown") return plain(404, "Not found");
 	if (route.kind === "redirect") {
@@ -70,9 +82,11 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 
 	const { app } = route;
 	const path = url.pathname;
+	const dashboard = isSpa(app);
 	const response =
-		isSpa(app) && path === CONFIG_SCRIPT_PATH ? configScript(env) : await serve(request, env, app, path);
-	return withHeaders(response, app, path, domain);
+		dashboard && path === CONFIG_SCRIPT_PATH ? configScript(env, hosts) : await serve(request, env, app, path);
+	const page = dashboard && request.method === "GET" ? injectConfig(response, env, hosts) : response;
+	return withHeaders(page, app, path, hosts.gateway);
 }
 
 function isSpa(app: App): boolean {
@@ -81,11 +95,12 @@ function isSpa(app: App): boolean {
 
 async function serve(request: Request, env: Env, app: App, path: string): Promise<Response> {
 	if (isSpa(app)) {
+		if (path === "/") return fetchAsset(request, env, app, "/index.html");
 		const file = await fetchAsset(request, env, app, path);
-		if (file.status !== 404) return injectConfig(file);
+		if (file.status !== 404) return file;
 		// Unknown paths are client-side routes, but a missing script or image stays a 404.
 		if (hasFileExtension(path) && !path.endsWith(".html")) return plain(404, "Not found");
-		return injectConfig(await fetchAsset(request, env, app, "/index.html"));
+		return fetchAsset(request, env, app, "/index.html");
 	}
 
 	// Static sites: try the path, then path.html, then path/index.html (like nginx try_files).
@@ -103,49 +118,56 @@ function fetchAsset(request: Request, env: Env, app: App, path: string): Promise
 	return env.ASSETS.fetch(new Request(new URL(`/${app}${path}`, request.url), request));
 }
 
-function injectConfig(response: Response): Response {
+function injectConfig(response: Response, env: Env, hosts: NubeHosts): Response {
 	if (!response.headers.get("content-type")?.includes("text/html")) return response;
 	return new HTMLRewriter()
 		.on("head", {
 			element(head) {
-				head.prepend(CONFIG_SCRIPT_TAG, { html: true });
+				head.prepend(
+					`<link rel="preconnect" href="${hosts.gateway}" crossorigin="use-credentials"><script>${configSource(env, hosts)}</script>`,
+					{ html: true },
+				);
 			},
 		})
 		.transform(response);
 }
 
-// Replaces the __config.js that the Railway container wrote at boot.
-function configScript(env: Env): Response {
-	const domain: string = env.DOMAIN;
+function configSource(env: Env, hosts: NubeHosts): string {
 	const config = {
-		gatewayUrl: `https://api.${domain}`,
-		homeUrl: `https://www.${domain}`,
-		docsUrl: `https://docs.${domain}`,
+		gatewayUrl: hosts.gateway,
+		homeUrl: hosts.site,
+		docsUrl: hosts.docs,
 		envTag: String(env.ENV_TAG),
 		cookieNamespace: String(env.COOKIE_NAMESPACE).replace(/[^A-Za-z0-9_-]/g, ""),
 	};
-	return new Response(`window.__NUBAUTH_CONFIG__=${JSON.stringify(config)};\n`, {
+	// Escape '<' before embedding JSON in a script element.
+	return `window.__NUBAUTH_CONFIG__=${JSON.stringify(config).replace(/</g, "\\u003c")};`;
+}
+
+// Keep the runtime config endpoint for clients that still request it directly.
+function configScript(env: Env, hosts: NubeHosts): Response {
+	return new Response(`${configSource(env, hosts)}\n`, {
 		headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
 	});
 }
 
-function withHeaders(response: Response, app: App, path: string, domain: string): Response {
+function withHeaders(response: Response, app: App, path: string, gatewayUrl: string): Response {
 	const out = new Response(response.body, response);
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
-	if (isSpa(app)) out.headers.set("Content-Security-Policy", spaCsp(domain));
+	if (isSpa(app)) out.headers.set("Content-Security-Policy", spaCsp(gatewayUrl));
 	if (response.status === 200 && IMMUTABLE_PREFIXES[app].some((prefix) => path.startsWith(prefix))) {
 		out.headers.set("Cache-Control", "public, max-age=31536000, immutable");
 	}
 	return out;
 }
 
-function spaCsp(domain: string): string {
+function spaCsp(gatewayUrl: string): string {
 	return [
 		"default-src 'self'",
 		"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com",
 		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
 		"img-src 'self' data: blob: https:",
-		`connect-src 'self' https://api.${domain} https://cloudflareinsights.com`,
+		`connect-src 'self' ${gatewayUrl} https://cloudflareinsights.com`,
 		"font-src 'self' https://fonts.gstatic.com",
 		"object-src 'none'",
 		"base-uri 'self'",

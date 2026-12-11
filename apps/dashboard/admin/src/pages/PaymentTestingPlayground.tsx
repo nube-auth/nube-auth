@@ -3,7 +3,7 @@
  * Admin-only page for testing payment flows with customizable entity selection
  */
 
-import { pingpong } from "@nube-auth/auth";
+import { pingpong } from "@nube-auth/auth/pingpong";
 import {
 	Alert,
 	Breadcrumb,

@@ -11,6 +11,9 @@ export const APP_SESSION_MIN_DAYS = 1;
 export const APP_SESSION_MAX_DAYS = 365;
 export const APP_SESSION_DEFAULT_DAYS = 28;
 
+export const DEFAULT_PROJECT_ICON_ID = "folder";
+export const DEFAULT_APP_ICON_ID = "dashboard-square-01";
+
 /**
  * OTP and email verification
  */

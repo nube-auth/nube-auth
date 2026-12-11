@@ -2,7 +2,7 @@ type PingpongRequestOptions = {
 	method?: string;
 	headers?: Record<string, string>;
 	body?: unknown;
-	credentials?: "include" | "omit" | "same-origin"; // For compatibility with fetch API (ignored - pingpong handles automatically)
+	credentials?: RequestCredentials;
 };
 
 /** The response shape of @pingpong-js/fetch, which this module used to wrap. */
@@ -101,7 +101,7 @@ export async function pingpongFetch(url: string, options: PingpongRequestOptions
 			method,
 			headers,
 			...(body !== undefined ? { body } : {}),
-			...(isBrowser ? { credentials: "include" as const } : { redirect: "manual" as const }),
+			...(isBrowser ? { credentials: options.credentials ?? "include" } : { redirect: "manual" as const }),
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		});
 		const text = await response.text();

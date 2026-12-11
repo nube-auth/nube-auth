@@ -8,6 +8,7 @@ import { sessionStore } from "../../../platform/app-sessions.ts";
 import { coreFetch, corePingpong } from "../../../platform/core-bridge.ts";
 import { putOneTimeCode } from "../../../platform/one-time-codes.ts";
 import {
+	ADMIN_INACTIVITY_TIMEOUT,
 	ADMIN_SESSION_TTL,
 	CHECKOUT_EXCHANGE_CODE_TTL,
 	CSRF_TOKEN_BYTES,
@@ -480,11 +481,9 @@ oauthRoutes.get("/callback", async (c: Context) => {
 		const gatewaySessionId = crypto.randomBytes(SESSION_ID_BYTES).toString("hex");
 		const csrfToken = crypto.randomBytes(CSRF_TOKEN_BYTES).toString("hex"); // Generate CSRF token
 
-		// Use per-app TTL from Core if available, fallback to audience-based TTL
-		let ttlSeconds = audience === "admin" ? ADMIN_SESSION_TTL : SESSION_TTL;
-		if (data.sessionTtlSeconds && data.sessionTtlSeconds > 0) {
-			ttlSeconds = data.sessionTtlSeconds;
-		}
+		const coreTtl = data.sessionTtlSeconds;
+		const userTtl = coreTtl && coreTtl > 0 ? coreTtl : SESSION_TTL;
+		const ttlSeconds = audience === "admin" ? ADMIN_SESSION_TTL : userTtl;
 
 		// Store app session with Gateway session ID
 		// Store Core session ID and CSRF token in metadata
@@ -501,7 +500,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 			gatewaySessionId,
 			data.userId,
 			appId,
-			ttlSeconds,
+			audience === "admin" ? Math.min(ttlSeconds, ADMIN_INACTIVITY_TIMEOUT) : ttlSeconds,
 			{
 				coreSessionId: code, // Store Core session in metadata
 				csrfToken, // Store CSRF token for validation

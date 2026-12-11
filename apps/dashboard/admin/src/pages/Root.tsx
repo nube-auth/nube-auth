@@ -10,13 +10,17 @@ const OAUTH_ERRORS: Record<string, string> = {
 	unauthorized: "You are not authorized to access the Admin Console.",
 };
 
-function AdminLanding() {
+function AdminLanding({ sessionCheckFailed }: { sessionCheckFailed: boolean }) {
 	const [searchParams] = useSearchParams();
 	const [isRedirecting, setIsRedirecting] = useState(false);
 
 	const errorCode = searchParams.get("error");
 	const inviteCode = searchParams.get("invite") || "";
-	const errorMessage = errorCode ? (OAUTH_ERRORS[errorCode] ?? "Authentication failed. Please try again.") : null;
+	const errorMessage = errorCode
+		? (OAUTH_ERRORS[errorCode] ?? "Authentication failed. Please try again.")
+		: sessionCheckFailed
+			? "We couldn't check your session. Refresh the page to try again."
+			: null;
 
 	const handleSignIn = () => {
 		setIsRedirecting(true);
@@ -45,7 +49,7 @@ function AdminLanding() {
 }
 
 export function RootPage() {
-	const { data: user, isLoading } = useMe();
+	const { data: user, isLoading, isError } = useMe();
 	const navigate = useNavigate();
 
 	useEffect(() => {
@@ -64,5 +68,5 @@ export function RootPage() {
 
 	if (user) return null;
 
-	return <AdminLanding />;
+	return <AdminLanding sessionCheckFailed={isError} />;
 }

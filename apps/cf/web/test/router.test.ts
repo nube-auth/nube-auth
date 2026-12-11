@@ -67,9 +67,37 @@ describe("routeHost", () => {
 	])("%s", (host, expected) => {
 		expect(routeHost(host, "nubeauth.com")).toEqual(expected);
 	});
+
+	it("maps only the canonical staging frontend hostnames", () => {
+		for (const [name, app] of [
+			["s-home", "home"],
+			["s-manage", "admin"],
+			["s-me", "user"],
+			["s-docs", "docs"],
+		]) {
+			expect(routeHost(`${name}.nubeauth.com`, "nubeauth.com", true)).toEqual({ kind: "app", app });
+		}
+		expect(routeHost("manage-cf.nubeauth.com", "nubeauth.com", true)).toEqual({ kind: "unknown" });
+		expect(routeHost("manage.nubeauth.com", "nubeauth.com", true)).toEqual({ kind: "unknown" });
+		expect(routeHost("s-api.nubeauth.com", "nubeauth.com", true)).toEqual({ kind: "unknown" });
+	});
 });
 
 describe("web worker", () => {
+	it("points staging dashboards and their CSP at the canonical staging hosts", async () => {
+		const { env: testEnv } = makeEnv();
+		const stagingEnv: Env = { ...testEnv, DEPLOYMENT: "staging" };
+		const site = "https://s-manage.nubeauth.com";
+		const page = await handle(new Request(`${site}/login`), stagingEnv);
+		expect(page.headers.get("content-security-policy")).toContain("https://s-api.nubeauth.com");
+		expect(await page.text()).toContain('"gatewayUrl":"https://s-api.nubeauth.com"');
+		const config = await handle(new Request(`${site}/__config.js`), stagingEnv);
+		const script = await config.text();
+		expect(script).toContain('"gatewayUrl":"https://s-api.nubeauth.com"');
+		expect(script).toContain('"homeUrl":"https://s-home.nubeauth.com"');
+		expect(script).toContain('"docsUrl":"https://s-docs.nubeauth.com"');
+	});
+
 	it("redirects legacy and bare hosts, keeping path and query", async () => {
 		const legacy = await get("https://admin.nubeauth.com/apps/42?tab=keys");
 		expect(legacy.response.status).toBe(301);
@@ -83,7 +111,9 @@ describe("web worker", () => {
 	it("serves the admin SPA for deep links, with the config script first in <head>", async () => {
 		const { response, body } = await get("https://manage.nubeauth.com/apps/42/settings");
 		expect(response.status).toBe(200);
-		expect(body).toContain('<head><script src="/__config.js"></script><title>admin</title>');
+		expect(body).toContain('<head><link rel="preconnect" href="https://api.nubeauth.com"');
+		expect(body).toContain('<script>window.__NUBAUTH_CONFIG__={"gatewayUrl":"https://api.nubeauth.com"');
+		expect(body).not.toContain('src="/__config.js"');
 		expect(body).toContain("admin app");
 		expect(response.headers.get("content-security-policy")).toContain(
 			"connect-src 'self' https://api.nubeauth.com https://cloudflareinsights.com",
@@ -95,7 +125,7 @@ describe("web worker", () => {
 	it("serves user SPA files from the user folder only", async () => {
 		const index = await get("https://me.nubeauth.com/");
 		expect(index.body).toContain("user app");
-		expect(index.requested).toEqual(["/user/", "/user/index.html"]);
+		expect(index.requested).toEqual(["/user/index.html"]);
 	});
 
 	it("caches hashed SPA files for a year, and 404s missing ones instead of returning HTML", async () => {

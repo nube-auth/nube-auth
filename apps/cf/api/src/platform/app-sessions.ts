@@ -115,6 +115,24 @@ export const sessionStore = {
 			);
 	},
 
+	/** Extend a live admin session up to its absolute deadline without recreating a revoked row. */
+	async touchAdminSession(sessionId: string, absoluteExpiry: number, idleSeconds: number): Promise<boolean> {
+		const now = new Date();
+		if (now.getTime() >= absoluteExpiry) return false;
+
+		const activityAt = sql<number>`max(${app_sessions.last_seen_at}, ${now.getTime()})`;
+		const [updated] = await getDb()
+			.update(app_sessions)
+			.set({
+				last_seen_at: activityAt,
+				expires_at: sql`min(${absoluteExpiry}, ${activityAt} + ${idleSeconds * 1000})`,
+				data: sql`json_set(${app_sessions.data}, '$.metadata.lastActivityAt', ${activityAt})`,
+			})
+			.where(and(eq(app_sessions.token_hash, sessionHandle(sessionId)), live(now)))
+			.returning({ id: app_sessions.id });
+		return Boolean(updated);
+	},
+
 	/** The user's live sessions. `id` is the session's handle, not its token. */
 	async getUserSessions(userId: string): Promise<Array<{ id: string; sessionData: AppSession }>> {
 		const rows = await getDb()

@@ -4,8 +4,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { sessionStore } from "../../platform/app-sessions.ts";
-import { ADMIN_INACTIVITY_TIMEOUT, SESSION_TTL } from "../config/constants";
-import { env } from "../config/env";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL, SESSION_TTL } from "../config/constants";
 import { coreClient } from "../lib/core-client";
 import { ADMIN_SESSION_COOKIE, USER_SESSION_COOKIE } from "../utils/cookieNames";
 import { loggers, serializeError } from "../utils/logger";
@@ -152,8 +151,6 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 
 		// Get session metadata
 		const coreSessionId = appSession.metadata?.["coreSessionId"] as string | undefined;
-		const sessionType = appSession.metadata?.["sessionType"] as string | undefined;
-		const lastActivityAt = appSession.metadata?.["lastActivityAt"] as number | undefined;
 
 		if (!coreSessionId) {
 			loggers.auth.error(
@@ -167,44 +164,6 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 			return c.json({ error: "Core session not found" }, 401);
 		}
 
-		// Admin-specific security: Check inactivity timeout (disabled in development)
-		if (isAdminRoute && sessionType === "admin" && lastActivityAt && !env.IS_DEVELOPMENT) {
-			const inactiveSeconds = (Date.now() - lastActivityAt) / 1000;
-			if (inactiveSeconds > ADMIN_INACTIVITY_TIMEOUT) {
-				loggers.auth.warn(
-					{
-						sessionId: `${sessionId.substring(0, 8)}...`,
-						inactiveSeconds,
-						threshold: ADMIN_INACTIVITY_TIMEOUT,
-					},
-					"Admin session exceeded inactivity timeout - forcing re-auth",
-				);
-				// Clear the expired admin session
-				await sessionStore.revokeAppSession(sessionId);
-				return c.json(
-					{ error: "Admin session expired due to inactivity", code: "ADMIN_INACTIVITY_TIMEOUT" },
-					401,
-				);
-			}
-
-			// Update last activity timestamp for admin sessions
-			await sessionStore.setAppSession(
-				sessionId,
-				appSession.userId,
-				appSession.appId,
-				ADMIN_INACTIVITY_TIMEOUT,
-				{
-					...appSession.metadata,
-					lastActivityAt: Date.now(),
-				},
-				appSession.entitlements,
-			);
-		}
-
-		// Refresh gateway session TTL on access (rolling TTL for app session)
-		const ttl = isAdminRoute && sessionType === "admin" ? ADMIN_INACTIVITY_TIMEOUT : SESSION_TTL;
-		await sessionStore.touch(sessionId, ttl);
-
 		// Get user info from Core using Core session ID
 		const coreSession = await coreClient.exchangeSession(coreSessionId);
 
@@ -217,6 +176,28 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 				"Core session invalid - returning 401",
 			);
 			return c.json({ error: "Invalid session" }, 401);
+		}
+
+		if (isAdminRoute && appSession.appId === "admin-dashboard") {
+			const createdAt = appSession.metadata?.["createdAt"];
+			const lastActivityAt = appSession.metadata?.["lastActivityAt"];
+			const now = Date.now();
+			const absoluteExpiry = typeof createdAt === "number" ? createdAt + ADMIN_SESSION_TTL * 1000 : 0;
+			if (now >= absoluteExpiry) {
+				return c.json({ error: "Admin session expired", code: "ADMIN_SESSION_EXPIRED" }, 401);
+			}
+			if (typeof lastActivityAt === "number" && now >= lastActivityAt + ADMIN_INACTIVITY_TIMEOUT * 1000) {
+				return c.json(
+					{ error: "Admin session expired due to inactivity", code: "ADMIN_INACTIVITY_TIMEOUT" },
+					401,
+				);
+			}
+
+			if (!(await sessionStore.touchAdminSession(sessionId, absoluteExpiry, ADMIN_INACTIVITY_TIMEOUT))) {
+				return c.json({ error: "Session not found" }, 401);
+			}
+		} else {
+			await sessionStore.touch(sessionId, SESSION_TTL);
 		}
 
 		// Store auth context in Hono context

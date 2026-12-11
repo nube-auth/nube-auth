@@ -12,7 +12,7 @@ function publicUrl(value: string | undefined, fallback: string): string {
 const dev = import.meta.env.DEV;
 const domain = publicUrl(import.meta.env.PUBLIC_NUBE_DOMAIN, "nubeauth.com");
 const envName = import.meta.env.PUBLIC_NUBE_ENV || (dev ? "local" : "production");
-const derived = nubeHosts(domain, envName === "staging" ? "staging" : "production");
+const derived = nubeHosts(domain, envName);
 
 const adminUrl = publicUrl(import.meta.env.PUBLIC_ADMIN_URL, dev ? "http://localhost:5174" : derived.admin);
 const userUrl = publicUrl(import.meta.env.PUBLIC_USER_URL, dev ? "http://localhost:5173" : derived.user);

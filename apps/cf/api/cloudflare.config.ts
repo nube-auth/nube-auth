@@ -1,4 +1,6 @@
 import { bindings, defineConfig, triggers } from "cf/config";
+import { type NubeHosts, nubeHosts } from "../../../scripts/nube-hosts.mjs";
+import { STAGING_COOKIE_NAMESPACE, STAGING_HOSTS } from "../staging.ts";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 /**
@@ -12,15 +14,15 @@ const LOCAL_D1_ID = "00000000-0000-4000-8000-00000000d1d1";
  * this Worker until cutover, so check COOKIE_DOMAIN and ALLOWED_REDIRECT_ORIGINS against the
  * Railway settings then.
  */
-const urls = (production: boolean) =>
-	production
+const urls = (hosts: NubeHosts | undefined) =>
+	hosts
 		? {
-				GATEWAY_PUBLIC_URL: "https://api.nubeauth.com",
-				ADMIN_DASHBOARD_URL: "https://manage.nubeauth.com",
-				USER_DASHBOARD_URL: "https://me.nubeauth.com",
-				FRONTEND_URL: "https://me.nubeauth.com",
-				COOKIE_DOMAIN: ".nubeauth.com",
-				ALLOWED_REDIRECT_ORIGINS: "https://manage.nubeauth.com,https://me.nubeauth.com",
+				GATEWAY_PUBLIC_URL: hosts.gateway,
+				ADMIN_DASHBOARD_URL: hosts.admin,
+				USER_DASHBOARD_URL: hosts.user,
+				FRONTEND_URL: hosts.user,
+				COOKIE_DOMAIN: `.${hosts.domain}`,
+				ALLOWED_REDIRECT_ORIGINS: `${hosts.gateway},${hosts.admin},${hosts.user}`,
 			}
 		: {
 				GATEWAY_PUBLIC_URL: "http://localhost:8787",
@@ -32,25 +34,49 @@ const urls = (production: boolean) =>
 			};
 
 export default defineConfig(({ mode }) => {
+	const staging = mode === "staging";
 	const production = mode === "production";
-	const text = Object.fromEntries(
-		Object.entries(urls(production)).map(([key, value]) => [key, bindings.text(value)]),
-	);
+	const hosts = staging ? STAGING_HOSTS : production ? nubeHosts() : undefined;
+	const text = Object.fromEntries(Object.entries(urls(hosts)).map(([key, value]) => [key, bindings.text(value)]));
 	return {
 		worker: {
-			name: "nube-auth-api",
+			name: staging ? "nube-auth-api-staging" : "nube-auth-api",
 			compatibilityDate: "2026-12-07",
 			entrypoint,
+			...(staging && {
+				observability: {
+					redactQueryString: true,
+					logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },
+					traces: { enabled: true, headSamplingRate: 1 },
+				},
+			}),
 			env: {
-				DB: bindings.d1(production ? { name: "nube-auth" } : { name: "nube-auth", id: LOCAL_D1_ID }),
+				DB: bindings.d1({
+					name: staging ? "nube-auth-staging" : "nube-auth",
+					id: staging ? process.env.NUBE_CF_STAGING_D1_ID : production ? undefined : LOCAL_D1_ID,
+				}),
 				// The gateway's per-minute presets (approximate, per Cloudflare location). The auth preset's
 				// 5-minute window is kept in D1 instead; see src/gateway/middleware/rateLimit.ts.
-				API_RATE_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 100, period: 60 } }),
-				PUBLIC_RATE_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 1000, period: 60 } }),
-				NODE_ENV: bindings.text(production ? "production" : "development"),
+				API_RATE_LIMIT: bindings.rateLimit({
+					namespace: staging ? "2001" : "1001",
+					simple: { limit: 100, period: 60 },
+				}),
+				PUBLIC_RATE_LIMIT: bindings.rateLimit({
+					namespace: staging ? "2002" : "1002",
+					simple: { limit: 1000, period: 60 },
+				}),
+				NODE_ENV: bindings.text(hosts ? "production" : "development"),
+				...(staging && {
+					COOKIE_NAMESPACE: bindings.text(STAGING_COOKIE_NAMESPACE),
+					// Preserve the admin session limits used by staging before the migration.
+					ADMIN_SESSION_TTL_SECONDS: bindings.text("86400"),
+					ADMIN_INACTIVITY_TIMEOUT_SECONDS: bindings.text("21600"),
+				}),
 				...text,
 				// Empty base URL = dry run: emails are logged, not sent.
-				EMAIL_API_BASE_URL: bindings.text(""),
+				EMAIL_API_BASE_URL: bindings.text(
+					staging ? (process.env.NUBE_CF_STAGING_EMAIL_API_BASE_URL ?? "") : "",
+				),
 				EMAIL_FROM: bindings.text("Nube Auth <noreply@nubeauth.com>"),
 				EMAIL_API_KEY: bindings.secret(),
 				OTP_PEPPER: bindings.secret(),
@@ -62,13 +88,23 @@ export default defineConfig(({ mode }) => {
 				GITHUB_CLIENT_SECRET: bindings.secret(),
 				// 32-byte hex key that seals stored secrets (webhook signing secrets, provider credentials).
 				PAYMENT_CONFIGS_KEY: bindings.secret(),
-				// Only the payment playground reads it (to tell test keys from live ones). Provider
-				// credentials and webhook secrets are stored per provider config, sealed in D1.
-				STRIPE_SECRET_KEY: bindings.secret(),
+				// Only the payment playground reads this key. Staging checkout uses the provider
+				// config and webhook secret stored in D1.
+				...(!staging && { STRIPE_SECRET_KEY: bindings.secret() }),
 			},
 			// One trigger drives the jobs table (retries and anything the immediate attempt missed), the
 			// purges, and every ten minutes the provider-webhook rescue.
-			triggers: [triggers.scheduled({ schedule: "* * * * *" })],
+			triggers: [
+				triggers.scheduled({ schedule: "* * * * *" }),
+				...(staging
+					? [
+							triggers.fetch({
+								pattern: `${new URL(STAGING_HOSTS.gateway).hostname}/*`,
+								zone: STAGING_HOSTS.domain,
+							}),
+						]
+					: []),
+			],
 		},
 	};
 });

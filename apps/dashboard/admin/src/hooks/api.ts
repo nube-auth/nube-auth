@@ -94,13 +94,16 @@ export interface AdminUser {
 }
 
 export function useMe() {
-	return useQuery<AdminUser>({
+	return useQuery<AdminUser | null>({
 		queryKey: ["admin", "me"],
 		queryFn: async () => {
-			// /v1/admin/me is protected by authMiddleware - no separate status check needed
-			const res = await pingpong(`${GATEWAY_URL}/v1/admin/me`, { credentials: "include" });
-			if (!res.ok()) throw new Error("Unauthorized");
-			return res.data as AdminUser;
+			const response = await fetch(`${GATEWAY_URL}/v1/admin/me`, {
+				credentials: "include",
+				signal: AbortSignal.timeout(8_000),
+			});
+			if (response.status === 401) return null;
+			if (!response.ok) throw new Error("Could not check the admin session");
+			return (await response.json()) as AdminUser;
 		},
 		retry: false,
 		refetchOnWindowFocus: false,
@@ -189,7 +192,7 @@ export function useCreateProject() {
 export function useUpdateProject(projectId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: async (data: { name: string; slug: string; description?: string }) => {
+		mutationFn: async (data: { name: string; slug: string; description?: string; icon?: string }) => {
 			return fetchAPI<Project>(
 				`/v1/admin/projects/${projectId}`,
 				{
