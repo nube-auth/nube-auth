@@ -1,0 +1,26 @@
+docs/DODO_PAYMENTS_SETUP.md
+  s_4f50f8bb5174d1::t_7ab3a904f5a81b 1-28
+README.md
+  s_4f50f8bb5174d1::t_7ab3a904f5a81b 258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f09ed5cdb248b2de397435c1881685a275e3f1c",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_4f50f8bb5174d1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268f2-d5ff-7d60-a3ab-26c08c7a22eb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
