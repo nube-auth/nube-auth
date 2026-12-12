@@ -3,9 +3,11 @@ import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vite-plus/test";
 import { app_sessions, one_time_codes, rate_limits, sessions, users } from "../src/db/schema.ts";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/gateway/config/constants.ts";
 import worker from "../src/index.ts";
 import { sessionHandle, sessionStore } from "../src/platform/app-sessions.ts";
 import { putOneTimeCode, takeOneTimeCode } from "../src/platform/one-time-codes.ts";
+import { adminUser } from "./admin-helpers.ts";
 import { APP_SECRET, client, seedApp } from "./gateway-helpers.ts";
 import { db, uniqueEmail } from "./helpers.ts";
 
@@ -26,6 +28,12 @@ async function seedCoreSession() {
 		.returning();
 	return { user: user!, session: session! };
 }
+
+it.each(["/v1/admin/me", "/v1/me"])("answers an unsigned dashboard request to %s with 401", async (path) => {
+	const response = await client().get(path);
+	expect(response.status).toBe(401);
+	expect(await response.json()).toEqual({ error: "Unauthorized" });
+});
 
 describe("core is not reachable from outside", () => {
 	it("answers 404 for core's paths, even when signed in and sending the headers core trusts", async () => {
@@ -161,6 +169,38 @@ describe("health", () => {
 });
 
 describe("expiry", () => {
+	it("caps an active admin session at its original deadline", async () => {
+		const admin = await adminUser();
+		const deadline = Date.now() + 60_000;
+		const createdAt = deadline - ADMIN_SESSION_TTL * 1000;
+		const session = (await sessionStore.getAppSession(admin.token))!;
+		const token = eq(app_sessions.token_hash, sessionHandle(admin.token));
+		await db()
+			.update(app_sessions)
+			.set({ data: { ...session, metadata: { ...session.metadata, createdAt } } })
+			.where(token);
+
+		expect((await admin.read("/v1/admin/me")).status).toBe(200);
+		const [updated] = await db().select().from(app_sessions).where(token);
+		expect(updated!.expires_at.getTime()).toBe(deadline);
+	});
+
+	it.each([
+		["createdAt", ADMIN_SESSION_TTL, "ADMIN_SESSION_EXPIRED"],
+		["lastActivityAt", ADMIN_INACTIVITY_TIMEOUT, "ADMIN_INACTIVITY_TIMEOUT"],
+	])("ends a stored admin session when %s reaches its limit", async (field, limit, code) => {
+		const admin = await adminUser();
+		const session = (await sessionStore.getAppSession(admin.token))!;
+		await db()
+			.update(app_sessions)
+			.set({ data: { ...session, metadata: { ...session.metadata, [field]: Date.now() - limit * 1000 } } })
+			.where(eq(app_sessions.token_hash, sessionHandle(admin.token)));
+
+		const response = await admin.read("/v1/admin/me");
+		expect(response.status).toBe(401);
+		expect(await response.json()).toMatchObject({ code });
+	});
+
 	it("an expired single-use code cannot be taken", async () => {
 		await putOneTimeCode("exchange", "expired-code", { sessionToken: "x" }, -1);
 		expect(await takeOneTimeCode("exchange", "expired-code")).toBeNull();

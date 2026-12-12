@@ -15,11 +15,11 @@ import {
 	Icon,
 	IconType,
 	Input,
-	Label,
 	Spinner,
 	Text,
 	Textarea,
 } from "@nube-auth/components";
+import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -51,7 +51,7 @@ export function AppSetupPage() {
 		name: "",
 		slug: "",
 		description: "",
-		icon: "dashboard",
+		icon: DEFAULT_APP_ICON_ID,
 		redirectUris: [""],
 		allowedHosts: [""],
 		sessionTtlDays: 30,
@@ -272,11 +272,10 @@ export function AppSetupPage() {
 										</Field>
 
 										<Field>
-											<Label>App Icon</Label>
 											<IconPicker
 												selectedIconId={formData.icon}
 												onSelect={(icon) => setFormData({ ...formData, icon })}
-												label=""
+												label="App Icon"
 											/>
 										</Field>
 

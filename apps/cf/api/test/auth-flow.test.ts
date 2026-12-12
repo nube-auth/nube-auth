@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { app_sessions, email_verifications, one_time_codes } from "../src/db/schema.ts";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/gateway/config/constants.ts";
 import { sessionHandle } from "../src/platform/app-sessions.ts";
 import { bearer, client, lastEmailTo, pkce, RETURN_TO, seedApp, userCookie } from "./gateway-helpers.ts";
 import { db, mockEmailApi, type SentEmail, uniqueEmail } from "./helpers.ts";
@@ -188,6 +189,40 @@ function mockGitHub(profile: { id: number; email: string; login: string }) {
 		return original(input as RequestInfo, init);
 	});
 }
+
+it.each(["admin", "user"])("starts Google OAuth for the %s dashboard through the API callback", async (audience) => {
+	const response = await client().get(`/v1/auth/start?provider=google&audience=${audience}&return_to=%2Fhome`);
+	expect(response.status).toBe(302);
+	const authorize = new URL(response.headers.get("location")!);
+	expect(authorize.hostname).toBe("accounts.google.com");
+	expect(authorize.searchParams.get("redirect_uri")).toBe("http://localhost:8787/v1/auth/callback/google");
+});
+
+it("sets the admin cookie and stored session expiry from the admin limits after OAuth", async () => {
+	const email = uniqueEmail("admin-oauth");
+	mockGitHub({ id: 4241, email, login: "admin-oauth" });
+	const user = client();
+	const start = await user.get("/v1/auth/start?provider=github&audience=admin&return_to=%2Fhome");
+	expect(start.status).toBe(302);
+	const state = new URL(start.headers.get("location")!).searchParams.get("state");
+	const nonce = /nube_oauth_nonce=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")?.[1];
+	const providerReturn = await user.get(`/v1/auth/callback/github?code=gh-code&state=${state}`);
+	const callback = new URL(providerReturn.headers.get("location")!);
+
+	const finish = await user.get(`${callback.pathname}${callback.search}`, {
+		cookie: `nube_oauth_nonce=${nonce}`,
+	});
+	const cookie = finish.headers.getSetCookie().find((value) => value.startsWith("nube_admin_session="));
+	expect(cookie).toContain(`Max-Age=${ADMIN_SESSION_TTL};`);
+	const [session] = await db().select().from(app_sessions).where(eq(app_sessions.app_ref, "admin-dashboard"));
+	expect(session!.expires_at.getTime() - session!.last_seen_at.getTime()).toBe(
+		Math.min(ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL) * 1000,
+	);
+
+	const me = await user.get("/v1/admin/me", { cookie: cookie!.split(";")[0]! });
+	expect(me.status).toBe(200);
+	expect(await me.json()).toMatchObject({ email });
+});
 
 describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 	it("start → provider → core callback → gateway callback → token", async () => {

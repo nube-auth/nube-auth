@@ -13,7 +13,9 @@ import {
 	IconType,
 	Text,
 } from "@nube-auth/components";
+import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { EntityIcon } from "../components/EntityIcon";
 import { PageLoader } from "../components/PageLoader";
 import { useApp, useAppStats, useProject } from "../hooks/api";
 
@@ -123,7 +125,7 @@ export function AppDetailPage() {
 						{/* Left: Main Info */}
 						<div className="flex items-start gap-5 flex-1">
 							<IconBox size="lg" variant="primary-subtle">
-								<Icon icon={IconType.Key} size={28} />
+								<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={28} />
 							</IconBox>
 							<div className="flex-1">
 								<div className="mb-2">

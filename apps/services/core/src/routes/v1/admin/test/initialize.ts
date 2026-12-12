@@ -87,10 +87,10 @@ initializeRoutes.post("/initialize", testRateLimit, async (c: Context) => {
 		// SECURITY: Validate test mode credentials
 		const isTestMode = await validateTestModeCredentials(provider, mode);
 		if (!isTestMode) {
-			log.error({ provider }, "Production credentials not allowed in test playground");
+			log.error({ provider }, "Production credentials not allowed in playground");
 			return c.json(
 				{
-					error: "Production credentials not allowed in test playground. Please configure test/sandbox credentials.",
+					error: "Production credentials not allowed in playground. Please configure test/sandbox credentials.",
 				},
 				403,
 			);

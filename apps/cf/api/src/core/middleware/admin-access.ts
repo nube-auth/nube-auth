@@ -1,17 +1,29 @@
 import { idPatterns, serializeError } from "@nube-auth/shared";
+import { gt } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import {
+	and,
 	appQueries,
+	eq,
 	getDb,
+	isNull,
+	project_members,
 	projectMemberQueries,
 	projectQueries,
-	sessionQueries,
-	userQueries,
+	projects,
+	sessions,
+	users,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
 const log = createLogger("admin-access");
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+declare module "hono" {
+	interface ContextVariableMap {
+		authorizedAdminProject?: typeof projects.$inferSelect;
+	}
+}
 
 export interface AdminResourceIds {
 	projectPublicId: string | null;
@@ -56,15 +68,19 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 
 	try {
 		const db = getDb();
-		const user = await userQueries.findByPublicId(db, userPublicId);
-		const session = await sessionQueries.findByPublicId(db, sessionPublicId);
-		const sessionLive =
-			session != null &&
-			user != null &&
-			session.user_id === user.id &&
-			session.revoked_at == null &&
-			session.expires_at.getTime() > Date.now();
-		if (!sessionLive || !user) {
+		const [user] = await db
+			.select({ id: users.id })
+			.from(sessions)
+			.innerJoin(users, eq(users.id, sessions.user_id))
+			.where(
+				and(
+					eq(users.public_id, userPublicId),
+					eq(sessions.public_id, sessionPublicId),
+					isNull(sessions.revoked_at),
+					gt(sessions.expires_at, new Date()),
+				),
+			);
+		if (!user) {
 			return c.json({ error: "Unauthorized" }, 401);
 		}
 
@@ -80,9 +96,27 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 			if (!app) return c.json({ error: "Not found" }, 404);
 			projectInternalId = app.project_id;
 		} else if (resource.projectPublicId) {
-			const project = await projectQueries.findByPublicId(db, resource.projectPublicId);
-			if (!project) return c.json({ error: "Not found" }, 404);
-			projectInternalId = project.id;
+			const [access] = await db
+				.select({ project: projects, role: project_members.role })
+				.from(projects)
+				.leftJoin(
+					project_members,
+					and(
+						eq(project_members.project_id, projects.id),
+						eq(project_members.user_id, user.id),
+						isNull(project_members.deleted_at),
+					),
+				)
+				.where(
+					and(
+						eq(projects.public_id, resource.projectPublicId),
+						eq(projects.is_active, true),
+						isNull(projects.deleted_at),
+					),
+				);
+			if (!access) return c.json({ error: "Not found" }, 404);
+			if (!roleAllows(access.role, c.req.method)) return c.json({ error: "Forbidden" }, 403);
+			c.set("authorizedAdminProject", access.project);
 		}
 
 		if (resource.projectPublicId && projectInternalId != null && resource.appPublicId) {
@@ -100,7 +134,7 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 			}
 		}
 
-		c.set("adminUserId", user.public_id);
+		c.set("adminUserId", userPublicId);
 		return next();
 	} catch (error) {
 		log.error({ err: serializeError(error as Error), path: c.req.path }, "Admin access check failed");

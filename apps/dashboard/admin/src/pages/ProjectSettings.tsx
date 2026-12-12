@@ -13,9 +13,12 @@ import {
 	Text,
 	Textarea,
 } from "@nube-auth/components";
+import { DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { EntityIcon } from "../components/EntityIcon";
+import { IconPicker } from "../components/IconPicker";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
 import config from "../config";
@@ -34,6 +37,7 @@ export function ProjectSettingsPage() {
 		name: string;
 		slug: string;
 		description?: string;
+		icon: string;
 	} | null>(null);
 	const [showDeleteModal, setShowDeleteModal] = useState(false);
 	const { showToast } = useToast();
@@ -44,6 +48,7 @@ export function ProjectSettingsPage() {
 			name: project.name,
 			slug: project.slug || "",
 			description: project.description || "",
+			icon: project.icon || DEFAULT_PROJECT_ICON_ID,
 		});
 	}
 
@@ -107,7 +112,12 @@ export function ProjectSettingsPage() {
 									<Text className="text-12px text-muted mb-1.5 uppercase font-semibold tracking-wider">
 										Project Name
 									</Text>
-									<Text className="text-15px text-text-primary font-semibold">{project.name}</Text>
+									<div className="flex items-center gap-2">
+										<EntityIcon id={project.icon} fallbackId={DEFAULT_PROJECT_ICON_ID} size={18} />
+										<Text className="text-15px text-text-primary font-semibold">
+											{project.name}
+										</Text>
+									</div>
 								</div>
 
 								<div>
@@ -248,6 +258,10 @@ export function ProjectSettingsPage() {
 											Optional description for internal reference
 										</Text>
 									</div>
+									<IconPicker
+										selectedIconId={formData.icon}
+										onSelect={(icon) => setFormData({ ...formData, icon })}
+									/>
 								</div>
 
 								<div className="flex gap-3">
@@ -262,6 +276,7 @@ export function ProjectSettingsPage() {
 												name: project.name,
 												slug: project.slug || "",
 												description: project.description || "",
+												icon: project.icon || DEFAULT_PROJECT_ICON_ID,
 											});
 										}}
 										variant="secondary"

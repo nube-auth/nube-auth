@@ -1,14 +1,17 @@
-import { createId, idPatterns, serializeError } from "@nube-auth/shared";
+import { createId, DEFAULT_PROJECT_ICON_ID, idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { auditLogQueries, getDb, projectMemberQueries, projectQueries, userQueries } from "../../../../db/index.ts";
 import { createLogger } from "../../../../platform/logger.ts";
 import { getClientIp } from "../../../middleware/client-info";
 import { generateProjectSlug, slugify } from "../../../utils/slug.js";
+import { getProjectOverview } from "./project-overview.ts";
 
 const log = createLogger("admin-projects-routes");
 
 export const projectsRouter = new Hono();
+
+projectsRouter.get("/:projectId/overview", getProjectOverview);
 
 /**
  * GET /
@@ -181,7 +184,7 @@ projectsRouter.post("/", async (c: Context) => {
 				name,
 				slug,
 				description: description || null,
-				icon: icon || "folder",
+				icon: icon || DEFAULT_PROJECT_ICON_ID,
 				owner_user_id: user.id,
 				is_active: true,
 			},

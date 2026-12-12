@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
 	CreateAppRequestSchema,
 	createId,
+	DEFAULT_APP_ICON_ID,
 	idPatterns,
 	serializeError,
 	UpdateAppRequestSchema,
@@ -210,7 +211,7 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 			name: body.name,
 			slug: appSlug,
 			description: body.description || null,
-			...(body.icon ? { icon: body.icon } : {}),
+			icon: body.icon ?? DEFAULT_APP_ICON_ID,
 			enabled_providers: body.enabledProviders,
 			client_secret_hash: protectedClientSecret.hash,
 			client_secret_enc: protectedClientSecret.enc,

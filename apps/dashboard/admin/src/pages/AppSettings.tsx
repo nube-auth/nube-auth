@@ -20,6 +20,7 @@ import {
 	Text,
 	Textarea,
 } from "@nube-auth/components";
+import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -50,7 +51,7 @@ export function AppSettingsPage() {
 			name: app.name,
 			slug: app.slug,
 			description: app.description,
-			icon: app.icon || "dashboard",
+			icon: app.icon || DEFAULT_APP_ICON_ID,
 			redirectUris: app.redirectUris || [],
 			allowedHosts: app.allowedHosts || [],
 			sessionTtlDays: app.sessionTtlDays || 30,
@@ -261,11 +262,10 @@ export function AppSettingsPage() {
 								</div>
 
 								<div className="space-y-1.5">
-									<Label>App Icon</Label>
 									<IconPicker
-										selectedIconId={formData.icon || "dashboard"}
+										selectedIconId={formData.icon || DEFAULT_APP_ICON_ID}
 										onSelect={(icon) => setFormData((prev) => ({ ...prev, icon }))}
-										label=""
+										label="App Icon"
 									/>
 								</div>
 							</CardBody>

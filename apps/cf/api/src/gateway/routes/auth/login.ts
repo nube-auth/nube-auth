@@ -6,7 +6,13 @@ import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { sessionStore } from "../../../platform/app-sessions.ts";
 import { takeOneTimeCode } from "../../../platform/one-time-codes.ts";
-import { ADMIN_SESSION_TTL, CSRF_TOKEN_BYTES, SESSION_ID_BYTES, SESSION_TTL } from "../../config/constants";
+import {
+	ADMIN_INACTIVITY_TIMEOUT,
+	ADMIN_SESSION_TTL,
+	CSRF_TOKEN_BYTES,
+	SESSION_ID_BYTES,
+	SESSION_TTL,
+} from "../../config/constants";
 import { env } from "../../config/env";
 import { clientIp } from "../../lib/client-info";
 import { coreClient } from "../../lib/core-client";
@@ -52,10 +58,11 @@ loginRoutes.post("/login", async (c: Context) => {
 			gatewaySessionId,
 			user.userId,
 			resolvedAudience === "admin" ? "admin-dashboard" : "user-dashboard",
-			ttlSeconds,
+			resolvedAudience === "admin" ? Math.min(ttlSeconds, ADMIN_INACTIVITY_TIMEOUT) : ttlSeconds,
 			{
 				coreSessionId, // Store Core session in metadata
 				csrfToken, // Store CSRF token for validation
+				sessionType: resolvedAudience,
 				createdAt: Date.now(), // Track creation time
 				lastActivityAt: Date.now(), // Track last activity
 				ipAddress, // IP address for location/security tracking

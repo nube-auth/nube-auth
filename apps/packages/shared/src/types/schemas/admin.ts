@@ -242,6 +242,33 @@ export const ProjectMembersListResponseSchema = z.object({
 	members: z.array(ProjectMemberDTOSchema),
 });
 
+export const ProjectOverviewResponseSchema = z.object({
+	project: ProjectDTOSchema,
+	apps: z.array(
+		AppsListResponseSchema.shape.apps.element.pick({ id: true, name: true, icon: true }).extend({
+			stats: z
+				.object({
+					users: z.number(),
+					licenses: z.number(),
+					revenue: z.number(),
+				})
+				.nullable(),
+		}),
+	),
+	members: z.array(
+		ProjectMemberDTOSchema.pick({ id: true, userId: true, role: true, createdAt: true }).extend({
+			name: z.string().nullable(),
+		}),
+	),
+	stats: z.object({
+		totalApps: z.number(),
+		totalUsers: z.number(),
+		totalLicenses: z.number(),
+		activeLicenses: z.number(),
+		totalRevenue: z.number(),
+	}),
+});
+
 /**
  * License Schemas
  */
