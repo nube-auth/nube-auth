@@ -234,7 +234,7 @@ export default function PaymentTestingPlayground() {
 			<Breadcrumb>
 				<BreadcrumbList>
 					<BreadcrumbItem>
-						<BreadcrumbButton active>Test Playground</BreadcrumbButton>
+						<BreadcrumbButton active>Playground</BreadcrumbButton>
 					</BreadcrumbItem>
 				</BreadcrumbList>
 			</Breadcrumb>

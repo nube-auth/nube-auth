@@ -138,6 +138,12 @@ describe("billing", () => {
 				.from(licenses)
 				.where(and(eq(licenses.user_id, s.admin.user.id), eq(licenses.app_id, s.appRow.id)));
 		expect((await owned()).map((l) => l.status)).toEqual(["active"]);
+		const overview = await s.admin.read(`/v1/admin/projects/${s.projectId}/overview`);
+		expect(overview.status).toBe(200);
+		expect(await overview.json()).toMatchObject({
+			stats: { totalRevenue: 9 },
+			apps: [{ id: s.appId, stats: { revenue: 9 } }],
+		});
 
 		// Stripe redelivers: nothing new is recorded.
 		expect((await deliver()).status).toBeLessThan(300);
