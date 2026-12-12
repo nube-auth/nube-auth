@@ -7,15 +7,26 @@ const FILES: Record<string, string> = {
 	"/home/index.html": "<html><head><title>home</title></head><body>home page</body></html>",
 	"/home/pricing/index.html": "<html><head></head><body>pricing page</body></html>",
 	"/home/404.html": "<html><head></head><body>home not found</body></html>",
-	"/home/_astro/app.abc123.js": "console.log('home')",
+	"/home/_astro/app.abc12345.js": "console.log('home')",
+	"/home/favicon.ico": "home favicon",
 	"/admin/index.html": "<!doctype html><html><head><title>admin</title></head><body>admin app</body></html>",
-	"/admin/assets/index-abc123.js": "console.log('admin')",
+	"/admin/assets/index-abc12345.js": "console.log('admin')",
+	"/admin/assets/entity-icons-abcd12345678/index.json": '["folder"]',
+	"/admin/assets/logo.svg": "<svg/>",
 	"/user/index.html": "<!doctype html><html><head><title>user</title></head><body>user app</body></html>",
+	"/user/assets/index-ABC12345.css": "body{}",
+	"/user/icon.svg": "<svg/>",
+	"/user/service-worker.js": "console.log('service worker')",
 	"/user/secret-looking.txt": "user file",
 	"/docs/index.html": "<html><head></head><body>docs home</body></html>",
 	"/docs/getting-started/introduction.html": "<html><head></head><body>introduction</body></html>",
+	"/docs/assets/guide.md.abc12345.lean.js": "console.log('docs')",
+	"/docs/logo.webp": "docs logo",
+	"/docs/hashmap.json": "{}",
 	"/docs/404.html": "<html><head></head><body>docs not found</body></html>",
 };
+
+const ETAG = '"test-asset"';
 
 function contentType(path: string): string {
 	if (path.endsWith(".html")) return "text/html; charset=utf-8";
@@ -32,8 +43,18 @@ function makeEnv() {
 			requested.push(path);
 			const body = FILES[path];
 			if (body === undefined) return new Response("missing", { status: 404 });
+			if (request.headers.get("if-none-match") === ETAG) {
+				return new Response(null, { status: 304, headers: { etag: ETAG } });
+			}
+			const headers = { "content-type": contentType(path), etag: ETAG };
+			if (request.headers.get("range") === "bytes=0-3") {
+				return new Response(body.slice(0, 4), {
+					status: 206,
+					headers: { ...headers, "content-range": `bytes 0-3/${body.length}` },
+				});
+			}
 			return new Response(request.method === "HEAD" ? null : body, {
-				headers: { "content-type": contentType(path) },
+				headers,
 			});
 		},
 	} as unknown as Fetcher;
@@ -129,14 +150,14 @@ describe("web worker", () => {
 	});
 
 	it("caches hashed SPA files for a year, and 404s missing ones instead of returning HTML", async () => {
-		const hit = await get("https://manage.nubeauth.com/assets/index-abc123.js");
+		const hit = await get("https://manage.nubeauth.com/assets/index-abc12345.js");
 		expect(hit.response.status).toBe(200);
 		expect(hit.response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
 		expect(hit.body).toBe("console.log('admin')");
 
 		const miss = await get("https://manage.nubeauth.com/assets/index-gone.js");
 		expect(miss.response.status).toBe(404);
-		expect(miss.response.headers.get("cache-control")).toBeNull();
+		expect(miss.response.headers.get("cache-control")).toBe("no-store");
 		expect(miss.body).not.toContain("<html");
 	});
 
@@ -178,9 +199,65 @@ describe("web worker", () => {
 		expect(docs.body).toContain("docs not found");
 	});
 
-	it("caches Astro's hashed files for a year", async () => {
-		const { response } = await get("https://www.nubeauth.com/_astro/app.abc123.js");
+	it.each([
+		"https://www.nubeauth.com/_astro/app.abc12345.js",
+		"https://me.nubeauth.com/assets/index-ABC12345.css",
+		"https://docs.nubeauth.com/assets/guide.md.abc12345.lean.js",
+		"https://manage.nubeauth.com/assets/entity-icons-abcd12345678/index.json",
+	])("caches the versioned asset %s for a year", async (url) => {
+		const { response } = await get(url);
 		expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+	});
+
+	it.each([
+		"https://www.nubeauth.com/favicon.ico",
+		"https://manage.nubeauth.com/assets/logo.svg",
+		"https://me.nubeauth.com/icon.svg",
+		"https://docs.nubeauth.com/logo.webp",
+	])("caches a stable asset %s for an hour", async (url) => {
+		const { response } = await get(url);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
+		expect(response.headers.get("etag")).toBe(ETAG);
+	});
+
+	it.each([
+		"https://www.nubeauth.com/pricing",
+		"https://manage.nubeauth.com/projects",
+		"https://me.nubeauth.com/",
+		"https://docs.nubeauth.com/hashmap.json",
+		"https://me.nubeauth.com/service-worker.js",
+	])("requires revalidation for %s", async (url) => {
+		const { response } = await get(url);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toBe("no-cache");
+	});
+
+	it("keeps validators and cache policy on conditional and partial static asset requests", async () => {
+		const url = "https://manage.nubeauth.com/assets/index-abc12345.js";
+		for (const [init, status] of [
+			[{ method: "HEAD" }, 200],
+			[{ headers: { "if-none-match": ETAG } }, 304],
+			[{ headers: { range: "bytes=0-3" } }, 206],
+		] as const) {
+			const { response } = await get(url, init);
+			expect(response.status).toBe(status);
+			expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+			expect(response.headers.get("etag")).toBe(ETAG);
+		}
+	});
+
+	it("revalidates static HTML and always refreshes the dashboard runtime configuration", async () => {
+		const init = { headers: { "if-none-match": ETAG } };
+		const docs = await get("https://docs.nubeauth.com/getting-started/introduction", init);
+		expect(docs.response.status).toBe(304);
+		expect(docs.response.headers.get("cache-control")).toBe("no-cache");
+
+		const admin = await get("https://manage.nubeauth.com/projects", init);
+		expect(admin.response.status).toBe(200);
+		expect(admin.response.headers.get("etag")).toBeNull();
+		expect(admin.response.headers.get("cache-control")).toBe("no-cache");
+		expect(admin.body).toContain("window.__NUBAUTH_CONFIG__");
 	});
 
 	it("does not let encoded dot segments reach another app's folder", async () => {

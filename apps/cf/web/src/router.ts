@@ -6,6 +6,7 @@ import { type NubeHosts, nubeHosts } from "../../../../scripts/nube-hosts.mjs";
 export type App = "home" | "admin" | "user" | "docs";
 
 type Route = { kind: "app"; app: App } | { kind: "redirect"; host: string } | { kind: "unknown" };
+type ServedAsset = { response: Response; path: string };
 
 const SERVED = new Map<string, App>([
 	["www", "home"],
@@ -31,13 +32,15 @@ const REDIRECTS = new Map<string, string>([
 	["documents", "docs"],
 ]);
 
-// Hashed build files that can be cached for a year.
-const IMMUTABLE_PREFIXES: Record<App, string[]> = {
-	home: ["/_astro/"],
-	admin: ["/assets/"],
-	user: ["/assets/"],
-	docs: ["/assets/"],
+const BUILD_ASSET_PREFIXES: Record<App, string> = {
+	home: "/_astro/",
+	admin: "/assets/",
+	user: "/assets/",
+	docs: "/assets/",
 };
+// Astro and VitePress use a dot before the hash, while Vite uses a dash.
+const BUILD_HASH = /[.-][A-Za-z0-9_-]{8}\.(?:lean\.)?[a-z0-9]+$/i;
+const ICON_CATALOG_PATH = /^\/assets\/entity-icons-[0-9a-f]{12}\//;
 
 const SECURITY_HEADERS: Record<string, string> = {
 	"X-Content-Type-Options": "nosniff",
@@ -83,23 +86,25 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 	const { app } = route;
 	const path = url.pathname;
 	const dashboard = isSpa(app);
-	const response =
-		dashboard && path === CONFIG_SCRIPT_PATH ? configScript(env, hosts) : await serve(request, env, app, path);
-	const page = dashboard && request.method === "GET" ? injectConfig(response, env, hosts) : response;
-	return withHeaders(page, app, path, hosts.gateway);
+	const asset =
+		dashboard && path === CONFIG_SCRIPT_PATH
+			? { response: configScript(env, hosts), path }
+			: await serve(request, env, app, path);
+	const page = dashboard && request.method === "GET" ? injectConfig(asset.response, env, hosts) : asset.response;
+	return withHeaders(page, app, asset.path, hosts.gateway);
 }
 
 function isSpa(app: App): boolean {
 	return app === "admin" || app === "user";
 }
 
-async function serve(request: Request, env: Env, app: App, path: string): Promise<Response> {
+async function serve(request: Request, env: Env, app: App, path: string): Promise<ServedAsset> {
 	if (isSpa(app)) {
 		if (path === "/") return fetchAsset(request, env, app, "/index.html");
 		const file = await fetchAsset(request, env, app, path);
-		if (file.status !== 404) return file;
+		if (file.response.status !== 404) return file;
 		// Unknown paths are client-side routes, but a missing script or image stays a 404.
-		if (hasFileExtension(path) && !path.endsWith(".html")) return plain(404, "Not found");
+		if (hasFileExtension(path) && !path.endsWith(".html")) return { response: plain(404, "Not found"), path };
 		return fetchAsset(request, env, app, "/index.html");
 	}
 
@@ -107,15 +112,26 @@ async function serve(request: Request, env: Env, app: App, path: string): Promis
 	const candidates = path.endsWith("/") ? [`${path}index.html`] : [path, `${path}.html`, `${path}/index.html`];
 	for (const candidate of candidates) {
 		const file = await fetchAsset(request, env, app, candidate);
-		if (file.status !== 404) return file;
+		if (file.response.status !== 404) return file;
 	}
 	const page = await fetchAsset(new Request(request.url, { method: request.method }), env, app, "/404.html");
-	if (page.ok) return new Response(page.body, { status: 404, headers: page.headers });
-	return plain(404, "Not found");
+	return {
+		response: page.response.ok
+			? new Response(page.response.body, { status: 404, headers: page.response.headers })
+			: plain(404, "Not found"),
+		path: page.path,
+	};
 }
 
-function fetchAsset(request: Request, env: Env, app: App, path: string): Promise<Response> {
-	return env.ASSETS.fetch(new Request(new URL(`/${app}${path}`, request.url), request));
+async function fetchAsset(request: Request, env: Env, app: App, path: string): Promise<ServedAsset> {
+	const assetRequest = new Request(new URL(`/${app}${path}`, request.url), request);
+	if (isSpa(app) && path.endsWith(".html")) {
+		// The upstream asset validators describe HTML before runtime config is injected.
+		for (const header of ["if-none-match", "if-modified-since", "range", "if-range"]) {
+			assetRequest.headers.delete(header);
+		}
+	}
+	return { response: await env.ASSETS.fetch(assetRequest), path };
 }
 
 function injectConfig(response: Response, env: Env, hosts: NubeHosts): Response {
@@ -154,11 +170,36 @@ function configScript(env: Env, hosts: NubeHosts): Response {
 function withHeaders(response: Response, app: App, path: string, gatewayUrl: string): Response {
 	const out = new Response(response.body, response);
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
-	if (isSpa(app)) out.headers.set("Content-Security-Policy", spaCsp(gatewayUrl));
-	if (response.status === 200 && IMMUTABLE_PREFIXES[app].some((prefix) => path.startsWith(prefix))) {
-		out.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+	if (isSpa(app)) {
+		out.headers.set("Content-Security-Policy", spaCsp(gatewayUrl));
+		if (path.endsWith(".html")) {
+			for (const header of ["etag", "last-modified", "content-length"]) out.headers.delete(header);
+		}
 	}
+	if (response.status >= 400) out.headers.set("Cache-Control", "no-store");
+	else if ([200, 206, 304].includes(response.status)) out.headers.set("Cache-Control", assetCachePolicy(app, path));
+
 	return out;
+}
+
+function assetCachePolicy(app: App, path: string): string {
+	const filename = path.slice(path.lastIndexOf("/") + 1);
+	if (
+		filename.endsWith(".html") ||
+		filename.endsWith(".webmanifest") ||
+		path === CONFIG_SCRIPT_PATH ||
+		path === "/hashmap.json" ||
+		["manifest.json", "sw.js", "service-worker.js"].includes(filename)
+	) {
+		return "no-cache";
+	}
+	if (
+		(path.startsWith(BUILD_ASSET_PREFIXES[app]) && BUILD_HASH.test(filename)) ||
+		(app === "admin" && ICON_CATALOG_PATH.test(path))
+	) {
+		return "public, max-age=31536000, immutable";
+	}
+	return "public, max-age=3600";
 }
 
 function spaCsp(gatewayUrl: string): string {
@@ -193,5 +234,8 @@ function hasFileExtension(path: string): boolean {
 }
 
 function plain(status: number, body: string, headers: Record<string, string> = {}): Response {
-	return new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", ...headers } });
+	return new Response(body, {
+		status,
+		headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...headers },
+	});
 }
