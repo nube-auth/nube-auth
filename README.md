@@ -255,6 +255,7 @@ pnpm typecheck            # Type check all packages
 - **[Architecture](./docs/ARCHITECTURE.md)** - System design, ID management, security patterns
 - **[Product Spec](./docs/PRODUCT_SPEC.md)** - Complete product specification
 - **[Payments](./docs/PAYMENTS.md)** - Payment integration and subscription management
+- **[Dodo Payments setup](./docs/DODO_PAYMENTS_SETUP.md)** - API key permissions and provider configuration
 - **[JSONB Patterns](./docs/JSONB.md)** - Atomic database update patterns
 - **[Security](./docs/ADMIN_SESSION_SECURITY.md)** - Admin session security
 - **[Dashboard Guide](./docs/DASHBOARDS_COMPLETE_GUIDE.md)** - Admin and user dashboard reference
