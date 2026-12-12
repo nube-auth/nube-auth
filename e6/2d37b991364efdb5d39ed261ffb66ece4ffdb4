@@ -1,0 +1,41 @@
+apps/dashboard/admin/src/hooks/api.ts
+  s_a296f19eb55e83::t_7737da37dfdc61 8,226-236
+  s_a296f19eb55e83::t_865733b0bb93d3 237-239
+apps/packages/shared/src/types/schemas/admin.ts
+  s_a296f19eb55e83::t_18db3f1cc05ac6 245-271
+apps/dashboard/admin/src/pages/ProjectDetail.tsx
+  s_a296f19eb55e83::t_0e068f6670713a 30,35,37,41,45,50-51,113,123,133,135,144,151-185,188-191,195,198,201-202,205-212,214-258
+apps/cf/api/src/core/routes/v1/admin/projects.ts
+  s_a296f19eb55e83::t_7737da37dfdc61 8,14
+  s_a296f19eb55e83::t_fce1375a96df4b 15
+apps/cf/api/src/core/middleware/admin-access.ts
+  s_a296f19eb55e83::t_ecee8cc52e98ce 2
+  s_a296f19eb55e83::t_c2cdcced490633 5,7,9-10,13-15,22-27,71-83,99-119,137
+apps/cf/api/test/admin.test.ts
+  s_a296f19eb55e83::t_ffa427645cd21b 1-2,4,30-105,132,152
+apps/cf/api/src/core/routes/v1/admin/project-overview.ts
+  s_a296f19eb55e83::t_31f787e6e1923d 1-38,46-50,52-137
+  s_a296f19eb55e83::t_0e068f6670713a 39-45
+  s_a296f19eb55e83::t_097ee0b47bbbcc 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e62d37b991364efdb5d39ed261ffb66ece4ffdb4",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a296f19eb55e83": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2611e-9e0c-7953-a9c9-4972b526dcf2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
