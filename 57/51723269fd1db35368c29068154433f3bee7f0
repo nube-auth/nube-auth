@@ -1,0 +1,27 @@
+apps/cf/web/test/router.test.ts
+  s_a296f19eb55e83::t_0e8c21da773a9f 10-11,13-15,17-19,23-25,29-30,46-55,57,153,160,202-208,212-261
+  s_a296f19eb55e83::t_8afb3d7ef43234 262
+apps/cf/web/src/router.ts
+  s_a296f19eb55e83::t_0b4ec48bc8e123 9,35-39,41-43,89-94,101,105,107,115,118-123,126-134,173-177,179-181,185-204,237-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5751723269fd1db35368c29068154433f3bee7f0",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a296f19eb55e83": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2611e-9e0c-7953-a9c9-4972b526dcf2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
