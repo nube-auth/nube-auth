@@ -1,0 +1,32 @@
+apps/cf/api/src/core/routes/v1/admin/test/initialize.ts
+  h_95aea6b4aa8772 90,93
+apps/dashboard/admin/src/layouts/AppSidebar.tsx
+  h_95aea6b4aa8772 145
+apps/services/core/src/routes/v1/admin/test/initialize.ts
+  h_95aea6b4aa8772 90,93
+apps/dashboard/admin/src/pages/PaymentTestingPlayground.tsx
+  h_95aea6b4aa8772 237
+apps/cf/api/test/billing.test.ts
+  s_a296f19eb55e83::t_ffa427645cd21b 141-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7bf1c8aff17af3e2cc71fb211b3a1e4a56632bcc",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a296f19eb55e83": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2611e-9e0c-7953-a9c9-4972b526dcf2",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
