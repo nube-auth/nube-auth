@@ -1,6 +1,7 @@
-import { createId } from "@nube-auth/shared";
+import { env } from "cloudflare:workers";
+import { createId, ProjectOverviewResponseSchema } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { app_users, apps, audit_logs, licenses, plans, sessions } from "../src/db/schema.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, client } from "./gateway-helpers.ts";
@@ -24,6 +25,82 @@ describe("admin routes through the gateway", () => {
 
 		const stats = await admin.read(`/v1/admin/projects/${projectId}/stats`);
 		expect(stats.status).toBe(200);
+	});
+
+	it("loads an empty project overview in one D1 batch", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const batch = vi.spyOn(env.DB, "batch");
+		try {
+			const response = await admin.read(`/v1/admin/projects/${projectId}/overview`);
+			expect(response.status).toBe(200);
+			const overview = ProjectOverviewResponseSchema.parse(await response.json());
+			expect(overview.project.id).toBe(projectId);
+			expect(overview.apps).toEqual([]);
+			expect(overview.members).toMatchObject([{ userId: admin.user.public_id, name: null, role: "owner" }]);
+			expect(overview.stats).toEqual({
+				totalApps: 0,
+				totalUsers: 0,
+				totalLicenses: 0,
+				activeLicenses: 0,
+				totalRevenue: 0,
+			});
+			expect(batch).toHaveBeenCalledTimes(1);
+		} finally {
+			batch.mockRestore();
+		}
+	});
+
+	it("aggregates overview stats across apps while excluding test data", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const [first, second, testApp] = await Promise.all([
+			createApp(admin, projectId),
+			createApp(admin, projectId),
+			createApp(admin, projectId),
+		]);
+		const database = db();
+		const getApp = async (id: string) => (await database.select().from(apps).where(eq(apps.public_id, id)))[0]!;
+		const [firstRow, secondRow, testRow] = await Promise.all([
+			getApp(first.id),
+			getApp(second.id),
+			getApp(testApp.id),
+		]);
+		const testUser = await adminUser();
+		await database.update(apps).set({ is_test: true }).where(eq(apps.id, testRow.id));
+		await database.insert(app_users).values([
+			{ app_id: firstRow.id, user_id: admin.user.id },
+			{ app_id: secondRow.id, user_id: admin.user.id },
+			{ app_id: testRow.id, user_id: testUser.user.id },
+		]);
+		const [plan] = await database
+			.insert(plans)
+			.values({ public_id: createId("plan"), app_id: firstRow.id, name: "Pro", slug: `pro-${next()}` })
+			.returning();
+		const license = { plan_id: plan!.id, user_id: admin.user.id, app_id: firstRow.id };
+		await database.insert(licenses).values([
+			{ ...license, public_id: createId("license"), source_ref: "trial", status: "trialing" },
+			{ ...license, public_id: createId("license"), source_ref: "expired", status: "expired" },
+			{ ...license, public_id: createId("license"), source_ref: "test", status: "active", is_test: true },
+		]);
+
+		const response = await admin.read(`/v1/admin/projects/${projectId}/overview`);
+		expect(response.status).toBe(200);
+		const overview = ProjectOverviewResponseSchema.parse(await response.json());
+		expect(overview.stats).toEqual({
+			totalApps: 2,
+			totalUsers: 1,
+			totalLicenses: 2,
+			activeLicenses: 1,
+			totalRevenue: 0,
+		});
+		expect(overview.apps).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ id: first.id, stats: { users: 1, licenses: 2, revenue: 0 } }),
+				expect.objectContaining({ id: second.id, stats: { users: 1, licenses: 0, revenue: 0 } }),
+				expect.objectContaining({ id: testApp.id, stats: null }),
+			]),
+		);
 	});
 
 	it("needs a session cookie, and refuses app bearer tokens", async () => {
@@ -52,6 +129,7 @@ describe("admin routes through the gateway", () => {
 		const app = await createApp(owner, projectId);
 
 		expect((await stranger.read(`/v1/admin/projects/${projectId}`)).status).toBe(403);
+		expect((await stranger.read(`/v1/admin/projects/${projectId}/overview`)).status).toBe(403);
 		expect((await stranger.read(`/v1/admin/projects/${projectId}/apps/${app.id}`)).status).toBe(403);
 		expect((await stranger.write("PATCH", `/v1/admin/projects/${projectId}`, { name: "Mine now" })).status).toBe(
 			403,
@@ -71,6 +149,7 @@ describe("admin routes through the gateway", () => {
 		expect(added.status).toBeLessThan(300);
 
 		expect((await member.read(`/v1/admin/projects/${projectId}`)).status).toBe(200);
+		expect((await member.read(`/v1/admin/projects/${projectId}/overview`)).status).toBe(200);
 		expect((await member.write("PATCH", `/v1/admin/projects/${projectId}`, { name: "Renamed" })).status).toBe(403);
 		expect((await member.write("POST", `/v1/admin/projects/${projectId}/apps`, { name: "Nope" })).status).toBe(403);
 	});

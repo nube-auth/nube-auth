@@ -5,10 +5,13 @@ import { auditLogQueries, getDb, projectMemberQueries, projectQueries, userQueri
 import { createLogger } from "../../../../platform/logger.ts";
 import { getClientIp } from "../../../middleware/client-info";
 import { generateProjectSlug, slugify } from "../../../utils/slug.js";
+import { getProjectOverview } from "./project-overview.ts";
 
 const log = createLogger("admin-projects-routes");
 
 export const projectsRouter = new Hono();
+
+projectsRouter.get("/:projectId/overview", getProjectOverview);
 
 /**
  * GET /

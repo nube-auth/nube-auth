@@ -5,6 +5,7 @@ import {
 	LicensesListResponseSchema,
 	ProjectDTOSchema,
 	ProjectMembersListResponseSchema,
+	ProjectOverviewResponseSchema,
 	ProjectsListResponseSchema,
 } from "@nube-auth/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -219,6 +220,20 @@ export function useProject(projectId: string) {
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
 		refetchOnMount: false,
+	});
+}
+
+export function useProjectOverview(projectId: string) {
+	return useQuery({
+		queryKey: ["project-overview", projectId],
+		queryFn: () =>
+			fetchAPI<ReturnType<typeof ProjectOverviewResponseSchema.parse>>(
+				`/v1/admin/projects/${projectId}/overview`,
+				undefined,
+				ProjectOverviewResponseSchema,
+			),
+		enabled: !!projectId,
+		refetchOnWindowFocus: false,
 	});
 }
 
