@@ -14,10 +14,12 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+	and,
 	appQueries,
 	auditLogQueries,
 	eq,
 	getDb,
+	isNull,
 	planQueries,
 	priceQueries,
 	userQueries,
@@ -279,6 +281,13 @@ pricesRouter.patch("/:priceId", async (c: Context) => {
 		const existingPrice = await priceQueries.findByPublicId(db, priceId);
 		if (!existingPrice || existingPrice.plan_id !== plan.id) return c.json({ error: "Price not found" }, 404);
 
+		// Only a status-only archive request is a no-op. Mixed updates still apply.
+		const archiveOnly = validated.isActive === false && Object.keys(validated).length === 1;
+		if (archiveOnly && !existingPrice.is_active) {
+			await enqueuePlanSync({ planId, statusPriceId: priceId });
+			return c.json({ price: formatPrice(existingPrice, plan.public_id) });
+		}
+
 		const [updatedPrice] = await db
 			.update(prices)
 			.set({
@@ -290,10 +299,25 @@ pricesRouter.patch("/:priceId", async (c: Context) => {
 				metadata: validated.metadata,
 				updated_at: new Date(),
 			})
-			.where(eq(prices.id, existingPrice.id))
+			.where(
+				and(
+					eq(prices.id, existingPrice.id),
+					isNull(prices.deleted_at),
+					archiveOnly ? eq(prices.is_active, true) : undefined,
+				),
+			)
 			.returning();
 
+		if (!updatedPrice && archiveOnly) {
+			const archived = await priceQueries.findByPublicId(db, priceId);
+			if (archived && !archived.is_active) {
+				await enqueuePlanSync({ planId, statusPriceId: priceId });
+				return c.json({ price: formatPrice(archived, plan.public_id) });
+			}
+		}
+
 		if (!updatedPrice) return c.json({ error: "Failed to update price" }, 500);
+		if (validated.isActive !== undefined) await enqueuePlanSync({ planId, statusPriceId: priceId });
 
 		log.info({ priceId: updatedPrice.public_id }, "Price updated");
 		await auditLogQueries.create(db, {
@@ -343,7 +367,7 @@ pricesRouter.post("/:priceId/sync", async (c: Context) => {
 		const price = await priceQueries.findByPublicId(db, priceId);
 		if (!price || price.plan_id !== plan.id) return c.json({ error: "Price not found" }, 404);
 
-		await enqueuePlanSync({ planId: plan.public_id });
+		await enqueuePlanSync({ planId, statusPriceId: priceId });
 
 		log.info({ priceId: price.public_id, planId: plan.public_id }, "Manual price sync enqueued");
 
@@ -381,7 +405,13 @@ pricesRouter.delete("/:priceId", async (c: Context) => {
 		const price = await priceQueries.findByPublicId(db, priceId);
 		if (!price || price.plan_id !== plan.id) return c.json({ error: "Price not found" }, 404);
 
-		await priceQueries.deactivate(db, price.id);
+		const [archived] = await db
+			.update(prices)
+			.set({ is_active: false, updated_at: new Date() })
+			.where(and(eq(prices.id, price.id), eq(prices.is_active, true), isNull(prices.deleted_at)))
+			.returning({ id: prices.id });
+		await enqueuePlanSync({ planId, statusPriceId: priceId });
+		if (!archived) return c.json({ message: "Price already deactivated", priceId: price.public_id });
 		log.info({ priceId: price.public_id }, "Price deactivated");
 
 		await auditLogQueries.create(db, {

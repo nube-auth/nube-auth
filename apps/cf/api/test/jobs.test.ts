@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { jobs } from "../src/db/schema.ts";
@@ -60,6 +61,44 @@ describe("jobs table", () => {
 		expect(first).toHaveLength(1);
 		expect(second).toHaveLength(0);
 		expect(await db().select().from(jobs)).toHaveLength(1);
+	});
+
+	it("revives a dead webhook only for a fresh signed redelivery", async () => {
+		const key = "webhook-log:1";
+		const deliver = (signature: string) =>
+			add("billing.webhook", {
+				idempotencyKey: key,
+				payload: { signature, rawBody: signature },
+				webhookRedelivery: { logId: 1, signature },
+			});
+		const [first] = await deliver("original-signature");
+		expect(first).toBeDefined();
+		expect(await deliver("new-signature")).toHaveLength(0);
+		await db()
+			.update(jobs)
+			.set({
+				status: "dead",
+				attempts: 3,
+				last_error: "signature failed",
+			})
+			.where(eq(jobs.id, first!.id));
+
+		expect(await deliver("original-signature")).toHaveLength(0);
+		const deliveries = await Promise.all([deliver("new-signature"), deliver("new-signature")]);
+		expect(deliveries.flat()).toEqual([first]);
+		const [revived] = await db().select().from(jobs);
+		expect(revived).toMatchObject({
+			id: first!.id,
+			status: "pending",
+			attempts: 0,
+			last_error: null,
+			payload: { signature: "new-signature", rawBody: "new-signature" },
+		});
+
+		await processDue(env, db(), { "billing.webhook": async () => undefined }, 1_000);
+		expect(await deliver("another-signature")).toHaveLength(0);
+		const [done] = await db().select().from(jobs);
+		expect(done?.status).toBe("done");
 	});
 
 	it("rolls back a whole db.batch when one statement fails", async () => {

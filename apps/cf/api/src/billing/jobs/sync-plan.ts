@@ -11,6 +11,7 @@
 import { createId, serializeError } from "@nube-auth/shared";
 import {
 	appQueries,
+	type Database,
 	eq,
 	getDb,
 	planQueries,
@@ -19,15 +20,17 @@ import {
 	prices,
 	readSealedSecret,
 } from "../../db/index.ts";
-import { payment_provider_configs } from "../../db/schema.ts";
+import { payment_provider_configs, plans } from "../../db/schema.ts";
 import { createLogger } from "../../platform/logger.ts";
-import { createProviderAdapter, decryptProviderCredentials } from "../index.ts";
+import { createProviderAdapter, decryptProviderCredentials, DodoAdapter } from "../index.ts";
 
 const log = createLogger("sync-plan-worker");
 
 interface SyncPlanJob {
 	planId: string; // Plan public_id
 	retryCount?: number;
+	reconcileStatus?: boolean;
+	statusPriceId?: string;
 }
 
 interface SyncResult {
@@ -44,6 +47,32 @@ interface SyncResult {
 	}[];
 }
 
+async function syncDodoPriceStatus(
+	db: Database,
+	adapter: DodoAdapter,
+	planId: number,
+	priceId: number,
+	productId: string,
+	knownActive?: boolean,
+) {
+	const currentStatus = async () => {
+		const [plan, price] = await Promise.all([
+			planQueries.findByInternalId_(db, planId),
+			priceQueries.findByInternalId_(db, priceId),
+		]);
+		return !!(plan?.is_active && !plan.deleted_at && price?.is_active);
+	};
+
+	let appliedStatus = knownActive;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const desiredStatus = await currentStatus();
+		if (appliedStatus === desiredStatus) return;
+		await adapter.setPriceActive(productId, desiredStatus);
+		appliedStatus = desiredStatus;
+	}
+	if (appliedStatus !== (await currentStatus())) throw new Error("Price status changed during Dodo sync");
+}
+
 /**
  * Process sync-plan-to-providers job
  */
@@ -55,7 +84,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 	const db = getDb();
 
 	// Get plan
-	const plan = await planQueries.findByPublicId(db, planId);
+	const plan = await db.query.plans.findFirst({ where: eq(plans.public_id, planId) });
 	if (!plan) {
 		log.error({ planId }, "Plan not found");
 		throw new Error(`Plan not found: ${planId}`);
@@ -68,11 +97,11 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 		throw new Error(`App not found for plan: ${planId}`);
 	}
 
-	// Get active prices for this plan (v2: pricing lives on prices table)
-	const activePrices = await priceQueries.findActiveByPlanId(db, plan.id);
+	const planPrices = await priceQueries.findByPlanId(db, plan.id);
+	const activePrices = plan.is_active && !plan.deleted_at ? planPrices.filter((price) => price.is_active) : [];
 
-	if (activePrices.length === 0) {
-		log.warn({ planId }, "No active prices found for plan");
+	if (planPrices.length === 0) {
+		log.info({ planId }, "No prices found for plan");
 		return { success: true, planId, synced: [], failed: [] };
 	}
 
@@ -116,7 +145,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 				number,
 				Awaited<ReturnType<typeof priceProviderRefQueries.findByPriceAndProvider>>
 			>();
-			for (const priceRecord of activePrices) {
+			for (const priceRecord of provider.provider === "dodo" ? planPrices : activePrices) {
 				const existingRef = await priceProviderRefQueries.findByPriceAndProvider(
 					db,
 					priceRecord.id,
@@ -127,7 +156,18 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 
 			const pricesToCreate = activePrices.filter((priceRecord) => !existingRefsByPriceId.get(priceRecord.id));
 
-			if (pricesToCreate.length === 0) {
+			const dodoStatusTargets =
+				provider.provider === "dodo"
+					? planPrices.filter(
+							(price) =>
+								existingRefsByPriceId.get(price.id) &&
+								(job.statusPriceId
+									? price.public_id === job.statusPriceId
+									: job.reconcileStatus || !price.is_active || !plan.is_active || plan.deleted_at),
+						)
+					: [];
+
+			if (pricesToCreate.length === 0 && dodoStatusTargets.length === 0) {
 				log.info(
 					{ planId, provider: provider.provider, pricesCount: activePrices.length },
 					"All active prices already synced for provider, skipping",
@@ -168,6 +208,20 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 
 			// Create adapter
 			const adapter = createProviderAdapter(provider.provider, credentials);
+			if (adapter instanceof DodoAdapter) {
+				for (const price of dodoStatusTargets) {
+					const ref = existingRefsByPriceId.get(price.id)!;
+					await syncDodoPriceStatus(db, adapter, plan.id, price.id, ref.external_price_id);
+				}
+				if (pricesToCreate.length === 0) {
+					syncedProviders.push({
+						provider: provider.provider,
+						productId: existingRefsByPriceId.get(dodoStatusTargets[0]!.id)!.external_price_id,
+						prices: [],
+					});
+					continue;
+				}
+			}
 
 			// ── Naming convention ─────────────────────────────────────────────────────
 			// Product:  "[App Name] — [Plan Name]"  e.g. "Pingpong — Pro"
@@ -192,7 +246,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 				.find((v): v is string => typeof v === "string" && v.length > 0);
 
 			const productId =
-				existingProductId ??
+				(adapter instanceof DodoAdapter ? undefined : existingProductId) ??
 				(
 					await adapter.createProduct({
 						name: productName,
@@ -208,6 +262,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 			}
 
 			const syncedPrices: Array<{ interval: string; priceId: string }> = [];
+			let priceSyncFailed = false;
 
 			// Create provider prices only for missing refs.
 			for (const priceRecord of pricesToCreate) {
@@ -232,6 +287,13 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 						currency: priceRecord.currency,
 						interval: billingInterval,
 						label: priceLabel,
+						// Dodo scopes keys to a business. Configs for the same business share the product,
+						// and concurrent jobs or SDK retries replay the same create request.
+						...(adapter instanceof DodoAdapter
+							? {
+									idempotencyKey: `nube-price:${provider.environment}:${priceRecord.public_id}`,
+								}
+							: {}),
 						metadata: {
 							nube_app_id: app.public_id,
 							nube_plan_id: plan.public_id,
@@ -247,7 +309,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 						provider_config_id: provider.id,
 						provider: provider.provider,
 						external_price_id: providerPrice.priceId,
-						external_product_id: productId !== "__dodo_no_product__" ? productId : null,
+						external_product_id: adapter instanceof DodoAdapter ? providerPrice.priceId : productId,
 					});
 
 					// Also keep the legacy external_price_id column in sync for backwards compatibility
@@ -260,6 +322,10 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 							updated_at: new Date(),
 						})
 						.where(eq(prices.id, priceRecord.id));
+
+					if (adapter instanceof DodoAdapter) {
+						await syncDodoPriceStatus(db, adapter, plan.id, priceRecord.id, providerPrice.priceId, true);
+					}
 
 					log.info(
 						{
@@ -276,6 +342,7 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 						priceId: providerPrice.priceId,
 					});
 				} catch (error) {
+					priceSyncFailed = true;
 					log.error(
 						{
 							err: serializeError(error as Error),
@@ -294,10 +361,11 @@ export async function syncPlanToProviders(job: SyncPlanJob): Promise<SyncResult>
 					productId,
 					prices: syncedPrices,
 				});
-			} else {
+			}
+			if (priceSyncFailed) {
 				failedProviders.push({
 					provider: provider.provider,
-					error: "No prices created (all price syncs failed)",
+					error: "One or more prices could not be synced",
 				});
 			}
 		} catch (error) {
