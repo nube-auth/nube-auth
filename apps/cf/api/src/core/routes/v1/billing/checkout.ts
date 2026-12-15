@@ -89,12 +89,15 @@ checkoutRoutes.post("/", async (c: Context) => {
 		// Get plan for name and public_id (used in response + webhook metadata)
 		const plan = await db.query.plans.findFirst({
 			where: eq(plans.id, price.plan_id),
-			columns: { public_id: true, name: true },
+			columns: { public_id: true, name: true, is_active: true, deleted_at: true },
 		});
 
 		if (!plan) {
 			log.error({ planId: price.plan_id }, "Plan referenced by price not found");
 			return c.json({ error: "Plan not found" }, 500);
+		}
+		if (!plan.is_active || plan.deleted_at) {
+			return c.json({ error: "Plan is unavailable" }, 400);
 		}
 
 		// Resolve app → project_id, then find the active provider config
@@ -371,11 +374,14 @@ checkoutRoutes.post("/checkout-guest", async (c: Context) => {
 		// 4. Get plan
 		const plan = await db.query.plans.findFirst({
 			where: eq(plans.id, price.plan_id),
-			columns: { public_id: true, name: true },
+			columns: { public_id: true, name: true, is_active: true, deleted_at: true },
 		});
 		if (!plan) {
 			log.error({ planId: price.plan_id }, "Guest checkout: plan not found");
 			return c.json({ error: "Plan not found" }, 500);
+		}
+		if (!plan.is_active || plan.deleted_at) {
+			return c.json({ error: "Plan is unavailable" }, 400);
 		}
 
 		// 5. Resolve app for provider config lookup

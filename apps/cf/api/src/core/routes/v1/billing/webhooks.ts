@@ -128,6 +128,7 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 			ipAddress,
 			webhookLogId > 0 ? webhookLogId : undefined,
 			providerConfigPublicId,
+			{ fromProvider: true },
 		);
 
 		log.info(

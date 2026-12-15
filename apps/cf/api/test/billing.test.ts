@@ -1,8 +1,18 @@
+import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
-import { apps, jobs, licenses, price_provider_refs, prices, purchases, webhook_logs } from "../src/db/schema.ts";
+import {
+	apps,
+	jobs,
+	licenses,
+	payment_transactions,
+	price_provider_refs,
+	prices,
+	purchases,
+	webhook_logs,
+} from "../src/db/schema.ts";
 import { digestSecret } from "../src/db/secret-box.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { client } from "./gateway-helpers.ts";
@@ -60,7 +70,7 @@ function fakeStripe(session: () => Record<string, unknown>) {
 }
 
 /** An app with a one-time price and a Stripe provider config, set up through the admin API. */
-async function setup() {
+async function setup(amountCents = 900) {
 	const admin = await adminUser();
 	const projectId = await createProject(admin);
 	const app = await createApp(admin, projectId);
@@ -79,7 +89,7 @@ async function setup() {
 	const plan = ((await planResponse.json()) as { plan: { planId: string } }).plan;
 	const priceResponse = await admin.write("POST", `${base}/plans/${plan.planId}/prices`, {
 		billingType: "one_time",
-		amountCents: 900,
+		amountCents,
 	});
 	expect(priceResponse.status).toBe(201);
 	const [appRow] = await db().select().from(apps).where(eq(apps.public_id, app.id));
@@ -96,6 +106,190 @@ const checkoutEvent = (eventId: string, sessionId: string) =>
 	});
 
 describe("billing", () => {
+	it("deduplicates overlapping Dodo price syncs and archives and restores the linked product", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const app = await createApp(admin, projectId);
+		const provider = await admin.write("POST", `/v1/admin/providers/${projectId}/configs`, {
+			provider: "dodo",
+			environment: "test",
+			credentials: { apiKey: "test_dodo_catalog" },
+			webhookSecret: WEBHOOK_SECRET,
+		});
+		expect(provider.status).toBe(201);
+
+		const backupProvider = await admin.write("POST", `/v1/admin/providers/${projectId}/configs`, {
+			provider: "dodo",
+			environment: "test",
+			name: "Backup Dodo configuration",
+			credentials: { apiKey: "test_dodo_catalog_backup" },
+			webhookSecret: WEBHOOK_SECRET,
+		});
+		expect(backupProvider.status).toBe(201);
+
+		const keys: Array<string | null> = [];
+		const products = new Map<string, boolean>();
+		const configKeys = new Set<string | null>();
+		const { promise: bothCreating, resolve: releaseCreates } = Promise.withResolvers<void>();
+		let archives = 0;
+		let restores = 0;
+		const realFetch = globalThis.fetch;
+		vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+			const request = new Request(input, init);
+			const url = new URL(request.url);
+			if (url.hostname !== "test.dodopayments.com") return realFetch(input, init);
+			if (request.method === "POST" && url.pathname === "/products") {
+				const key = request.headers.get("idempotency-key");
+				keys.push(key);
+				configKeys.add(request.headers.get("authorization"));
+				if (keys.length === 2) releaseCreates();
+				await bothCreating;
+				const productId = `pdt_${keys.indexOf(key)}`;
+				products.set(productId, true);
+				return Response.json({ product_id: productId });
+			}
+			const productId = url.pathname.split("/")[2]!;
+			if (!products.has(productId)) return Response.json({}, { status: 404 });
+			if (request.method === "DELETE") {
+				archives++;
+				if (!products.get(productId)) return Response.json({}, { status: 410 });
+				products.set(productId, false);
+				return new Response(null, { status: 200 });
+			}
+			if (request.method === "POST" && url.pathname.endsWith("/unarchive")) {
+				restores++;
+				if (products.get(productId)) return Response.json({}, { status: 409 });
+				products.set(productId, true);
+				return new Response(null, { status: 200 });
+			}
+			return Response.json({}, { status: 400 });
+		});
+
+		const base = `/v1/admin/apps/${app.id}/plans`;
+		const planResponse = await admin.write("POST", base, { name: `Dodo ${next()}` });
+		const { plan } = (await planResponse.json()) as { plan: { planId: string } };
+		const planPath = `${base}/${plan.planId}`;
+		const priceResponse = await admin.write("POST", `${planPath}/prices`, {
+			billingType: "one_time",
+			amountCents: 999,
+		});
+		expect(priceResponse.status).toBe(201);
+		const { price } = (await priceResponse.json()) as { price: { priceId: string } };
+		const pricePath = `${planPath}/prices/${price.priceId}`;
+		expect((await admin.write("POST", `${pricePath}/sync`)).status).toBe(200);
+		const waitForSyncs = (expectedCount: number) =>
+			vi.waitFor(async () => {
+				const planJobs = (await db().select().from(jobs).where(eq(jobs.type, "plan.sync"))).filter(
+					(job) => job.payload.planId === plan.planId,
+				);
+				expect(planJobs.map((job) => job.status)).toEqual(Array(expectedCount).fill("done"));
+			});
+
+		await waitForSyncs(2);
+		expect(keys.length).toBeGreaterThanOrEqual(3);
+		expect(configKeys.size).toBe(2);
+		expect(new Set(keys)).toEqual(new Set([`nube-price:test:${price.priceId}`]));
+		expect([...products]).toEqual([["pdt_0", true]]);
+
+		expect((await admin.write("PATCH", pricePath, { isActive: false })).status).toBe(200);
+		await waitForSyncs(3);
+		expect(products.get("pdt_0")).toBe(false);
+		expect((await admin.write("PATCH", pricePath, { isActive: false })).status).toBe(200);
+		await waitForSyncs(4);
+		expect(archives).toBe(4);
+		expect(products.get("pdt_0")).toBe(false);
+
+		expect((await admin.write("PATCH", pricePath, { isActive: true })).status).toBe(200);
+		await waitForSyncs(5);
+		expect(restores).toBe(2);
+		expect(products.get("pdt_0")).toBe(true);
+
+		expect((await admin.write("DELETE", planPath)).status).toBe(200);
+		await waitForSyncs(6);
+		expect([...products]).toEqual([["pdt_0", false]]);
+	});
+
+	it("fulfills a taxed Dodo payment on fresh redelivery after a signing secret update exactly once", async () => {
+		const s = await setup(1499);
+		const secret = Buffer.from("dodo-test-webhook-secret");
+		const configPath = `/v1/admin/providers/${s.projectId}/configs`;
+		const provider = await s.admin.write("POST", configPath, {
+			provider: "dodo",
+			environment: "test",
+			credentials: { apiKey: "test_dodo_fixture" },
+			webhookSecret: `whsec_${Buffer.from("old-dodo-webhook-secret").toString("base64")}`,
+		});
+		expect(provider.status).toBe(201);
+		const { id: configId } = (await provider.json()) as { id: string };
+		const eventId = `msg_dodo_${next()}`;
+		const body = JSON.stringify({
+			type: "payment.succeeded",
+			timestamp: new Date().toISOString(),
+			data: {
+				payment_id: `pay_dodo_${next()}`,
+				total_amount: 1769,
+				tax: 270,
+				currency: "USD",
+				customer: { customer_id: "cus_fixture", email: s.admin.email },
+				metadata: {
+					appId: s.appId,
+					userId: s.admin.user.public_id,
+					planId: s.planId,
+					priceId: s.price.public_id,
+					interval: "one_time",
+				},
+			},
+		});
+		const deliver = (timestamp: number) =>
+			client().send(`/v1/payment/webhooks/dodo/${configId}`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					"webhook-id": eventId,
+					"webhook-timestamp": String(timestamp),
+					"webhook-signature": `v1,${createHmac("sha256", secret).update(`${eventId}.${timestamp}.${body}`).digest("base64")}`,
+				},
+				body,
+			});
+		const log = () => db().query.webhook_logs.findFirst({ where: eq(webhook_logs.event_id, eventId) });
+		const timestamp = Math.floor(Date.now() / 1000) - 2;
+		expect((await deliver(timestamp)).status).toBe(200);
+		const original = await vi.waitFor(async () => {
+			const row = await log();
+			expect(row?.status).toBe("signature_failed");
+			return row!;
+		});
+		const jobKey = `webhook-log:${original.id}`;
+		await vi.waitFor(async () => {
+			const job = await db().query.jobs.findFirst({ where: eq(jobs.idempotency_key, jobKey) });
+			expect(job?.status).toBe("pending");
+			expect(job?.attempts).toBe(1);
+		});
+		await db().update(jobs).set({ status: "dead", attempts: 3 }).where(eq(jobs.idempotency_key, jobKey));
+
+		const updated = await s.admin.write("PATCH", `${configPath}/${configId}`, {
+			webhookSecret: `whsec_${secret.toString("base64")}`,
+		});
+		expect(updated.status).toBe(200);
+		expect((await deliver(timestamp + 1)).status).toBe(200);
+		await vi.waitFor(async () => expect((await log())?.status).toBe("completed"));
+		await vi.waitFor(async () => {
+			const job = await db().query.jobs.findFirst({ where: eq(jobs.idempotency_key, jobKey) });
+			expect(job?.status).toBe("done");
+		});
+
+		expect((await deliver(timestamp + 2)).status).toBe(200);
+		expect(await db().select().from(webhook_logs).where(eq(webhook_logs.event_id, eventId))).toHaveLength(1);
+		const records = await db().select().from(purchases).where(eq(purchases.app_id, s.appRow.id));
+		expect(records).toHaveLength(1);
+		const transactions = await db()
+			.select()
+			.from(payment_transactions)
+			.where(eq(payment_transactions.purchase_id, records[0]!.id));
+		expect(transactions).toMatchObject([{ amount_cents: 1769, metadata: { tax_amount_cents: 270 } }]);
+		expect(await db().select().from(licenses).where(eq(licenses.app_id, s.appRow.id))).toHaveLength(1);
+	});
+
 	it("a signed Stripe webhook for a paid checkout creates the purchase and an active license, once", async () => {
 		const s = await setup();
 		fakeStripe(() => ({
@@ -187,6 +381,48 @@ describe("billing", () => {
 			{ timeout: 5000, interval: 25 },
 		);
 		expect(calls.some((c) => c.method === "POST" && c.path === "/v1/products")).toBe(true);
+	});
+
+	it("blocks new guest checkouts for archived prices and deleted plans", async () => {
+		fakeStripe(() => ({}));
+		const s = await setup();
+		const token = `svc-${next()}-${Date.now()}`;
+		await db()
+			.update(apps)
+			.set({ service_token_hash: digestSecret(token) })
+			.where(eq(apps.id, s.appRow.id));
+		const plan = `/v1/admin/apps/${s.appId}/plans/${s.planId}`;
+		const price = `${plan}/prices/${s.price.public_id}`;
+		const checkout = () =>
+			client().send("/v1/payment/checkout-guest", {
+				method: "POST",
+				headers: { "content-type": "application/json", "x-nube-service-token": token },
+				body: JSON.stringify({
+					email: `buyer-${next()}@example.com`,
+					name: "Buyer",
+					appId: s.appId,
+					priceId: s.price.public_id,
+					successUrl: "https://app.example.test/success",
+					cancelUrl: "https://app.example.test/cancel",
+				}),
+			});
+		await vi.waitFor(async () => {
+			const [synced] = await db().select().from(prices).where(eq(prices.id, s.price.id));
+			expect(synced?.external_price_id).toBeTruthy();
+		});
+		expect((await s.admin.write("PATCH", price, { isActive: false })).status).toBe(200);
+		const repeatedArchive = await s.admin.write("PATCH", price, { isActive: false });
+		expect(repeatedArchive.status).toBe(200);
+		expect(await repeatedArchive.json()).toMatchObject({ price: { isActive: false } });
+		expect((await s.admin.write("DELETE", price, {})).status).toBe(200);
+		expect((await checkout()).status).toBe(400);
+		expect((await s.admin.write("PATCH", price, { isActive: true })).status).toBe(200);
+		expect((await checkout()).status).toBe(200);
+		expect((await s.admin.write("DELETE", plan, {})).status).toBe(200);
+		expect((await s.admin.write("DELETE", plan, {})).status).toBe(200);
+		const rejected = await checkout();
+		expect(rejected.status).toBe(400);
+		expect(await rejected.json()).toEqual({ error: "Plan is unavailable" });
 	});
 
 	it("guest checkout is always for the app the service token belongs to", async () => {

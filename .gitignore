@@ -322,5 +322,9 @@ http-client.private.env.json
 # Vercel
 .vercel/
 
-# Claude AI
+# AI Agent
 .claude/
+.codex/
+graphify-out/
+AGENTS.md
+CLAUDE.md

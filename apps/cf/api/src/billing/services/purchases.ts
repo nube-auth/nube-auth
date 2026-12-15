@@ -121,12 +121,14 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			throw new Error("Price not found for plan and provider");
 		}
 
-		// Validate that the webhook amount and currency match the expected price.
-		// This guards against underpayments, wrong currencies, or tampered metadata.
-		// A 5% tolerance covers rounding and promo-adjusted amounts.
+		// Dodo sends the gross charge and the tax in the payment currency. Compare the
+		// pre-tax charge to the catalog price and preserve the gross amount for accounting.
 		if (paymentDetails.status === "succeeded" && paymentDetails.amount > 0) {
+			const taxAmount = provider === "dodo" ? (paymentDetails.taxAmount ?? 0) : 0;
+			const amountBeforeTax = paymentDetails.amount - taxAmount;
 			const currencyMatch = paymentDetails.currency.toLowerCase() === price.currency.toLowerCase();
-			const amountRatio = paymentDetails.amount / price.amount_cents;
+			const amountRatio = amountBeforeTax / price.amount_cents;
+			// Preserve the existing rounding and promotion tolerance.
 			const amountWithinTolerance = amountRatio >= 0.01 && amountRatio <= 1.05;
 			if (!currencyMatch) {
 				log.error(
@@ -143,14 +145,16 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				log.error(
 					{
 						expected: price.amount_cents,
-						received: paymentDetails.amount,
+						received: amountBeforeTax,
+						grossAmount: paymentDetails.amount,
+						taxAmount,
 						ratio: amountRatio,
 						transactionId: paymentDetails.transactionId,
 					},
 					"Amount mismatch between webhook and price record — rejecting fulfillment",
 				);
 				throw new Error(
-					`Amount mismatch: expected ~${price.amount_cents} cents, received ${paymentDetails.amount}`,
+					`Amount mismatch: expected ~${price.amount_cents} cents, received ${amountBeforeTax} before tax`,
 				);
 			}
 		}

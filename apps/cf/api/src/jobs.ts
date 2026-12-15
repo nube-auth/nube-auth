@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
-import { jobs } from "./db/schema.ts";
+import { jobs, webhook_logs } from "./db/schema.ts";
 
 export type JobRow = typeof jobs.$inferSelect;
 /** A handler may return a replacement payload to keep after success (e.g. to drop codes and links). */
@@ -22,20 +22,46 @@ export interface NewJob {
 	maxAttempts?: number;
 	/** A second enqueue with the same key is ignored. */
 	idempotencyKey?: string;
+	/** A provider redelivery can revive a dead webhook with newly signed data. */
+	webhookRedelivery?: { logId: number; signature: string };
 }
 
 /** Returns a statement, so callers put it in the same db.batch() as the change that causes the job. */
 export function enqueue(db: Db, job: NewJob, now = Date.now()) {
-	return db
-		.insert(jobs)
-		.values({
-			type: job.type,
-			payload: job.payload,
-			run_at: new Date(job.runAt ?? now),
-			max_attempts: job.maxAttempts ?? 8,
-			idempotency_key: job.idempotencyKey ?? null,
+	const statement = db.insert(jobs).values({
+		type: job.type,
+		payload: job.payload,
+		run_at: new Date(job.runAt ?? now),
+		max_attempts: job.maxAttempts ?? 8,
+		idempotency_key: job.idempotencyKey ?? null,
+	});
+	const redelivery = job.webhookRedelivery;
+	if (!redelivery) return statement.onConflictDoNothing().returning({ id: jobs.id });
+
+	// D1 applies the status and signature guards atomically with the update.
+	return statement
+		.onConflictDoUpdate({
+			target: jobs.idempotency_key,
+			set: {
+				payload: job.payload,
+				status: "pending",
+				attempts: 0,
+				run_at: new Date(job.runAt ?? now),
+				locked_until: null,
+				last_error: null,
+				updated_at: new Date(now),
+			},
+			setWhere: and(
+				eq(jobs.type, "billing.webhook"),
+				eq(jobs.status, "dead"),
+				sql`json_extract(${jobs.payload}, '$.signature') IS NOT ${redelivery.signature}`,
+				sql`NOT EXISTS (
+					SELECT 1 FROM ${webhook_logs}
+					WHERE ${webhook_logs.id} = ${redelivery.logId}
+					  AND ${webhook_logs.status} = 'completed'
+				)`,
+			),
 		})
-		.onConflictDoNothing()
 		.returning({ id: jobs.id });
 }
 

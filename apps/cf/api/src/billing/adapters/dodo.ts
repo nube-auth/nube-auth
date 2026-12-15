@@ -122,7 +122,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 			});
 
 			return {
-				id: `${event.type}-${event.timestamp}`,
+				id: headers["webhook-id"] ?? `${event.type}-${event.timestamp}`,
 				type: event.type,
 				data: event.data,
 				rawBody,
@@ -317,6 +317,21 @@ export class DodoAdapter implements PaymentProviderAdapter {
 		return { productId: "__dodo_no_product__", name: params.name };
 	}
 
+	/** Reconcile the Dodo product that represents this Nube price. */
+	async setPriceActive(productId: string, active: boolean): Promise<void> {
+		try {
+			if (active) {
+				await this.client.products.unarchive(productId, { maxRetries: 0 });
+			} else {
+				await this.client.products.archive(productId);
+			}
+		} catch (error) {
+			// Dodo returns 409 if already active, and 410 if already archived.
+			if (error instanceof DodoPayments.APIError && error.status === (active ? 409 : 410)) return;
+			throw error;
+		}
+	}
+
 	/**
 	 * Create a price in Dodo.
 	 * In Dodo, pricing is embedded in products. Each "price" creates a new product
@@ -342,29 +357,33 @@ export class DodoAdapter implements PaymentProviderAdapter {
 				params.label ??
 				`${params.currency.toUpperCase()} ${(params.amountCents / 100).toFixed(2)} ${params.interval}`;
 
-			const product = await this.client.products.create({
-				name: priceName,
-				price: isRecurring
-					? {
-							currency: dodoCurrency,
-							discount: 0,
-							price: params.amountCents,
-							purchasing_power_parity: false,
-							type: "recurring_price",
-							payment_frequency_count: 1,
-							payment_frequency_interval: intervalMap[params.interval] ?? "Month",
-							subscription_period_count: 1,
-							subscription_period_interval: intervalMap[params.interval] ?? "Month",
-						}
-					: {
-							currency: dodoCurrency,
-							discount: 0,
-							price: params.amountCents,
-							purchasing_power_parity: false,
-							type: "one_time_price",
-						},
-				tax_category: "saas",
-			});
+			const product = await this.client.products.create(
+				{
+					name: priceName,
+					price: isRecurring
+						? {
+								currency: dodoCurrency,
+								discount: 0,
+								price: params.amountCents,
+								purchasing_power_parity: false,
+								type: "recurring_price",
+								payment_frequency_count: 1,
+								payment_frequency_interval: intervalMap[params.interval] ?? "Month",
+								subscription_period_count: 1,
+								subscription_period_interval: intervalMap[params.interval] ?? "Month",
+							}
+						: {
+								currency: dodoCurrency,
+								discount: 0,
+								price: params.amountCents,
+								purchasing_power_parity: false,
+								type: "one_time_price",
+							},
+					tax_category: "saas",
+					metadata: params.metadata,
+				},
+				params.idempotencyKey ? { headers: { "Idempotency-Key": params.idempotencyKey } } : undefined,
+			);
 
 			this.log.info(
 				{
@@ -377,7 +396,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 
 			return {
 				priceId: product.product_id,
-				productId: params.productId,
+				productId: product.product_id,
 				amountCents: params.amountCents,
 				currency: params.currency,
 				interval: params.interval,

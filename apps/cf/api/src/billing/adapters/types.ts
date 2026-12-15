@@ -91,6 +91,7 @@ export interface CreatePriceParams {
 	 * Pattern: "[Plan] — [Interval] ([CURRENCY] [Amount])"  e.g. "Pro — Monthly (USD 9.99)"
 	 */
 	label?: string;
+	idempotencyKey?: string;
 	/**
 	 * Key/value pairs attached to the price object in the provider dashboard.
 	 * Supported by Stripe (price metadata). Ignored by providers that lack metadata support.

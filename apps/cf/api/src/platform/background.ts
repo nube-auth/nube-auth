@@ -42,7 +42,11 @@ export async function enqueueEmail(options: EnqueueEmailOptions): Promise<void> 
  * Replaces @nube-auth/billing's enqueuePlanSync: creates a plan's prices at the payment providers.
  * Retries back off to an hour apart, so ten attempts cover about four and a half hours.
  */
-export async function enqueuePlanSync(data: { planId: string }): Promise<void> {
+export async function enqueuePlanSync(data: {
+	planId: string;
+	reconcileStatus?: boolean;
+	statusPriceId?: string;
+}): Promise<void> {
 	await enqueueNow({ type: "plan.sync", payload: data, maxAttempts: 10 });
 }
 
@@ -59,7 +63,7 @@ export interface ProcessWebhookJobData {
 
 /**
  * Replaces @nube-auth/billing's enqueueWebhookProcessing. A webhook log gets one job; the rescue
- * cron passes its own key so a stuck log can be queued again.
+ * cron passes its own key. Fresh signed Dodo deliveries can revive dead ingress jobs.
  */
 export async function enqueueWebhookProcessing(
 	provider: string,
@@ -68,7 +72,7 @@ export async function enqueueWebhookProcessing(
 	ipAddress: string,
 	webhookLogId?: number,
 	providerConfigPublicId?: string,
-	idempotencyKey?: string,
+	options?: { idempotencyKey?: string; fromProvider?: boolean },
 ): Promise<void> {
 	const payload: ProcessWebhookJobData = {
 		provider,
@@ -78,11 +82,14 @@ export async function enqueueWebhookProcessing(
 		...(webhookLogId != null ? { webhookLogId } : {}),
 		...(providerConfigPublicId ? { providerConfigPublicId } : {}),
 	};
-	const key = idempotencyKey ?? (webhookLogId != null ? `webhook-log:${webhookLogId}` : undefined);
+	const key = options?.idempotencyKey ?? (webhookLogId != null ? `webhook-log:${webhookLogId}` : undefined);
 	await enqueueNow({
 		type: "billing.webhook",
 		payload: payload as unknown as Record<string, unknown>,
 		maxAttempts: 3,
 		...(key ? { idempotencyKey: key } : {}),
+		...(options?.fromProvider && provider === "dodo" && webhookLogId != null
+			? { webhookRedelivery: { logId: webhookLogId, signature } }
+			: {}),
 	});
 }
