@@ -1,0 +1,86 @@
+apps/cf/api/src/jobs.ts
+  s_e89e796023983f::t_b14a238000a767 3,25-26,31-63
+.gitignore
+  h_95aea6b4aa8772 325,327-330
+  h_95aea6b4aa8772 326
+apps/cf/api/src/billing/adapters/dodo.ts
+  s_e89e796023983f::t_b14a238000a767 125
+  s_5221c3bb4b22e1::t_1838bb2dabbdaa 320-334,360-386,399
+apps/cf/api/src/core/routes/v1/billing/webhooks.ts
+  s_e89e796023983f::t_b14a238000a767 131
+apps/cf/api/src/core/routes/v1/admin/plans.ts
+  s_e89e796023983f::t_16b36c1838879b 410-413,415,418-422
+  s_e89e796023983f::t_2ebc96ee995e2d 353-354
+apps/cf/api/src/core/routes/v1/admin/prices.ts
+  s_e89e796023983f::t_16b36c1838879b 17,22,284-290,302-306,313-318,320,370,408-412
+  s_5221c3bb4b22e1::t_2e963eacc5ad7b 307-308,311-312,413-414
+apps/cf/api/test/billing.test.ts
+  s_e89e796023983f::t_16b36c1838879b 109,118,157,166,175,392-399
+  s_e89e796023983f::t_ce44ef57b6cd28 1,110,113-114,199,203-218,221-271,277-279,410,423
+  s_5221c3bb4b22e1::t_9b6a5b48a2ce1e 6-15,73,92,111-112,115-117,119-156,158-165,167-174,176-198,200-202,219-220,272-276,280-292,386-391,400-409,411-422,424-427
+apps/cf/api/cloudflare.config.ts
+  s_e89e796023983f::t_ba954a5888b404 12
+  s_e89e796023983f::t_ca0f0b5ae39c3c 35-39,57
+  s_e89e796023983f::t_abfc7eca3141fd 79
+  s_5221c3bb4b22e1::t_ce0447f173cf27 80-83,96-98,104-105
+apps/cf/api/test/jobs.test.ts
+  s_e89e796023983f::t_b14a238000a767 1,66-98
+  s_5221c3bb4b22e1::t_cac9debad81b76 99-103
+apps/cf/api/src/billing/jobs/webhook-rescue.ts
+  s_e89e796023983f::t_b14a238000a767 93
+apps/cf/web/cloudflare.config.ts
+  s_e89e796023983f::t_ba954a5888b404 2,10,16-18
+apps/cf/api/src/billing/jobs/sync-plan.ts
+  s_5221c3bb4b22e1::t_bdd9e42150e9c0 14,23,25,32-33,50-75,87,100-101,103-104,148,159-170,211-224,249,265,290-296,312,326-329,345,364-365,368
+apps/cf/api/src/core/routes/v1/billing/checkout.ts
+  s_e89e796023983f::t_6e4d0fc34feffc 92,99-101,377,383-385
+apps/cf/api/src/platform/background.ts
+  s_5221c3bb4b22e1::t_20897c6580ef7c 45-49,66,75,85,91-93
+apps/dashboard/admin/src/pages/AppLicenses.tsx
+  s_5221c3bb4b22e1::t_3dc37e4cdd6a25 354,535,559-560,607-618,690,759-767,876-889
+apps/dashboard/admin/src/pages/ProjectPaymentProviders.tsx
+  s_74a70eafb260fa::t_6b15e4049aa247 90,163,199-212,673-707,710-792
+apps/cf/api/src/billing/adapters/types.ts
+  s_e89e796023983f::t_2690c904f838f3 94
+apps/cf/api/src/billing/services/purchases.ts
+  s_e89e796023983f::t_8d4472dde25574 124-125,127-128,130-131,148-150,157
+apps/cf/api/src/handlers.ts
+  s_e89e796023983f::t_e034d41ef9434b 19-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f0931c09410de16ae0c932112282eea5ce5f492",
+  "prompts": {},
+  "humans": {
+    "h_95aea6b4aa8772": {
+      "author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_5221c3bb4b22e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac8b353a-8ed1-4669-8092-7507810e9d2c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    },
+    "s_74a70eafb260fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51b31e2e-41e6-469f-b4e1-edfdabfba2a3",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    },
+    "s_e89e796023983f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268df-d17b-71c1-8e24-44d6f0c391e6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
