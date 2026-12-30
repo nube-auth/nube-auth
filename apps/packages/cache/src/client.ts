@@ -47,7 +47,8 @@ async function getRedisClient(): Promise<RedisClientType> {
 			// Auto-reconnect with exponential backoff (100ms → 5s cap)
 			reconnectStrategy: (retries: number) => Math.min(retries * 100, 5000),
 			// TCP keepalive to prevent Railway's network proxy from dropping idle connections
-			keepAlive: 10000,
+			keepAlive: true,
+			keepAliveInitialDelay: 10000,
 			// Timeout for each individual connection attempt
 			connectTimeout: 10000,
 		},
@@ -193,8 +194,7 @@ export const cache = {
 	async expire(key: string, seconds: number): Promise<boolean> {
 		try {
 			const client = await getRedisClient();
-			const result = await client.expire(key, seconds);
-			return result;
+			return (await client.expire(key, seconds)) === 1;
 		} catch (error) {
 			log.error({ key, err: serializeError(error as Error) }, "Cache expire error");
 			return false;
@@ -204,8 +204,7 @@ export const cache = {
 	async setTTL(key: string, seconds: number): Promise<boolean> {
 		try {
 			const client = await getRedisClient();
-			const result = await client.expire(key, seconds);
-			return result;
+			return (await client.expire(key, seconds)) === 1;
 		} catch (error) {
 			log.error({ key, err: serializeError(error as Error) }, "Cache setTTL error");
 			return false;
@@ -235,11 +234,11 @@ export const cache = {
 	async scan(cursor: number, pattern: string, count: number = 100): Promise<{ cursor: number; keys: string[] }> {
 		try {
 			const client = await getRedisClient();
-			const result = await client.scan(cursor, {
+			const result = await client.scan(String(cursor), {
 				MATCH: pattern,
 				COUNT: count,
 			});
-			return { cursor: result.cursor, keys: result.keys };
+			return { cursor: Number(result.cursor), keys: result.keys };
 		} catch (error) {
 			log.error({ err: serializeError(error as Error) }, "Cache scan error");
 			return { cursor: 0, keys: [] };
@@ -257,11 +256,11 @@ export const cache = {
 			// Use SCAN instead of KEYS for production safety
 			let cursor = 0;
 			do {
-				const result = await client.scan(cursor, {
+				const result = await client.scan(String(cursor), {
 					MATCH: pattern,
 					COUNT: 100,
 				});
-				cursor = result.cursor;
+				cursor = Number(result.cursor);
 				if (result.keys.length > 0) {
 					await client.del(result.keys);
 				}
@@ -278,13 +277,7 @@ export const cache = {
 	 */
 	async incrementWithExpire(key: string, ttlSeconds: number): Promise<{ current: number; ttl: number }> {
 		const client = await getRedisClient();
-		const multi = client.multi();
-		multi.incr(key);
-		multi.ttl(key);
-		const results = await multi.exec();
-
-		const current = results[0] as number;
-		const ttl = results[1] as number;
+		const [current, ttl] = await client.multi().incr(key).ttl(key).execTyped();
 
 		// If TTL is -1, the key has no expiry (first increment) — set it now
 		if (ttl === -1) {
@@ -413,11 +406,11 @@ export const sessionStore = {
 
 			// Use SCAN instead of KEYS for production
 			do {
-				const result = await client.scan(cursor, {
+				const result = await client.scan(String(cursor), {
 					MATCH: pattern,
 					COUNT: 100,
 				});
-				cursor = result.cursor;
+				cursor = Number(result.cursor);
 
 				for (const key of result.keys) {
 					const session = await client.get(key);
@@ -447,11 +440,11 @@ export const sessionStore = {
 
 			// Use SCAN instead of KEYS for production
 			do {
-				const result = await client.scan(cursor, {
+				const result = await client.scan(String(cursor), {
 					MATCH: pattern,
 					COUNT: 100,
 				});
-				cursor = result.cursor;
+				cursor = Number(result.cursor);
 
 				for (const key of result.keys) {
 					const session = await client.get(key);

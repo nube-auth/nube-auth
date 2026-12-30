@@ -90,8 +90,7 @@ debugRoutes.get("/auth-status", async (c: Context) => {
  */
 debugRoutes.post("/session-check", async (c: Context) => {
 	try {
-		const body = await c.req.json();
-		const sessionCookie = body.sessionCookie as string | undefined;
+		const { sessionCookie } = await c.req.json<{ sessionCookie?: string }>();
 
 		if (!sessionCookie) {
 			return c.json(

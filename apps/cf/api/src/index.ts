@@ -2,7 +2,7 @@ import { rescueDue, rescueWebhookLogs } from "./billing/jobs/webhook-rescue.ts";
 import { createDb } from "./db/client.ts";
 import { gatewayApp } from "./gateway/index.ts";
 import { handlers } from "./handlers.ts";
-import { processDue } from "./jobs.ts";
+import { processDue, purgeOldJobs } from "./jobs.ts";
 import { purgeExpiredSessions } from "./platform/app-sessions.ts";
 import { purgeExpiredCodes } from "./platform/one-time-codes.ts";
 import { purgeExpiredCounters } from "./platform/rate-limit.ts";
@@ -15,11 +15,12 @@ export default {
 
 	/**
 	 * Every minute: retry failed jobs and run anything the immediate attempt did not finish, then
-	 * delete expired sessions, single-use codes and rate-limit windows (Redis expired them itself).
+	 * delete old jobs and expired sessions, single-use codes and rate-limit windows.
 	 * Every ten minutes it also rescues stuck provider webhooks.
 	 */
 	async scheduled(controller, env) {
-		const result = await processDue(env, createDb(env.DB), handlers, controller.scheduledTime);
+		const db = createDb(env.DB);
+		const result = await processDue(env, db, handlers, controller.scheduledTime);
 		if (result.claimed > 0) console.log(JSON.stringify({ msg: "jobs tick", ...result }));
 
 		const now = new Date(controller.scheduledTime);
@@ -29,6 +30,7 @@ export default {
 			purgeExpiredSessions(now),
 			purgeExpiredCodes(now),
 			purgeExpiredCounters(now.getTime()),
+			purgeOldJobs(db, now),
 		]);
 		for (const outcome of purged) {
 			if (outcome.status === "rejected") {

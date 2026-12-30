@@ -105,7 +105,7 @@ app.use("*", appResolverMiddleware);
 
 // Trusted-backend validation — checks X-Nube-App-Secret against the app's
 // stored clientSecret. When valid, marks the
-// request as trustedBackend in context, which exempts it from rate limiting.
+// request as trustedBackend in context, which counts it per app with higher limits.
 // This enables a Cloudflare WAF bypass rule: requests carrying a valid secret
 // skip Bot Management, allowing server-side calls from Vercel to go through.
 app.use("*", async (c, next) => {
@@ -160,8 +160,9 @@ app.use("*", async (c, next) => {
 
 	// Slow path: look up the app's CORS origins.
 	// appResolverMiddleware must have already run and set appId in context.
+	// An app's origins never apply to the admin API, which only the dashboards call.
 	const appId = (c as any).get("appId") as string | undefined;
-	if (appId) {
+	if (appId && !c.req.path.startsWith("/v1/admin")) {
 		try {
 			const settings = await getAppSecuritySettings(appId);
 			const corsOrigins = settings?.corsOrigins ?? [];
@@ -200,8 +201,8 @@ app.use("/v1/admin/*", csrfProtection);
 // Apply generous rate limiting to status check (read-only, frequently called)
 app.use("/v1/auth/status", rateLimitPresets.public);
 
-// Apply strict rate limiting to auth endpoints (after status to avoid override)
-app.use("/v1/auth/*", rateLimitPresets.auth);
+// Apply strict rate limiting to the other auth endpoints. The wildcard also matches status.
+app.use("/v1/auth/*", (c, next) => (c.req.path === "/v1/auth/status" ? next() : rateLimitPresets.auth(c, next)));
 
 // Apply standard rate limiting to API endpoints
 app.use("/v1/admin/*", rateLimitPresets.api);

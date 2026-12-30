@@ -16,27 +16,26 @@
 		"build": "tsdown",
 		"start": "node dist/index.js",
 		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"test": "vitest run --dir src"
 	},
 	"dependencies": {
-		"@hono/node-server": "^1.19.17",
+		"@hono/node-server": "^2.2.0",
 		"@nube-auth/auth": "workspace:*",
 		"@nube-auth/billing": "workspace:*",
 		"@nube-auth/cache": "workspace:*",
 		"@nube-auth/db": "workspace:*",
 		"@nube-auth/queue": "workspace:*",
 		"@nube-auth/shared": "workspace:*",
-		"bullmq": "^6.5.4",
-		"hono": "4.13.13",
-		"ioredis": "^6.0.0"
+		"bullmq": "^6.9.7",
+		"hono": "^5.0.6",
+		"ioredis": "^6.2.0"
 	},
 	"devDependencies": {
-		"@hono/zod-validator": "^0.7.6",
 		"@types/node": "^25.0.3",
-		"tsdown": "^0.23.4",
-		"tsx": "^4.23.15",
-		"typescript": "^7.0.2",
-		"vitest": "^3.2.7",
+		"tsdown": "^0.23.13",
+		"tsx": "^4.23.18",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2",
 		"zod": "^4.6.7"
 	}
 }

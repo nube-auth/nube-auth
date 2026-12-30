@@ -3,16 +3,48 @@ import config from '../config';
 ---
 
 <section class="closing">
-  <div class="page-width">
-    <div class="closing-panel">
-      <div>
-        <h2 class="closing-title">Create your first project.</h2>
-        <p class="closing-lede">It takes a Google account and about five minutes.</p>
-      </div>
-      <div class="closing-actions">
-        <a href={config.adminLoginUrl} class="btn btn-primary btn-lg">Open the admin console</a>
-        <a href={config.docsUrl} class="btn btn-outline btn-lg">Read the docs</a>
-      </div>
+  <div class="wrap row">
+    <div>
+      <h2 class="display display-2">Create your first project</h2>
+      <p>NubeAuth is free while it is in beta. All you need is a Google account.</p>
     </div>
+    <a href={config.adminLoginUrl} class="btn">Open the admin console</a>
   </div>
 </section>
+
+<style>
+  .closing {
+    padding-block: clamp(56px, 7vw, 96px);
+    background: var(--plate);
+    color: var(--plate-ink);
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+  }
+
+  p {
+    margin: 14px 0 0;
+    color: var(--plate-dim);
+    font-size: 19px;
+  }
+
+  .btn {
+    border-color: var(--plate-ink);
+    background: var(--plate-ink);
+    color: #191650;
+  }
+
+  .btn:hover {
+    border-color: #fff;
+    background: #fff;
+  }
+
+  .btn:focus-visible {
+    outline-color: #a5a9ff;
+  }
+</style>

@@ -40,8 +40,6 @@ export const errorMiddleware = createMiddleware(async (c: Context, next): Promis
 			statusCode = error.statusCode as ContentfulStatusCode;
 			errorMessage = error.message;
 			errorCode = error.code || "APP_ERROR";
-		} else if (error instanceof Error) {
-			errorMessage = error.message;
 		}
 
 		const response: ErrorResponse = {
@@ -55,7 +53,7 @@ export const errorMiddleware = createMiddleware(async (c: Context, next): Promis
 			{
 				requestId,
 				statusCode,
-				error: errorMessage,
+				error: error instanceof Error ? error.message : String(error),
 				stack: error instanceof Error ? error.stack : undefined,
 			},
 			"Request error",

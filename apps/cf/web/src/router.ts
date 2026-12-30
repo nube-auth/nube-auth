@@ -47,6 +47,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 	"X-Frame-Options": "DENY",
 	"Referrer-Policy": "strict-origin-when-cross-origin",
 	"Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+	"Strict-Transport-Security": "max-age=31536000",
 };
 
 const CONFIG_SCRIPT_PATH = "/__config.js";
@@ -76,7 +77,13 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 	if (route.kind === "unknown") return plain(404, "Not found");
 	if (route.kind === "redirect") {
 		url.hostname = route.host;
-		return Response.redirect(url.toString(), 301);
+		return new Response(null, {
+			status: 301,
+			headers: {
+				location: url.toString(),
+				"strict-transport-security": SECURITY_HEADERS["Strict-Transport-Security"] ?? "",
+			},
+		});
 	}
 	if (request.method !== "GET" && request.method !== "HEAD") {
 		return plain(405, "Method not allowed", { Allow: "GET, HEAD" });
@@ -90,8 +97,10 @@ export async function handle(request: Request, env: Env): Promise<Response> {
 		dashboard && path === CONFIG_SCRIPT_PATH
 			? { response: configScript(env, hosts), path }
 			: await serve(request, env, app, path);
-	const page = dashboard && request.method === "GET" ? injectConfig(asset.response, env, hosts) : asset.response;
-	return withHeaders(page, app, asset.path, hosts.gateway);
+	const nonce = crypto.randomUUID();
+	const page =
+		dashboard && request.method === "GET" ? injectConfig(asset.response, env, hosts, nonce) : asset.response;
+	return withHeaders(page, app, asset.path, dashboard ? dashboardCsp(hosts.gateway, nonce) : SITE_CSP);
 }
 
 function isSpa(app: App): boolean {
@@ -134,13 +143,18 @@ async function fetchAsset(request: Request, env: Env, app: App, path: string): P
 	return { response: await env.ASSETS.fetch(assetRequest), path };
 }
 
-function injectConfig(response: Response, env: Env, hosts: NubeHosts): Response {
+function injectConfig(response: Response, env: Env, hosts: NubeHosts, nonce: string): Response {
 	if (!response.headers.get("content-type")?.includes("text/html")) return response;
 	return new HTMLRewriter()
+		.on("script", {
+			element(script) {
+				script.setAttribute("nonce", nonce);
+			},
+		})
 		.on("head", {
 			element(head) {
 				head.prepend(
-					`<link rel="preconnect" href="${hosts.gateway}" crossorigin="use-credentials"><script>${configSource(env, hosts)}</script>`,
+					`<link rel="preconnect" href="${hosts.gateway}" crossorigin="use-credentials"><script nonce="${nonce}">${configSource(env, hosts)}</script>`,
 					{ html: true },
 				);
 			},
@@ -167,14 +181,12 @@ function configScript(env: Env, hosts: NubeHosts): Response {
 	});
 }
 
-function withHeaders(response: Response, app: App, path: string, gatewayUrl: string): Response {
+function withHeaders(response: Response, app: App, path: string, csp: string): Response {
 	const out = new Response(response.body, response);
 	for (const [name, value] of Object.entries(SECURITY_HEADERS)) out.headers.set(name, value);
-	if (isSpa(app)) {
-		out.headers.set("Content-Security-Policy", spaCsp(gatewayUrl));
-		if (path.endsWith(".html")) {
-			for (const header of ["etag", "last-modified", "content-length"]) out.headers.delete(header);
-		}
+	out.headers.set("Content-Security-Policy", csp);
+	if (isSpa(app) && path.endsWith(".html")) {
+		for (const header of ["etag", "last-modified", "content-length"]) out.headers.delete(header);
 	}
 	if (response.status >= 400) out.headers.set("Cache-Control", "no-store");
 	else if ([200, 206, 304].includes(response.status)) out.headers.set("Cache-Control", assetCachePolicy(app, path));
@@ -202,18 +214,33 @@ function assetCachePolicy(app: App, path: string): string {
 	return "public, max-age=3600";
 }
 
-function spaCsp(gatewayUrl: string): string {
+const COMMON_CSP = [
+	"default-src 'self'",
+	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+	"img-src 'self' data: blob: https:",
+	// data: is for the small fonts Astro inlines into its stylesheets.
+	"font-src 'self' data: https://fonts.gstatic.com",
+	"object-src 'none'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+];
+
+/**
+ * Home and docs. 'unsafe-inline' does not let any script run there: each page also carries a policy
+ * naming its own scripts (scripts/script-hashes.mjs), and a script must pass both.
+ */
+const SITE_CSP = [
+	...COMMON_CSP,
+	"script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+	"connect-src 'self' https://cloudflareinsights.com",
+].join("; ");
+
+function dashboardCsp(gatewayUrl: string, nonce: string): string {
 	return [
-		"default-src 'self'",
-		"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com",
-		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-		"img-src 'self' data: blob: https:",
+		...COMMON_CSP,
+		`script-src 'self' 'nonce-${nonce}' https://static.cloudflareinsights.com`,
 		`connect-src 'self' ${gatewayUrl} https://cloudflareinsights.com`,
-		"font-src 'self' https://fonts.gstatic.com",
-		"object-src 'none'",
-		"base-uri 'self'",
-		"form-action 'self'",
-		"frame-ancestors 'none'",
 	].join("; ");
 }
 

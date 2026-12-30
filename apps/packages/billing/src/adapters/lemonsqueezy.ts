@@ -64,13 +64,22 @@ interface LemonSqueezyCheckout {
 interface LemonSqueezyWebhookPayload {
 	meta: {
 		event_name: string;
-		webhook_id: string;
+		/** What the checkout was created with. */
+		custom_data?: Record<string, string>;
 	};
 	data: {
 		id: string;
 		type: string;
 		attributes: Record<string, unknown>;
 	};
+}
+
+/**
+ * Lemon Squeezy documents no event ID. A retried delivery repeats the body, so its hash identifies
+ * the event.
+ */
+export function lemonSqueezyEventId(rawBody: string): string {
+	return `ls_${crypto.createHash("sha256").update(rawBody).digest("hex")}`;
 }
 
 export class LemonSqueezyAdapter implements PaymentProviderAdapter {
@@ -183,9 +192,9 @@ export class LemonSqueezyAdapter implements PaymentProviderAdapter {
 			const payload: LemonSqueezyWebhookPayload = JSON.parse(rawBody);
 
 			return {
-				id: payload.meta.webhook_id,
+				id: lemonSqueezyEventId(rawBody),
 				type: payload.meta.event_name,
-				data: payload.data,
+				data: { ...payload.data, customData: payload.meta.custom_data },
 				rawBody,
 			};
 		} catch (error) {
@@ -208,104 +217,95 @@ export class LemonSqueezyAdapter implements PaymentProviderAdapter {
 				id: string;
 				type: string;
 				attributes: Record<string, unknown>;
+				customData?: Record<string, string>;
 			};
+			const attrs = payload.attributes;
+			const metadata = payload.customData ?? {};
+			const common = {
+				currency: String(attrs["currency"] || "usd").toLowerCase(),
+				customerId: String(attrs["customer_id"] || ""),
+				customerEmail: String(attrs["user_email"] || ""),
+				metadata,
+			};
+			// Minor units. Tax is left out, because the amount is checked against the plan's own price.
+			const paid = Number(attrs["total"] || 0) - (attrs["tax_inclusive"] ? 0 : Number(attrs["tax"] || 0));
+			// Orders and subscription invoices are numbered separately, so an invoice ID needs a prefix.
+			const invoiceId = `subscription-invoice:${payload.id}`;
 
-			// Handle order_created event (successful payment)
-			if (event.type === "order_created") {
-				const attrs = payload.attributes;
+			switch (event.type) {
+				case "order_created":
+					// A subscription's order is followed by subscription_payment_success, which records it.
+					if (metadata["interval"] && metadata["interval"] !== "one_time") return null;
+					return {
+						...common,
+						transactionId: payload.id,
+						amount: paid,
+						status: String(attrs["status"]) === "paid" ? "succeeded" : "pending",
+					};
 
-				return {
-					transactionId: payload.id,
-					amount: Number(attrs["total"]), // Minor units (cents) — do NOT divide
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: String(attrs["status"]) === "paid" ? "succeeded" : "pending",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
+				case "order_refunded":
+					return {
+						...common,
+						transactionId: payload.id,
+						amount: Number(attrs["refunded_amount"] || 0),
+						status: "refunded",
+						partialRefund: attrs["refunded"] === false,
+					};
+
+				case "subscription_created":
+					// Only a trial starts without a payment event.
+					if (String(attrs["status"]) !== "on_trial") return null;
+					return {
+						...common,
+						transactionId: `subscription:${payload.id}`,
+						amount: 0,
+						status: "succeeded",
+						subscriptionId: payload.id,
+					};
+
+				// The first payment and every renewal.
+				case "subscription_payment_success":
+					return {
+						...common,
+						transactionId: invoiceId,
+						amount: paid,
+						status: "succeeded",
+						subscriptionId: String(attrs["subscription_id"] || ""),
+					};
+
+				case "subscription_payment_failed":
+					return {
+						...common,
+						transactionId: invoiceId,
+						amount: paid,
+						status: "failed",
+						subscriptionId: String(attrs["subscription_id"] || ""),
+					};
+
+				case "subscription_payment_refunded":
+					return {
+						...common,
+						transactionId: invoiceId,
+						amount: Number(attrs["refunded_amount"] || 0),
+						status: "refunded",
+						subscriptionId: String(attrs["subscription_id"] || ""),
+						partialRefund: attrs["refunded"] === false,
+					};
+
+				case "subscription_cancelled":
+					return {
+						...common,
+						transactionId: `subscription:${payload.id}`,
+						amount: 0,
+						status: "canceled",
+						subscriptionId: payload.id,
+					};
+
+				// subscription_updated follows every other event, so acting on it would count things twice.
+				default:
+					this.log.debug({ eventType: event.type }, "LemonSqueezy event type not handled");
+					return null;
 			}
-
-			// Handle subscription_created event
-			if (event.type === "subscription_created") {
-				const attrs = payload.attributes;
-
-				return {
-					transactionId: payload.id,
-					amount: 0,
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: "succeeded",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					subscriptionId: payload.id,
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
-			}
-
-			// Handle subscription_updated event
-			if (event.type === "subscription_updated") {
-				const attrs = payload.attributes;
-
-				return {
-					transactionId: payload.id,
-					amount: 0,
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: String(attrs["status"]) === "active" ? "succeeded" : "pending",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					subscriptionId: payload.id,
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
-			}
-
-			// Handle subscription_cancelled event
-			if (event.type === "subscription_cancelled") {
-				const attrs = payload.attributes;
-
-				return {
-					transactionId: payload.id,
-					amount: 0,
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: "canceled",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					subscriptionId: payload.id,
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
-			}
-
-			// Handle subscription_payment_failed event
-			if (event.type === "subscription_payment_failed") {
-				const attrs = payload.attributes;
-
-				return {
-					transactionId: payload.id,
-					amount: Number(attrs["amount"] || 0), // Minor units — do NOT divide
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: "failed",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					subscriptionId: String(attrs["subscription_id"] || ""),
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
-			}
-
-			// Handle subscription_payment_refunded event
-			if (event.type === "subscription_payment_refunded") {
-				const attrs = payload.attributes;
-
-				return {
-					transactionId: payload.id,
-					amount: Number(attrs["refunded_amount"] || 0), // Minor units — do NOT divide
-					currency: String(attrs["currency"] || "usd").toLowerCase(),
-					status: "refunded",
-					customerId: String(attrs["customer_id"] || ""),
-					customerEmail: String(attrs["user_email"] || ""),
-					metadata: (attrs["custom_data"] as Record<string, string>) || {},
-				};
-			}
-
-			this.log.debug({ eventType: event.type }, "LemonSqueezy event type not handled");
-			return null;
 		} catch (error) {
 			this.log.error(
 				{

@@ -1,9 +1,9 @@
 import { env } from "cloudflare:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { jobs } from "../src/db/schema.ts";
 import { handlers } from "../src/handlers.ts";
-import { enqueue, processDue, runNow } from "../src/jobs.ts";
+import { enqueue, processDue, purgeOldJobs, runNow } from "../src/jobs.ts";
 import { db, mockEmailApi, uniqueEmail } from "./helpers.ts";
 
 let restore = () => {};
@@ -53,5 +53,41 @@ describe("email.send job", () => {
 		const [retried] = await db().select().from(jobs).where(eq(jobs.id, jobId));
 		expect(retried?.status).toBe("done");
 		expect(api.sent).toHaveLength(2);
+	});
+
+	it("drops the code once an email has failed for good", async () => {
+		const api = mockEmailApi(() => 503);
+		restore = api.restore;
+		const to = uniqueEmail("dead");
+		const [row] = await enqueue(db(), {
+			type: "email.send",
+			payload: { to, templateSlug: "email-verify", variables: { code: "123456" } },
+			maxAttempts: 1,
+		});
+		expect(await runNow(env, db(), handlers, row!.id)).toBe("failed");
+		const [job] = await db().select().from(jobs).where(eq(jobs.id, row!.id));
+		expect(job?.status).toBe("dead");
+		expect(job?.payload).toEqual({ to, templateSlug: "email-verify" });
+	});
+
+	it("purges finished jobs after a week and failed ones after a month, never waiting ones", async () => {
+		const now = new Date();
+		const ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
+		const add = async (status: "done" | "dead" | "pending", days: number) => {
+			const [row] = await db()
+				.insert(jobs)
+				.values({ type: "purge.test", payload: {}, status, run_at: ago(days) })
+				.returning();
+			return row!.id;
+		};
+		const old = [await add("done", 8), await add("dead", 31)];
+		const kept = [await add("done", 6), await add("dead", 29), await add("pending", 60)];
+		await purgeOldJobs(db(), now);
+		const left = await db()
+			.select({ id: jobs.id })
+			.from(jobs)
+			.where(inArray(jobs.id, [...old, ...kept]));
+		expect(left.map((job) => job.id).sort((a, b) => a - b)).toEqual(kept);
+		await db().delete(jobs).where(inArray(jobs.id, kept));
 	});
 });

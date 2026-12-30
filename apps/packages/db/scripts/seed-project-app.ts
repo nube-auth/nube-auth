@@ -13,10 +13,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createId } from "@nube-auth/shared";
 import dotenv from "dotenv";
-import { protectSecret } from "../src/secret-box.js";
 import { getDb } from "../src/index.js";
 import { appQueries, projectMemberQueries, projectQueries, userQueries } from "../src/queries.js";
 import { users } from "../src/schema.js";
+import { protectSecret } from "../src/secret-box.js";
 
 const configDir = typeof __dirname === "string" ? __dirname : dirname(fileURLToPath(import.meta.url));
 

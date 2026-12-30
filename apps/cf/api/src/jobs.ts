@@ -101,6 +101,10 @@ async function settle(
 		.update(jobs)
 		.set({
 			status: dead ? "dead" : "pending",
+			// Nothing will send this email any more, so don't keep the code or link it carried.
+			...(dead && job.type === "email.send"
+				? { payload: { to: job.payload["to"], templateSlug: job.payload["templateSlug"] } }
+				: {}),
 			locked_until: null,
 			last_error: message.slice(0, 1000),
 			run_at: dead ? job.run_at : new Date(now + backoffMs(job.attempts)),
@@ -127,6 +131,22 @@ export async function runClaimed(
 		await settle(db, job, now, { error });
 		return "failed";
 	}
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Finished jobs are kept a week and failed ones a month, long enough to look into a problem. */
+export async function purgeOldJobs(db: Db, now = new Date()): Promise<number> {
+	const removed = await db
+		.delete(jobs)
+		.where(
+			or(
+				and(eq(jobs.status, "done"), lte(jobs.run_at, new Date(now.getTime() - 7 * DAY_MS))),
+				and(eq(jobs.status, "dead"), lte(jobs.run_at, new Date(now.getTime() - 30 * DAY_MS))),
+			),
+		)
+		.returning({ id: jobs.id });
+	return removed.length;
 }
 
 /** Immediate attempt right after the request (via ctx.waitUntil). The cron retries anything that fails. */

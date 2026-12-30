@@ -42,14 +42,14 @@ export default defineConfig(({ mode }) => {
 		worker: {
 			name: staging ? "nube-auth-api-staging" : "nube-auth-api",
 			compatibilityDate: "2026-12-07",
+			// Webhooks go to addresses app owners choose, so fetch must not reach this zone's origins directly.
+			compatibilityFlags: ["global_fetch_strictly_public"],
 			entrypoint,
-			...(staging && {
-				observability: {
-					redactQueryString: true,
-					logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },
-					traces: { enabled: true, headSamplingRate: 1 },
-				},
-			}),
+			observability: {
+				redactQueryString: true,
+				logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },
+				traces: { enabled: true, headSamplingRate: staging ? 1 : 0.1 },
+			},
 			env: {
 				DB: bindings.d1({
 					name: staging ? "nube-auth-staging" : "nube-auth",

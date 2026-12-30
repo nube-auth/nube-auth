@@ -124,28 +124,24 @@ export class GitHubOAuthAdapter implements OAuthAdapter {
 		const rawUserData = userResponse.data;
 		const userData = GitHubUserSchema.parse(rawUserData);
 
-		// Fetch primary email if not in user data
-		let email = userData.email;
-		if (!email) {
-			const emailResponse = await pingpongFetch(this.userEmailEndpoint, {
-				headers: {
-					Authorization: `Bearer ${accessToken}`,
-					Accept: "application/json",
-				},
-			});
-
-			if (emailResponse.ok()) {
-				// v1.4.0+: response.data is auto-parsed JSON
-				const rawEmails = emailResponse.data;
-				const emails = GitHubEmailsSchema.parse(rawEmails);
-				const primaryEmail = emails.find((e: GitHubEmail) => e.primary);
-				email = primaryEmail?.email || emails[0]?.email || null;
-			}
+		// Sign-in trusts this address, for invitations among other things, so take only one that
+		// GitHub has verified. The email on the profile itself does not say whether it is.
+		const emailResponse = await pingpongFetch(this.userEmailEndpoint, {
+			headers: {
+				Authorization: `Bearer ${accessToken}`,
+				Accept: "application/json",
+			},
+		});
+		if (!emailResponse.ok()) {
+			throw new Error(`Failed to fetch GitHub emails: ${emailResponse.status}`);
 		}
+		const verified = GitHubEmailsSchema.parse(emailResponse.data).filter((e: GitHubEmail) => e.verified);
+		const email = (verified.find((e: GitHubEmail) => e.primary) ?? verified[0])?.email;
+		if (!email) throw new Error("This GitHub account has no verified email address");
 
 		return {
 			id: String(userData.id),
-			email: email || "",
+			email,
 			name: userData.name || userData.login,
 			picture: userData.avatar_url,
 		};

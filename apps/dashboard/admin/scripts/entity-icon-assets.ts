@@ -35,8 +35,11 @@ export function entityIconAssets(): Plugin {
 		if (!name.endsWith("FreeIcons") || !Array.isArray(icon)) continue;
 		const id = toIconId(name);
 		const filename = `${id}.svg`;
-		if (files.has(filename)) throw new Error(`Duplicate Hugeicons ID: ${id}`);
-		files.set(filename, toSvg(icon as IconSvgElement));
+		const svg = toSvg(icon as IconSvgElement);
+		const existing = files.get(filename);
+		if (existing === svg) continue; // Some icons are exported under two spellings
+		if (existing) throw new Error(`Duplicate Hugeicons ID: ${id}`);
+		files.set(filename, svg);
 		ids.push(id);
 	}
 

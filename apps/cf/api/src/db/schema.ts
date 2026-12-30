@@ -1030,7 +1030,7 @@ export const app_sessions = sqliteTable(
 	(t) => [index("app_sessions_user_id_idx").on(t.user_id), index("app_sessions_expires_at_idx").on(t.expires_at)],
 );
 
-export const ONE_TIME_CODE_KINDS = ["exchange", "magic_link", "oauth_state"] as const;
+export const ONE_TIME_CODE_KINDS = ["exchange", "magic_link", "oauth_state", "core_session"] as const;
 export type OneTimeCodeKind = (typeof ONE_TIME_CODE_KINDS)[number];
 
 /**

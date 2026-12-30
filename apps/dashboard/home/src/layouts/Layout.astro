@@ -1,185 +1,78 @@
 ---
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/martian-mono/index.css';
+import '../styles/global.css';
+import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import Footer from '../components/Footer.astro';
+import Nav from '../components/Nav.astro';
+
 interface Props {
   title: string;
   description?: string;
 }
 
-const { title, description = "NubeAuth - Authentication, session management, and licensing platform for modern applications" } = Astro.props;
+const {
+  title,
+  description = 'NubeAuth handles sign-in, sessions and licenses for the apps you ship. Your app asks who a user is and what they paid for, and gets one answer.',
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    
-    <!-- Favicons -->
+    <link rel="canonical" href={canonical} />
+
     <link rel="icon" type="image/x-icon" href="/favicon.ico?v=20261016" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261016" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261016" />
-    <link rel="icon" type="image/png" href="/favicon.png?v=20261016" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261016" />
-    <!-- PWA / Theme -->
-    <meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)" />
-    <!-- Open Graph -->
-    <meta property="og:image" content="/icon-512.webp" />
+    <meta name="theme-color" content="#ebf0f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#13113a" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL('/icon-512.webp', Astro.site)} />
     <meta property="og:image:type" content="image/webp" />
     <meta property="og:image:width" content="512" />
     <meta property="og:image:height" content="512" />
-    
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" />
-    
-    <!-- Critical CSS to prevent flash of white background -->
-    <style>
-      html, body {
-        min-height: 100%;
-        margin: 0;
-        padding: 0;
-      }
-      /* Default to dark, light for prefers-color-scheme: light */
-      html { background: #09090b; }
-      @media (prefers-color-scheme: light) {
-        html:not([data-theme="dark"]) { background: #fafafa; }
-      }
-      html[data-theme="light"] { background: #fafafa; }
-      html[data-theme="dark"] { background: #09090b; }
-    </style>
-    
-    <!-- Theme Detection (prevents flash) -->
+
+    <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin />
+
+    <!-- Before first paint, so a saved theme never flashes the other one.
+         With nothing saved, tokens.css follows the system setting. -->
     <script is:inline>
-      // Get theme preference: system, light, or dark
-      const getThemePreference = () => {
-        if (typeof localStorage !== 'undefined' && localStorage.getItem('theme')) {
-          return localStorage.getItem('theme');
-        }
-        return 'system';
-      };
-      
-      // Apply theme based on preference
-      const applyTheme = (theme) => {
-        if (theme === 'system') {
-          const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-          document.documentElement.setAttribute('data-theme', systemTheme);
-        } else {
-          document.documentElement.setAttribute('data-theme', theme);
-        }
-      };
-      
-      const theme = getThemePreference();
-      applyTheme(theme);
-      
-      // Update on system preference change (only if theme is 'system')
-      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-        if (getThemePreference() === 'system') {
-          document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
-        }
-      });
+      try {
+        const theme = localStorage.getItem('theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
     </script>
-    
-    <title>{title}</title>
   </head>
   <body>
-    <slot />
-    
-    <script>
-      // Theme toggle functionality - cycles through system → light → dark
-      function setupThemeToggle() {
-        const themeToggle = document.getElementById('theme-toggle');
-        if (!themeToggle) return;
-        
-        const themeLabel = themeToggle.querySelector('.theme-label');
-        
-        // Get current saved theme
-        const getCurrentTheme = () => localStorage.getItem('theme') || 'system';
-        
-        // Update button appearance
-        const updateToggle = (theme: string) => {
-          themeToggle.setAttribute('data-theme-mode', theme);
-          themeToggle.setAttribute('title', theme.charAt(0).toUpperCase() + theme.slice(1));
-          if (themeLabel) {
-            themeLabel.textContent = theme.charAt(0).toUpperCase() + theme.slice(1);
-          }
-        };
-        
-        // Apply theme
-        const applyTheme = (theme: string) => {
-          if (theme === 'system') {
-            const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-            document.documentElement.setAttribute('data-theme', systemTheme);
-            localStorage.removeItem('theme');
-          } else {
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('theme', theme);
-          }
-        };
-        
-        // Initialize
-        updateToggle(getCurrentTheme());
-        
-        themeToggle.addEventListener('click', () => {
-          const currentTheme = getCurrentTheme();
-          let newTheme;
-          
-          if (currentTheme === 'system') newTheme = 'light';
-          else if (currentTheme === 'light') newTheme = 'dark';
-          else newTheme = 'system';
-          
-          if (newTheme === 'system') {
-            localStorage.removeItem('theme');
-          } else {
-            localStorage.setItem('theme', newTheme);
-          }
-          
-          applyTheme(newTheme);
-          updateToggle(newTheme);
-        });
-      }
-      
-      // Nav scroll effect
-      function setupNavScroll() {
-        const nav = document.querySelector('.nav');
-        if (!nav) return;
-        
-        const handleScroll = () => {
-          if (window.scrollY > 10) {
-            nav.classList.add('scrolled');
-          } else {
-            nav.classList.remove('scrolled');
-          }
-        };
-        
-        window.addEventListener('scroll', handleScroll, { passive: true });
-        handleScroll();
-      }
-      
-      // Smooth scroll for anchor links
-      function setupSmoothScroll() {
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-          anchor.addEventListener('click', function (this: HTMLAnchorElement, e) {
-            e.preventDefault();
-            const target = document.querySelector(this.getAttribute('href') ?? '');
-            if (target) {
-              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-          });
-        });
-      }
-      
-      // Initialize
-      document.addEventListener('DOMContentLoaded', () => {
-        setupThemeToggle();
-        setupNavScroll();
-        setupSmoothScroll();
-      });
-    </script>
+    <a class="skip" href="#main">Skip to content</a>
+    <Nav />
+    <main id="main"><slot /></main>
+    <Footer />
   </body>
 </html>
 
-<style is:global>
-  @import '../styles/global.css';
+<style>
+  .skip {
+    position: absolute;
+    left: 12px;
+    top: -60px;
+    z-index: 20;
+    padding: 10px 14px;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .skip:focus {
+    top: 12px;
+  }
 </style>

@@ -188,14 +188,18 @@ export interface Session {
 	country?: string | null; // ISO 3166-1 alpha-2 country code
 }
 
+/** What `GET /v1/license/:appId` answers. Times are Unix seconds. */
 export interface License {
-	public_id: string;
-	app_id: string;
-	plan: string;
-	status: "active" | "expired" | "canceled" | "suspended";
-	valid_from: number;
-	valid_until: number | null;
-	entitlements?: Record<string, unknown>;
+	licenseId: string;
+	appId: string;
+	status: "active" | "expired" | "canceled" | "suspended" | "refunded";
+	/** Where the license came from, for example a purchase or an invitation. */
+	source: string | null;
+	maxActivations: number | null;
+	validFrom: number;
+	/** null when it doesn't expire. */
+	validUntil: number | null;
+	plan: { planId: string; slug: string; name: string; features: Record<string, unknown> } | null;
 }
 
 export interface Subscription {
@@ -645,8 +649,8 @@ export interface CreateCheckoutOptions {
 	 */
 	appId?: string;
 	/**
-	 * Provider-side customer ID if you already have one (e.g. Stripe customer_id).
-	 * Leave undefined to let NubeAuth create a new customer automatically.
+	 * @deprecated Ignored. A signed-in user could name someone else's customer, so NubeAuth always
+	 * finds or creates the customer itself.
 	 */
 	customerId?: string;
 	/** Number of units to purchase. Defaults to 1. */

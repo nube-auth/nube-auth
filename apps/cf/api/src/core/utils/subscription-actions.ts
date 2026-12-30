@@ -35,8 +35,7 @@ interface UserRef {
 }
 
 export type ActionResult =
-	| { ok: true; body: Record<string, unknown> }
-	| { ok: false; status: 400 | 404 | 502; error: string };
+	{ ok: true; body: Record<string, unknown> } | { ok: false; status: 400 | 404 | 502; error: string };
 
 const LIVE_STATUSES = ["active", "trialing", "past_due"];
 

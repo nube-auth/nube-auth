@@ -23,6 +23,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Select } from "../components/Select";
 import { useRetryWebhook, useWebhookDetail, useWebhookLogs } from "../hooks/api";
+import { providerLabel, providerOptions } from "../lib/providers";
 
 export function WebhookMonitoringPage() {
 	const [activeTab, setActiveTab] = useState<"logs" | "detail">("logs");
@@ -68,18 +69,11 @@ export function WebhookMonitoringPage() {
 		const variants: Record<string, "success" | "info" | "default"> = {
 			dodo: "info",
 			stripe: "info",
-			lemon_squeezy: "success",
-			paddle: "info",
+			lemonsqueezy: "success",
 		};
 		return (
 			<Chip variant={variants[provider] || "default"} size="sm">
-				{provider === "lemon_squeezy"
-					? "LemonSqueezy"
-					: provider === "dodo"
-						? "Dodo"
-						: provider === "stripe"
-							? "Stripe"
-							: "Paddle"}
+				{providerLabel(provider)}
 			</Chip>
 		);
 	};
@@ -323,11 +317,7 @@ export function WebhookMonitoringPage() {
 								value={filters.provider}
 								onChange={(value) => setFilters({ ...filters, provider: value, offset: 0 })}
 								placeholder="All Providers"
-								options={[
-									{ value: "", label: "All Providers" },
-									{ value: "lemon_squeezy", label: "LemonSqueezy" },
-									{ value: "paddle", label: "Paddle" },
-								]}
+								options={[{ value: "", label: "All Providers" }, ...providerOptions]}
 							/>
 						</div>
 

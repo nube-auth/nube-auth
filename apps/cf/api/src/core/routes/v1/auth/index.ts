@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { GitHubOAuthAdapter, GoogleOAuthAdapter } from "@nube-auth/auth";
 import { createId, idPatterns, type SessionEntitlements, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
@@ -31,6 +32,8 @@ const router = new Hono();
 
 // OAuth state is a one-time code (one_time_codes, kind oauth_state), used up when read.
 const OAUTH_STATE_TTL = TTL.OAUTH_STATE;
+// The browser follows the redirect to the Gateway at once.
+const CORE_SESSION_CODE_TTL = 60;
 
 interface OAuthStateData {
 	redirectUri: string;
@@ -216,6 +219,7 @@ router.get("/callback/:provider", async (c: Context) => {
 		if (storedState) {
 			const redirectUrl = new URL(storedState.redirectUri);
 			redirectUrl.searchParams.set("error", error);
+			if (storedState.gatewayState) redirectUrl.searchParams.set("state", storedState.gatewayState);
 			return c.redirect(redirectUrl.toString());
 		}
 		return c.json({ error: `OAuth error: ${error}` }, 400);
@@ -362,7 +366,12 @@ router.get("/callback/:provider", async (c: Context) => {
 				// First check if there's a specific project invitation code passed
 				if (storedState.invite) {
 					const projectInvitation = await projectInvitationQueries.findByPublicId(db, storedState.invite);
-					if (projectInvitation && projectInvitation.email.toLowerCase() === profile.email.toLowerCase()) {
+					if (
+						projectInvitation?.status === "pending" &&
+						projectInvitation.deleted_at === null &&
+						projectInvitation.expires_at.getTime() > Date.now() &&
+						projectInvitation.email.toLowerCase() === profile.email.toLowerCase()
+					) {
 						// Check if user is not already a member
 						const existingMember = await projectMemberQueries.findByProjectAndUser(
 							db,
@@ -514,9 +523,12 @@ router.get("/callback/:provider", async (c: Context) => {
 			}
 		}
 
-		// Redirect to Gateway callback with session ID as code
+		// Hand the session to the Gateway under a single-use code. The session's public id is an
+		// identifier that webhooks and session lists show, so it must never sign anyone in.
+		const handoffCode = randomBytes(32).toString("hex");
+		await putOneTimeCode("core_session", handoffCode, { sessionId: session.public_id }, CORE_SESSION_CODE_TTL);
 		const redirectUrl = new URL(storedState.redirectUri);
-		redirectUrl.searchParams.set("code", session.public_id);
+		redirectUrl.searchParams.set("code", handoffCode);
 		// Pass back Gateway's original state, not Core's internal state
 		if (storedState.gatewayState) {
 			redirectUrl.searchParams.set("state", storedState.gatewayState);
@@ -532,6 +544,7 @@ router.get("/callback/:provider", async (c: Context) => {
 		// Redirect back with error
 		const redirectUrl = new URL(storedState.redirectUri);
 		redirectUrl.searchParams.set("error", "auth_failed");
+		if (storedState.gatewayState) redirectUrl.searchParams.set("state", storedState.gatewayState);
 		return c.redirect(redirectUrl.toString());
 	}
 });

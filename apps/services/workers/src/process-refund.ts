@@ -1,19 +1,15 @@
 /**
  * Process Refund Worker
  *
- * Async worker for processing refund requests
- * - Validates refund eligibility
- * - Creates refund with payment provider
- * - Updates purchase status
- * - Revokes license if full refund
+ * Makes refunds in the background, with the same rules as the refund routes. The provider's refund
+ * webhook then ends the license.
  */
 
-import { createProviderAdapter, decryptProviderCredentials } from "@nube-auth/billing";
-import { and, eq, getDb, payment_transactions, purchases, readSealedSecret } from "@nube-auth/db";
-import { payment_provider_configs } from "@nube-auth/db/schema";
+import { RefundError, refundPurchase } from "@nube-auth/billing";
+import { eq, getDb, purchases } from "@nube-auth/db";
 import { QueueClient } from "@nube-auth/queue";
 import { createLogger, serializeError } from "@nube-auth/shared";
-import { type Job, Worker } from "bullmq";
+import { type Job, UnrecoverableError, Worker } from "bullmq";
 
 const log = createLogger("process-refund-worker");
 
@@ -38,132 +34,11 @@ async function processRefundJob(job: Job<ProcessRefundJobData>): Promise<void> {
 	const db = getDb();
 
 	try {
-		// 1. Fetch purchase
-		const purchase = await db
-			.select()
-			.from(purchases)
-			.where(eq(purchases.id, purchaseId))
-			.then((rows) => rows[0]);
+		const purchase = await db.query.purchases.findFirst({ where: eq(purchases.id, purchaseId) });
+		if (!purchase) throw new UnrecoverableError(`Purchase not found: ${purchaseId}`);
 
-		if (!purchase) {
-			throw new Error(`Purchase not found: ${purchaseId}`);
-		}
-
-		// 2. Validate purchase status
-		if (purchase.status !== "completed") {
-			throw new Error(`Cannot refund purchase with status: ${purchase.status}`);
-		}
-
-		if (!purchase.payment_transaction_id) {
-			throw new Error(`Purchase ${purchaseId} has no associated payment transaction`);
-		}
-
-		// 3. Check if already refunded
-		const existingRefund = await db
-			.select()
-			.from(payment_transactions)
-			.where(and(eq(payment_transactions.purchase_id, purchaseId), eq(payment_transactions.type, "refund")))
-			.then((rows) => rows[0]);
-
-		if (existingRefund) {
-			log.warn({ purchaseId, existingRefundId: existingRefund.id }, "Purchase already has a refund");
-			return; // Already processed, skip
-		}
-
-		// 4. Fetch original transaction
-		const originalTx = await db
-			.select()
-			.from(payment_transactions)
-			.where(eq(payment_transactions.id, purchase.payment_transaction_id))
-			.then((rows) => rows[0]);
-
-		if (!originalTx) {
-			throw new Error(`Payment transaction not found: ${purchase.payment_transaction_id}`);
-		}
-
-		// 5. Validate refund amount
-		const finalRefundAmount = refundAmount || originalTx.amount_cents;
-
-		if (finalRefundAmount > originalTx.amount_cents) {
-			throw new Error(`Refund amount (${finalRefundAmount}) exceeds original (${originalTx.amount_cents})`);
-		}
-
-		log.info(
-			{
-				jobId: job.id,
-				purchaseId,
-				originalAmount: originalTx.amount_cents,
-				refundAmount: finalRefundAmount,
-			},
-			"Refund validated, processing with provider",
-		);
-
-		// 6. Call payment provider to issue refund
-		const providerConfig = await db
-			.select()
-			.from(payment_provider_configs)
-			.where(eq(payment_provider_configs.id, originalTx.provider_config_id))
-			.then((rows) => rows[0]);
-
-		if (!providerConfig) {
-			throw new Error(`Provider config not found: ${originalTx.provider_config_id}`);
-		}
-
-		let credentials: unknown;
-		try {
-			credentials = decryptProviderCredentials(providerConfig);
-		} catch (error) {
-			log.error(
-				{ err: serializeError(error as Error), providerConfigId: providerConfig.id },
-				"Failed to decrypt provider credentials",
-			);
-			throw new Error("Failed to decrypt provider credentials");
-		}
-
-		if (providerConfig.provider === "dodo" && providerConfig.environment) {
-			(credentials as any).environment = providerConfig.environment === "production" ? "live_mode" : "test_mode";
-			(credentials as any).webhookSecret = readSealedSecret(providerConfig.webhook_secret_enc);
-		}
-
-		const adapter = createProviderAdapter(providerConfig.provider, credentials);
-
-		const isPartialRefund = finalRefundAmount !== originalTx.amount_cents;
-		const refundResult = await adapter.createRefund({
-			paymentId: originalTx.provider_transaction_id,
-			...(isPartialRefund ? { amount: finalRefundAmount } : {}),
-			reason: "customer_request",
-		});
-
-		log.info(
-			{
-				purchaseId,
-				providerRefundId: refundResult.refundId,
-				refundStatus: refundResult.status,
-				refundAmount: refundResult.amount,
-			},
-			"Provider refund issued",
-		);
-
-		// 7. Update purchase status if full refund
-		if (finalRefundAmount === originalTx.amount_cents) {
-			await db
-				.update(purchases)
-				.set({
-					status: "failed", // Mark as failed after full refund
-					updated_at: new Date(),
-				})
-				.where(eq(purchases.id, purchaseId));
-		}
-
-		log.info(
-			{
-				jobId: job.id,
-				purchaseId,
-			},
-			"Refund processed successfully",
-		);
-
-		return;
+		const refund = await refundPurchase(db, purchase, { amountCents: refundAmount, reason: "customer_request" });
+		log.info({ jobId: job.id, purchaseId, refundId: refund.public_id, status: refund.status }, "Refund processed");
 	} catch (error) {
 		log.error(
 			{
@@ -173,6 +48,8 @@ async function processRefundJob(job: Job<ProcessRefundJobData>): Promise<void> {
 			},
 			"Failed to process refund",
 		);
+		// A refund that isn't allowed won't be allowed later either.
+		if (error instanceof RefundError && error.status === 400) throw new UnrecoverableError(error.message);
 		throw error; // Re-throw to trigger retry
 	}
 }

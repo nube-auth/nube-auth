@@ -14,6 +14,11 @@ export default defineConfig(({ mode }) => {
 			name: staging ? "nube-auth-web-staging" : "nube-auth-web",
 			compatibilityDate: "2026-12-07",
 			entrypoint,
+			observability: {
+				redactQueryString: true,
+				logs: { enabled: true, headSamplingRate: staging ? 1 : 0.1, invocationLogs: true },
+				traces: { enabled: true, headSamplingRate: staging ? 1 : 0.1 },
+			},
 			triggers: staging
 				? [STAGING_HOSTS.site, STAGING_HOSTS.admin, STAGING_HOSTS.user, STAGING_HOSTS.docs].map((site) =>
 						triggers.fetch({ pattern: `${new URL(site).hostname}/*`, zone: STAGING_HOSTS.domain }),

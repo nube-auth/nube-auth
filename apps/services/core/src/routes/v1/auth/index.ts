@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { GitHubOAuthAdapter, GoogleOAuthAdapter } from "@nube-auth/auth";
 import { fireWebhookEvent } from "@nube-auth/billing";
 import { cache, forgetUserAppCache } from "@nube-auth/cache";
@@ -31,6 +32,8 @@ const router = new Hono();
 // OAuth state storage helpers using Redis
 const OAUTH_STATE_PREFIX = "oauth:state:";
 const OAUTH_STATE_TTL = TTL.OAUTH_STATE;
+// The browser follows the redirect to the Gateway at once.
+const CORE_SESSION_CODE_TTL = 60;
 
 interface OAuthStateData {
 	redirectUri: string;
@@ -46,12 +49,9 @@ async function setOAuthState(state: string, data: OAuthStateData): Promise<void>
 	await cache.set(`${OAUTH_STATE_PREFIX}${state}`, data, OAUTH_STATE_TTL);
 }
 
-async function getOAuthState(state: string): Promise<OAuthStateData | null> {
-	return cache.get<OAuthStateData>(`${OAUTH_STATE_PREFIX}${state}`);
-}
-
-async function deleteOAuthState(state: string): Promise<void> {
-	await cache.delete(`${OAUTH_STATE_PREFIX}${state}`);
+/** Reads the state and uses it up in one step, so two callbacks can never share it. */
+async function takeOAuthState(state: string): Promise<OAuthStateData | null> {
+	return cache.getAndDelete<OAuthStateData>(`${OAUTH_STATE_PREFIX}${state}`);
 }
 
 async function rejectUnregisteredReturnTo(
@@ -213,11 +213,11 @@ router.get("/callback/:provider", async (c: Context) => {
 	// Check for OAuth error
 	if (error) {
 		log.error({ error }, "OAuth error from provider");
-		const storedState = state ? await getOAuthState(state) : null;
+		const storedState = state ? await takeOAuthState(state) : null;
 		if (storedState) {
-			await deleteOAuthState(state!);
 			const redirectUrl = new URL(storedState.redirectUri);
 			redirectUrl.searchParams.set("error", error);
+			if (storedState.gatewayState) redirectUrl.searchParams.set("state", storedState.gatewayState);
 			return c.redirect(redirectUrl.toString());
 		}
 		return c.json({ error: `OAuth error: ${error}` }, 400);
@@ -232,7 +232,7 @@ router.get("/callback/:provider", async (c: Context) => {
 	}
 
 	// Retrieve stored state from Redis
-	const storedState = await getOAuthState(state);
+	const storedState = await takeOAuthState(state);
 	if (!storedState) {
 		return c.json({ error: "Invalid or expired state" }, 400);
 	}
@@ -243,7 +243,6 @@ router.get("/callback/:provider", async (c: Context) => {
 	}
 
 	// Clean up state from Redis
-	await deleteOAuthState(state);
 
 	try {
 		const db = getDb();
@@ -369,7 +368,12 @@ router.get("/callback/:provider", async (c: Context) => {
 				// First check if there's a specific project invitation code passed
 				if (storedState.invite) {
 					const projectInvitation = await projectInvitationQueries.findByPublicId(db, storedState.invite);
-					if (projectInvitation && projectInvitation.email.toLowerCase() === profile.email.toLowerCase()) {
+					if (
+						projectInvitation?.status === "pending" &&
+						projectInvitation.deleted_at === null &&
+						projectInvitation.expires_at.getTime() > Date.now() &&
+						projectInvitation.email.toLowerCase() === profile.email.toLowerCase()
+					) {
 						// Check if user is not already a member
 						const existingMember = await projectMemberQueries.findByProjectAndUser(
 							db,
@@ -521,9 +525,12 @@ router.get("/callback/:provider", async (c: Context) => {
 			}
 		}
 
-		// Redirect to Gateway callback with session ID as code
+		// Hand the session to the Gateway under a single-use code. The session's public id is an
+		// identifier that webhooks and session lists show, so it must never sign anyone in.
+		const handoffCode = randomBytes(32).toString("hex");
+		await cache.set(`core-session:${handoffCode}`, { sessionId: session.public_id }, CORE_SESSION_CODE_TTL);
 		const redirectUrl = new URL(storedState.redirectUri);
-		redirectUrl.searchParams.set("code", session.public_id);
+		redirectUrl.searchParams.set("code", handoffCode);
 		// Pass back Gateway's original state, not Core's internal state
 		if (storedState.gatewayState) {
 			redirectUrl.searchParams.set("state", storedState.gatewayState);
@@ -539,6 +546,7 @@ router.get("/callback/:provider", async (c: Context) => {
 		// Redirect back with error
 		const redirectUrl = new URL(storedState.redirectUri);
 		redirectUrl.searchParams.set("error", "auth_failed");
+		if (storedState.gatewayState) redirectUrl.searchParams.set("state", storedState.gatewayState);
 		return c.redirect(redirectUrl.toString());
 	}
 });

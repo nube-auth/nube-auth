@@ -23,9 +23,9 @@ import {
 	promotionCodeQueries,
 	promotionPlanQueries,
 	promotionProviderRefQueries,
+	promotionQueries,
 	purchases,
 	readSealedSecret,
-	sessionQueries,
 	userQueries,
 } from "../../../../db/index.ts";
 import { createLogger } from "../../../../platform/logger.ts";
@@ -48,6 +48,22 @@ const CheckoutRequestSchema = z.object({
 	metadata: z.record(z.string(), z.string()).optional(),
 	promoCode: z.string().optional(),
 });
+
+/** Whether a code can still be redeemed: the same limits validate-promo reports to the caller. */
+async function promotionIsOpen(
+	db: ReturnType<typeof getDb>,
+	code: { promotion_id: number; is_active: boolean; max_uses: number | null; current_uses: number },
+): Promise<boolean> {
+	if (!code.is_active || (code.max_uses !== null && code.current_uses >= code.max_uses)) return false;
+	const promotion = await promotionQueries.findByInternalId_(db, code.promotion_id);
+	const now = new Date();
+	return (
+		promotion?.is_active === true &&
+		now >= promotion.starts_at &&
+		(!promotion.ends_at || now <= promotion.ends_at) &&
+		(promotion.max_redemptions === null || promotion.current_redemptions < promotion.max_redemptions)
+	);
+}
 
 /**
  * POST /v1/billing/checkout
@@ -159,7 +175,7 @@ checkoutRoutes.post("/", async (c: Context) => {
 
 		if (validated.promoCode) {
 			const promoCode = await promotionCodeQueries.findByCode(db, validated.promoCode.toUpperCase());
-			if (promoCode && promoCode.app_id === app.id && promoCode.is_active) {
+			if (promoCode && promoCode.app_id === app.id && (await promotionIsOpen(db, promoCode))) {
 				// Enforce plan restriction: check promotion_plans before passing coupon to provider.
 				// If the code is not eligible for this plan, skip the discount rather than
 				// rejecting the checkout — the attempt is still recorded in our system.
@@ -438,7 +454,7 @@ checkoutRoutes.post("/checkout-guest", async (c: Context) => {
 
 		if (validated.promoCode) {
 			const promoCode = await promotionCodeQueries.findByCode(db, validated.promoCode.toUpperCase());
-			if (promoCode && promoCode.app_id === app.id && promoCode.is_active) {
+			if (promoCode && promoCode.app_id === app.id && (await promotionIsOpen(db, promoCode))) {
 				const planTargets = await promotionPlanQueries.findByPromotionId(db, promoCode.promotion_id);
 				const eligibleForPlan =
 					planTargets.length === 0 || planTargets.map((pt) => pt.plan_id).includes(price.plan_id);

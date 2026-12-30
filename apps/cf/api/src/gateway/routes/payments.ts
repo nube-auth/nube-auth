@@ -8,6 +8,7 @@
 import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { corePingpong } from "../../platform/core-bridge.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -18,6 +19,15 @@ import { s2sAuthMiddleware } from "../middleware/s2s";
 const log = createLogger("payment-routes");
 
 export const paymentsRoutes = new Hono<{ Variables: { s2sApp: { publicId: string } } }>();
+
+/** Same limit as core's webhook route, applied while the body arrives: anyone can post here. */
+paymentsRoutes.use(
+	"/webhooks/*",
+	bodyLimit({
+		maxSize: 256 * 1024,
+		onError: (c) => c.json({ error: "Webhook body is too large" }, 413),
+	}),
+);
 
 /**
  * Build the headers to forward to core for webhook signature verification.
@@ -144,72 +154,65 @@ paymentsRoutes.post("/checkout-guest", s2sAuthMiddleware, async (c: Context) => 
 });
 
 /**
- * Proxy all other payment routes to Core service with authentication.
+ * Calls one of core's billing routes as the signed-in user. The routes are named below rather
+ * than proxied as a pattern: core's internal routes have no authentication of their own, so a
+ * path built from the request must never be able to reach them.
  */
-paymentsRoutes.all("/*", async (c: Context) => {
+async function callBillingAsUser(c: Context, corePath: string, body?: Record<string, unknown>) {
 	try {
-		const method = c.req.method;
-		const path = c.req.path;
-
-		// validate-promo is a public endpoint — no auth required.
-		// Guard here as a safety net in case the dedicated POST route above doesn't match.
-		if (path.endsWith("/validate-promo") && method === "POST") {
-			const body = await c.req.json();
-			const response = await corePingpong("/v1/billing/validate-promo", {
-				method: "POST",
-				headers: { "Content-Type": "application/json", ...clientHeaders(c) },
-				body,
-			});
-			return c.json(response.data, response.status as ContentfulStatusCode);
-		}
-
 		const auth = getAuth(c);
-
-		// Map /v1/payment/* → /v1/billing/*
-		const corePath = path.replace("/v1/payment", "/v1/billing");
-
-		const headers: Record<string, string> = {
-			"Content-Type": "application/json",
-			...clientHeaders(c),
-			"X-Nube-User-Id": auth.userId,
-			"X-Nube-Session-Id": auth.coreSessionId || "",
-		};
-
-		let body: unknown;
-		if (["POST", "PUT", "PATCH"].includes(method)) {
-			try {
-				body = await c.req.json();
-			} catch {
-				// No body or invalid JSON
-			}
-		}
-
-		// Checkout security: always stamp userId and customerEmail from the authenticated
-		// session so callers cannot claim a different identity. appId is left to the
-		// caller (needed for cases where the web dashboard triggers checkout on behalf
-		// of a specific app).
-		if (
-			method === "POST" &&
-			path.endsWith("/checkout") &&
-			body &&
-			typeof body === "object" &&
-			!Array.isArray(body)
-		) {
-			const checkoutBody = body as Record<string, unknown>;
-			checkoutBody["userId"] = auth.userId;
-			checkoutBody["customerEmail"] = auth.email;
-		}
-
-		const queryString = c.req.url.split("?")[1];
-		const response = await corePingpong(queryString ? `${corePath}?${queryString}` : corePath, {
-			method,
-			headers,
+		const response = await corePingpong(corePath, {
+			method: c.req.method,
+			headers: {
+				"Content-Type": "application/json",
+				...clientHeaders(c),
+				"X-Nube-User-Id": auth.userId,
+				"X-Nube-Session-Id": auth.coreSessionId || "",
+			},
 			...(body ? { body } : {}),
 		});
-
 		return c.json(response.data, response.status as ContentfulStatusCode);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Payment proxy error");
 		return c.json({ error: "Payment service unavailable" }, 502);
 	}
+}
+
+async function jsonObject(c: Context): Promise<Record<string, unknown> | null> {
+	const body = await c.req.json<Record<string, unknown> | null>().catch(() => null);
+	return body && typeof body === "object" && !Array.isArray(body) ? body : null;
+}
+
+/**
+ * POST /v1/payment/checkout
+ * userId and customerEmail always come from the session, so callers cannot claim a different
+ * identity. appId is left to the caller: a dashboard may start a checkout for a specific app.
+ */
+paymentsRoutes.post("/checkout", async (c) => {
+	const body = await jsonObject(c);
+	if (!body) return c.json({ error: "Invalid request body" }, 400);
+	const auth = getAuth(c);
+	// A provider's customer record can hold saved payment details, so the caller can't pick one.
+	const { customerId: _ignored, ...checkout } = body;
+	return callBillingAsUser(c, "/v1/billing/checkout", {
+		...checkout,
+		userId: auth.userId,
+		customerEmail: auth.email,
+	});
 });
+
+/** Refunds. Core allows them to owners and admins of the project that made the sale. */
+paymentsRoutes.post("/refunds", async (c) => {
+	const body = await jsonObject(c);
+	if (!body) return c.json({ error: "Invalid request body" }, 400);
+	return callBillingAsUser(c, "/v1/billing/refunds", body);
+});
+paymentsRoutes.get("/refunds/:id/status", (c) =>
+	callBillingAsUser(c, `/v1/billing/refunds/${encodeURIComponent(c.req.param("id"))}/status`),
+);
+paymentsRoutes.get("/refunds/purchase/:purchaseId", (c) =>
+	callBillingAsUser(c, `/v1/billing/refunds/purchase/${encodeURIComponent(c.req.param("purchaseId"))}`),
+);
+paymentsRoutes.get("/refunds/purchase/:purchaseId/can-refund", (c) =>
+	callBillingAsUser(c, `/v1/billing/refunds/purchase/${encodeURIComponent(c.req.param("purchaseId"))}/can-refund`),
+);

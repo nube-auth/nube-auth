@@ -89,11 +89,15 @@ export async function processWebhook(params: WebhookProcessingParams): Promise<b
 				}
 			}
 
+			// The signing secret is stored in its own column, not with the API credentials, so every
+			// adapter gets it from there.
+			const webhookSecret = readSealedSecret(providerConfig.webhook_secret_enc);
+			if (webhookSecret) (decryptedCredentials as any).webhookSecret = webhookSecret;
+
 			// Add environment field for Dodo
 			if (providerConfig.provider === "dodo" && providerConfig.environment) {
 				(decryptedCredentials as any).environment =
 					providerConfig.environment === "production" ? "live_mode" : "test_mode";
-				(decryptedCredentials as any).webhookSecret = readSealedSecret(providerConfig.webhook_secret_enc);
 			}
 
 			const adapter = createProviderAdapter(providerConfig.provider, decryptedCredentials);
@@ -118,7 +122,6 @@ export async function processWebhook(params: WebhookProcessingParams): Promise<b
 
 			await WebhookLoggingService.markProcessingStarted(webhookLogId ?? 0, {
 				eventType: event.type,
-				eventId: event.id,
 				metadata: {
 					stage: "verified",
 					providerConfigId: providerConfig.public_id,
@@ -127,7 +130,11 @@ export async function processWebhook(params: WebhookProcessingParams): Promise<b
 
 			// Idempotency check — skip if already processed
 			if (event.id) {
-				const alreadyProcessed = await WebhookLoggingService.isEventProcessed(params.provider, event.id);
+				const alreadyProcessed = await WebhookLoggingService.isEventProcessed(
+					params.provider,
+					event.id,
+					providerConfig.public_id,
+				);
 				if (alreadyProcessed) {
 					log.info(
 						{ eventId: event.id, provider: params.provider },

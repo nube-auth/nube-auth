@@ -65,6 +65,23 @@ export async function fireWebhookEvent(
 	}
 }
 
+/** The first `limit` bytes of a response. The endpoint decides how much it sends, so stop there. */
+async function readStart(response: Response, limit: number): Promise<string> {
+	if (!response.body) return "";
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let text = "";
+	let left = limit;
+	while (left > 0) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		text += decoder.decode(value.subarray(0, left), { stream: true });
+		left -= value.byteLength;
+	}
+	await reader.cancel().catch(() => undefined);
+	return text;
+}
+
 /** Job "webhook.outbound": one delivery job per active endpoint subscribed to the event. */
 export async function fanOutWebhookEvent(_env: Env, job: JobRow): Promise<undefined> {
 	const { appId, event, payload } = job.payload as unknown as OutboundEvent;
@@ -98,6 +115,8 @@ export async function deliverWebhook(_env: Env, job: JobRow): Promise<undefined>
 	let responseBody: string | undefined;
 	let errorMessage: string | undefined;
 	try {
+		// The name could resolve differently for the fetch below. Cloudflare refuses private addresses
+		// on that request too, and global_fetch_strictly_public covers this zone's own hostnames.
 		const url = await assertSafeOutboundUrl(webhook.url, { lookup: outboundDeps.lookup });
 		const signature = createHmac("sha256", openSecret(webhook.secret_enc)).update(body).digest("hex");
 		const response = await outboundDeps.fetch(url.toString(), {
@@ -114,7 +133,7 @@ export async function deliverWebhook(_env: Env, job: JobRow): Promise<undefined>
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 		responseStatus = response.status;
-		responseBody = (await response.text()).slice(0, MAX_RESPONSE_BODY_BYTES);
+		responseBody = await readStart(response, MAX_RESPONSE_BODY_BYTES);
 		if (response.status >= 200 && response.status < 300) status = "success";
 		else errorMessage = `Non-2xx response: ${response.status}`;
 	} catch (error) {

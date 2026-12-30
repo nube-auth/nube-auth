@@ -5,7 +5,12 @@
  * - POST /v1/billing/webhooks/:provider - Receive webhook events
  */
 
-import { enqueueWebhookProcessing, WebhookLoggingService } from "@nube-auth/billing";
+import {
+	enqueueWebhookProcessing,
+	lemonSqueezyEventId,
+	scopedEventId,
+	WebhookLoggingService,
+} from "@nube-auth/billing";
 import { createLogger, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -96,25 +101,20 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 			return c.json({ error: "Invalid provider" }, 400);
 		}
 
-		// Normalize provider name
-		let normalizedProvider: "stripe" | "lemon_squeezy" | "dodo" | "paddle";
-		if (provider === "lemon-squeezy" || provider === "lemonsqueezy") {
-			normalizedProvider = "lemon_squeezy";
-		} else {
-			normalizedProvider = provider as "stripe" | "lemon_squeezy" | "dodo" | "paddle";
-		}
+		// The name payment_provider_configs uses, so the config lookup finds it.
+		const normalizedProvider = provider.startsWith("lemon") ? "lemonsqueezy" : provider;
 
 		// Extract the provider's canonical event ID at ingress so the unique
 		// (provider, event_id) constraint in webhook_logs can deduplicate replays.
 		// For Dodo, the Standard Webhooks spec uses the webhook-id header as the canonical ID.
 		const dodoEventId = provider === "dodo" ? c.req.header("webhook-id") : null;
-		const eventId = dodoEventId ?? extractEventId(provider, parsedBody);
+		const eventId = dodoEventId || extractEventId(provider, parsedBody, rawBody);
 
 		// Store every incoming webhook first for full ingress audit trail.
 		const webhookLogId = await WebhookLoggingService.createWebhookLog({
 			provider: normalizedProvider,
 			eventType,
-			...(eventId != null ? { eventId } : {}),
+			...(eventId ? { eventId: scopedEventId(eventId, providerConfigPublicId) } : {}),
 			requestBody: parsedBody,
 			requestHeaders,
 			signature,
@@ -223,7 +223,7 @@ function extractEventType(provider: string, payload: unknown): string {
  * Used at ingress to populate webhook_logs.event_id so the unique
  * (provider, event_id) constraint can prevent duplicate processing.
  */
-function extractEventId(provider: string, payload: unknown): string | null {
+function extractEventId(provider: string, payload: unknown, rawBody: string): string | null {
 	if (!payload || typeof payload !== "object") return null;
 	const body = payload as Record<string, unknown>;
 
@@ -238,12 +238,8 @@ function extractEventId(provider: string, payload: unknown): string | null {
 		if (typeof body["id"] === "string") return body["id"];
 	}
 
-	// LemonSqueezy: meta.webhook_id
 	if (provider === "lemon_squeezy" || provider === "lemon-squeezy" || provider === "lemonsqueezy") {
-		if (typeof body["meta"] === "object" && body["meta"] != null) {
-			const meta = body["meta"] as Record<string, unknown>;
-			if (typeof meta["webhook_id"] === "string") return meta["webhook_id"];
-		}
+		return lemonSqueezyEventId(rawBody);
 	}
 
 	return null;

@@ -369,7 +369,14 @@ export const projectInvitationQueries = {
 		return db
 			.select()
 			.from(project_invitations)
-			.where(and(eq(project_invitations.email, email), eq(project_invitations.status, "pending")));
+			.where(
+				and(
+					eq(project_invitations.email, email),
+					eq(project_invitations.status, "pending"),
+					gt(project_invitations.expires_at, new Date()),
+					isNull(project_invitations.deleted_at),
+				),
+			);
 	},
 
 	async create(db: DbClient, data: typeof project_invitations.$inferInsert) {
@@ -2270,6 +2277,15 @@ export const appUserQueries = {
 			})
 			.returning();
 		return results[0]!;
+	},
+
+	async exists(db: DbClient, appId: number, userId: number) {
+		const results = await db
+			.select({ id: app_users.id })
+			.from(app_users)
+			.where(and(eq(app_users.app_id, appId), eq(app_users.user_id, userId)))
+			.limit(1);
+		return results.length > 0;
 	},
 
 	async countByAppId(db: DbClient, appId: number) {

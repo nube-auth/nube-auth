@@ -3,8 +3,6 @@ title: REST API
 description: Nube Auth REST API reference
 ---
 
-The Nube Auth REST API provides full access to all functionality.
-
 ## Base URL
 
 ```
@@ -14,45 +12,29 @@ Self-hosted: https://your-domain/v1
 
 ## Authentication
 
-All API requests require authentication via Bearer token:
+Most requests take a Bearer token. For a signed-in user it is their session token:
 
 ```bash
-curl https://api.nubeauth.com/v1/users/me \
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+curl https://api.nubeauth.com/v1/me \
+  -H "Authorization: Bearer SESSION_TOKEN"
 ```
 
-For server-to-server requests, use an API key:
+From your own backend it is the app's client secret:
 
 ```bash
-curl https://api.nubeauth.com/v1/admin/users \
-  -H "X-API-Key: YOUR_API_KEY"
+curl https://api.nubeauth.com/v1/app/APP0.../plans \
+  -H "Authorization: Bearer APP_CLIENT_SECRET"
 ```
 
-## Response Format
+## Responses
 
-All responses are JSON:
+Responses are JSON. Errors have an `error` field, and sometimes a `message`:
 
 ```json
 {
-  "data": { ... },
-  "meta": {
-    "requestId": "req_abc123"
-  }
-}
-```
-
-Error responses:
-
-```json
-{
-  "error": {
-    "code": "UNAUTHORIZED",
-    "message": "Invalid or expired token",
-    "details": { ... }
-  },
-  "meta": {
-    "requestId": "req_abc123"
-  }
+  "error": "Too many requests",
+  "message": "Rate limit exceeded. Try again in 60 seconds.",
+  "retryAfter": 60
 }
 ```
 
@@ -71,40 +53,18 @@ Error responses:
 
 ## Rate Limiting
 
-Default limits:
+Limits are counted per address and endpoint:
 
-- **Standard endpoints**: 100 requests/minute
-- **Auth endpoints**: 10 requests/minute
-- **Admin endpoints**: 1000 requests/minute
+- **Sign-in and email endpoints**: 10 requests per 5 minutes
+- **Other endpoints**: 100 requests per minute
 
-Rate limit headers:
+A backend that also sends its client secret as `X-Nube-App-Secret`, with the app's ID in `X-App-ID`, is counted per app instead and gets 1,000 requests in the same windows.
+
+Responses carry the limit, and a refused request says when to try again:
 
 ```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 95
-X-RateLimit-Reset: 1640000000
-```
-
-## Pagination
-
-List endpoints support pagination:
-
-```bash
-GET /v1/users?page=1&limit=20
-```
-
-Response includes pagination info:
-
-```json
-{
-  "data": [...],
-  "meta": {
-    "page": 1,
-    "limit": 20,
-    "total": 150,
-    "totalPages": 8
-  }
-}
+X-Nube-RateLimit-Limit: 100
+Retry-After: 60
 ```
 
 ## API Endpoints
@@ -113,35 +73,46 @@ Response includes pagination info:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/auth/login` | Start OAuth flow |
-| POST | `/auth/callback` | Handle OAuth callback |
-| POST | `/auth/magic-link` | Send magic link |
-| POST | `/auth/verify` | Verify magic link |
-| POST | `/auth/refresh` | Refresh access token |
-| POST | `/auth/logout` | Logout / revoke session |
+| GET | `/auth/start` | Start sign-in with a provider |
+| POST | `/auth/token` | Exchange a code for a session token |
+| POST | `/email/start` | Email a sign-in code and magic link |
+| POST | `/email/verify` | Sign in with the emailed code |
+| POST | `/auth/logout` | End a dashboard session |
 
-### Users
+### Current user
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/users/me` | Get current user |
-| PATCH | `/users/me` | Update current user |
-| DELETE | `/users/me` | Delete account |
-
-### Sessions
+These take the user's session token as a Bearer token.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/sessions` | List user sessions |
-| DELETE | `/sessions/:id` | Revoke session |
-| DELETE | `/sessions` | Revoke all sessions |
+| GET | `/me` | Get the user |
+| PATCH | `/me` | Update the user |
+| GET | `/me/sessions` | List sessions |
+| DELETE | `/me/sessions/:sessionId` | End one session |
+| DELETE | `/me/sessions` | End every session |
+| GET | `/me/subscription` | Get the subscription |
+| POST | `/me/subscription/cancel` | Cancel it at the end of the period |
+| POST | `/me/subscription/resume` | Undo a cancellation |
+| GET | `/license/:appId` | Get the user's license in an app |
+| POST | `/payment/checkout` | Start a checkout |
 
 ### Licenses
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/licenses/me` | Get current license |
-| GET | `/licenses/entitlements` | Check entitlements |
-| GET | `/licenses/usage` | Get usage stats |
+| GET | `/license/check` | Check a license by `licenseId`, `appId` and `deviceId`. Needs no token |
 
-See individual API docs for detailed request/response schemas.
+### Your backend
+
+These take the app's client secret as a Bearer token. Never use it in a browser.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/app/:appId/plans` | List plans |
+| GET | `/app/:appId/plans/:planId/prices` | List a plan's prices |
+| GET | `/app/:appId/users` | List users with a license |
+| GET | `/app/:appId/users/:userId` | Get a user of the app |
+| GET | `/app/:appId/users/:userId/license` | Get a user's license |
+| GET | `/app/:appId/users/:userId/subscriptions` | List a user's subscriptions |
+
+See [Authentication](/api/authentication) for request and response details.

@@ -1,5 +1,5 @@
-import { createLogger, serializeError } from "./logger.js";
 import { decrypt, encrypt, maskSecret } from "./encryption.js";
+import { createLogger, serializeError } from "./logger.js";
 
 const log = createLogger("credentials");
 

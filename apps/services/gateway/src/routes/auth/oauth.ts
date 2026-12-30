@@ -25,6 +25,37 @@ import { inferAudience, log, safeAttrBoolean, safeAttrNumber, safeAttrString } f
 
 const oauthRoutes = new Hono();
 
+/** What /start carries through the provider to /callback. */
+interface GatewayState {
+	returnTo: string;
+	audience: "user" | "admin" | "app";
+	csrfNonce: string;
+	appId?: string;
+	deviceId?: string;
+	codeChallenge?: string;
+	codeChallengeMethod?: string;
+	priceId?: string;
+	promoCode?: string;
+}
+
+const stateSignature = (payload: string) =>
+	crypto.createHmac("sha256", env.SESSION_SECRET).update(`oauth-state:${payload}`).digest();
+
+function signState(state: Record<string, string>): string {
+	const payload = Buffer.from(JSON.stringify(state)).toString("base64url");
+	return `${payload}.${stateSignature(payload).toString("base64url")}`;
+}
+
+/** The state, or null unless this Gateway signed it. */
+function readState(value: string | undefined): GatewayState | null {
+	const [payload, signature] = (value ?? "").split(".");
+	if (!payload || !signature) return null;
+	const given = Buffer.from(signature, "base64url");
+	const expected = stateSignature(payload);
+	if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+	return JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as GatewayState;
+}
+
 /**
  * GET /v1/auth/start
  * Start OAuth flow - proxies to Core (S2S), which redirects to the OAuth provider.
@@ -93,12 +124,7 @@ oauthRoutes.get("/start", async (c: Context) => {
 	if (promoCode) {
 		statePayload["promoCode"] = promoCode;
 	}
-	const stateData = JSON.stringify(statePayload);
-	const encodedState = Buffer.from(stateData)
-		.toString("base64")
-		.replace(/\+/g, "-")
-		.replace(/\//g, "_")
-		.replace(/=/g, ".");
+	const encodedState = signState(statePayload);
 
 	// Build Core auth start URL - called S2S, Core returns a redirect to the OAuth provider
 	const coreAuthUrl = new URL(`${env.CORE_URL}/v1/auth/start`);
@@ -200,7 +226,8 @@ oauthRoutes.get("/callback/:provider", async (c: Context) => {
 		// Core returned an error
 		const body = await response.text();
 		log.error({ status: response.status, body, provider }, "Core auth callback returned non-redirect");
-		return c.json({ error: "Auth callback failed" }, 500);
+		// 400 is a missing, forged or expired state: the caller's fault, not a server failure.
+		return c.json({ error: "Auth callback failed" }, response.status === 400 ? 400 : 500);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error), provider }, "Auth callback proxy error");
 		return c.json({ error: "Auth callback failed" }, 500);
@@ -213,74 +240,25 @@ oauthRoutes.get("/callback/:provider", async (c: Context) => {
  */
 oauthRoutes.get("/callback", async (c: Context) => {
 	const code = c.req.query("code");
-	const state = c.req.query("state") || "/"; // return_to URL or encoded state
 	const error = c.req.query("error");
 
-	// Parse state to extract returnTo, audience and native-app context
-	let returnTo = "/";
-	let audience: "user" | "admin" | "app" = "user";
-	let stateAppId: string | undefined;
-	let stateDeviceId: string | undefined;
-	let stateCsrfNonce: string | undefined;
-	let stateCodeChallenge: string | undefined;
-	let stateCodeChallengeMethod: string | undefined;
-	let stateSessionTtlSeconds: number | undefined;
-	let statePriceId: string | undefined;
-	let statePromoCode: string | undefined;
-	try {
-		log.debug({ rawState: state }, "Decoding state parameter");
-		// Decode URL-safe base64 back to standard base64
-		const standardBase64 = state.replace(/-/g, "+").replace(/_/g, "/").replace(/\./g, "=");
-		const decodedState = Buffer.from(standardBase64, "base64").toString("utf-8");
-		const stateData = JSON.parse(decodedState) as {
-			returnTo?: string;
-			audience?: "user" | "admin" | "app";
-			appId?: string;
-			deviceId?: string;
-			csrfNonce?: string;
-			codeChallenge?: string;
-			codeChallengeMethod?: string;
-			sessionTtlSeconds?: string;
-			priceId?: string;
-			promoCode?: string;
-		};
-		returnTo = stateData.returnTo || "/";
-		audience = stateData.audience || "user";
-		stateAppId = stateData.appId;
-		stateDeviceId = stateData.deviceId;
-		stateCsrfNonce = stateData.csrfNonce;
-		stateCodeChallenge = stateData.codeChallenge;
-		stateCodeChallengeMethod = stateData.codeChallengeMethod ?? "S256";
-		stateSessionTtlSeconds = stateData.sessionTtlSeconds ? parseInt(stateData.sessionTtlSeconds, 10) : undefined;
-		statePriceId = stateData.priceId;
-		statePromoCode = stateData.promoCode;
-		log.info(
-			{
-				decodedState,
-				stateData,
-				returnTo,
-				audience,
-				rawState: state,
-			},
-			"Parsed state successfully",
+	// Only state this Gateway signed is read: returnTo decides where codes and errors are sent.
+	const state = readState(c.req.query("state"));
+	const audience = state?.audience ?? inferAudience(c);
+	const returnTo = state?.returnTo || "/";
+	const dashboardUrl =
+		audience === "admin"
+			? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
+			: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
+	const fail = (reason: string) =>
+		c.redirect(
+			state?.audience === "app"
+				? `${returnTo}?error=${encodeURIComponent(reason)}`
+				: `${dashboardUrl}/login?error=${encodeURIComponent(reason)}`,
 		);
-	} catch (parseError) {
-		// Fallback for old-style state (just a path string)
-		returnTo = state;
-		audience = inferAudience(c);
-		log.warn(
-			{
-				rawState: state,
-				parseError: parseError instanceof Error ? parseError.message : String(parseError),
-				fallbackAudience: audience,
-				fallbackReturnTo: returnTo,
-			},
-			"Failed to parse state, using fallback",
-		);
-	}
 
 	// CSRF nonce verification: the nonce set in the /start cookie must match
-	// the nonce embedded in the state. Skip for legacy state (no nonce in state).
+	// the nonce embedded in the state.
 	// Also clears the nonce cookie regardless of outcome to prevent reuse.
 	const nonceCookie = getCookie(c, OAUTH_NONCE_COOKIE);
 	const cookieDomainCb = env.COOKIE_DOMAIN;
@@ -294,48 +272,29 @@ oauthRoutes.get("/callback", async (c: Context) => {
 		maxAge: 0,
 		...(cookieDomainCb && cookieDomainCb !== "localhost" ? { domain: cookieDomainCb } : {}),
 	});
-	if (stateCsrfNonce) {
-		if (!nonceCookie || nonceCookie !== stateCsrfNonce) {
-			log.warn(
-				{ audience, hasNonceCookie: !!nonceCookie },
-				"OAuth CSRF nonce mismatch — possible CSRF or replay",
-			);
-			const dashboardUrl =
-				audience === "admin"
-					? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-					: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
-			if (audience === "app") return c.redirect(`${returnTo}?error=invalid_state`);
-			return c.redirect(`${dashboardUrl}/login?error=invalid_state`);
-		}
-	}
-
 	if (error) {
 		log.error({ err: serializeError(new Error(error)) }, "OAuth error:");
-		if (audience === "app") {
-			return c.redirect(`${returnTo}?error=${encodeURIComponent(error)}`);
-		}
-		// Redirect to dashboard with error
-		const dashboardUrl =
-			audience === "admin"
-				? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-				: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
-		return c.redirect(`${dashboardUrl}/login?error=${encodeURIComponent(error)}`);
+		return fail(error);
 	}
 
-	if (!code) {
-		if (audience === "app") {
-			return c.redirect(`${returnTo}?error=missing_code`);
-		}
-		const dashboardUrl =
-			audience === "admin"
-				? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-				: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
-		return c.redirect(`${dashboardUrl}/login?error=missing_code`);
+	if (!state || !nonceCookie || nonceCookie !== state.csrfNonce) {
+		log.warn(
+			{ audience, signedState: !!state, hasNonceCookie: !!nonceCookie },
+			"OAuth state rejected — possible CSRF or replay",
+		);
+		return fail("invalid_state");
 	}
+
+	if (!code) return fail("missing_code");
 
 	try {
-		// Exchange session ID with Core (S2S call)
-		// Note: Core's callback sends the session ID as "code" parameter
+		// Core's callback hands over its session under a single-use code.
+		const handedOver = await cache.getAndDelete<{ sessionId: string }>(`core-session:${code}`);
+		if (!handedOver) {
+			log.warn({ audience }, "Unknown, expired or used session code");
+			return fail("exchange_failed");
+		}
+		const coreSessionId = handedOver.sessionId;
 		const response = await pingpong(`${env.CORE_URL}/v1/auth/exchange`, {
 			method: "POST",
 			headers: {
@@ -343,7 +302,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 				"X-Nube-S2S-Token": env.S2S_SECRET,
 			},
 			body: {
-				sessionId: code, // Core passes session ID as "code" param
+				sessionId: coreSessionId,
 				...(audience === "admin" ? { audience: "admin" } : {}),
 			},
 		});
@@ -355,20 +314,12 @@ oauthRoutes.get("/callback", async (c: Context) => {
 				{
 					status: response.status,
 					errorData,
-					sessionId: code ? `${code.substring(0, 8)}...` : undefined,
 					audience,
 					err: serializeError(new Error(`Exchange failed: ${JSON.stringify(errorData)}`)),
 				},
 				"Code exchange failed",
 			);
-			if (audience === "app") {
-				return c.redirect(`${returnTo}?error=exchange_failed`);
-			}
-			const dashboardUrl =
-				audience === "admin"
-					? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-					: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
-			return c.redirect(`${dashboardUrl}/login?error=exchange_failed`);
+			return fail("exchange_failed");
 		}
 
 		// v1.4.0+: response.data is auto-parsed JSON
@@ -387,9 +338,9 @@ oauthRoutes.get("/callback", async (c: Context) => {
 		// NubeAuth has no knowledge of the calling app's domain logic.
 		// -----------------------------------------------------------------------
 		if (audience === "app") {
-			if (!stateAppId) {
+			if (!state.appId) {
 				log.error({ audience }, "App OAuth callback missing appId in state");
-				return c.redirect(`${returnTo}?error=missing_app_id`);
+				return fail("missing_app_id");
 			}
 
 			const appSessionToken = crypto.randomBytes(SESSION_ID_BYTES).toString("hex");
@@ -397,33 +348,36 @@ oauthRoutes.get("/callback", async (c: Context) => {
 				c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "unknown";
 			const userAgent = c.req.header("user-agent") || "unknown";
 			// TTL precedence: Core per-session > per-app security_settings default > global SESSION_TTL
-			let ttlSeconds = stateSessionTtlSeconds ?? SESSION_TTL;
+			let ttlSeconds = SESSION_TTL;
 			if (data.sessionTtlSeconds && data.sessionTtlSeconds > 0) {
 				ttlSeconds = data.sessionTtlSeconds;
 			}
 
-			await sessionStore.setAppSession(appSessionToken, data.userId, stateAppId, ttlSeconds, {
-				coreSessionId: code,
+			await sessionStore.setAppSession(appSessionToken, data.userId, state.appId, ttlSeconds, {
+				coreSessionId,
 				sessionType: "app",
 				createdAt: Date.now(),
 				lastActivityAt: Date.now(),
 				ipAddress,
 				userAgent,
-				...(stateDeviceId ? { deviceId: stateDeviceId } : {}),
+				...(state.deviceId ? { deviceId: state.deviceId } : {}),
 			});
 
 			// Issue a single-use exchange code. When a priceId is present we use a
 			// longer TTL so the code survives while the user completes checkout at
 			// the payment provider (which can take several minutes).
-			const hasPlanCheckout = !!statePriceId;
+			const hasPlanCheckout = !!state.priceId;
 			const exchangeCode = crypto.randomBytes(SESSION_ID_BYTES).toString("hex");
 			await cache.set(
 				`exchange:${exchangeCode}`,
 				{
 					sessionToken: appSessionToken,
-					appId: stateAppId,
-					...(stateCodeChallenge
-						? { codeChallenge: stateCodeChallenge, codeChallengeMethod: stateCodeChallengeMethod ?? "S256" }
+					appId: state.appId,
+					...(state.codeChallenge
+						? {
+								codeChallenge: state.codeChallenge,
+								codeChallengeMethod: state.codeChallengeMethod ?? "S256",
+							}
 						: {}),
 				},
 				hasPlanCheckout ? CHECKOUT_EXCHANGE_CODE_TTL : EXCHANGE_CODE_TTL,
@@ -440,17 +394,17 @@ oauthRoutes.get("/callback", async (c: Context) => {
 							"Content-Type": "application/json",
 							"X-Nube-S2S-Token": env.S2S_SECRET,
 							"X-Nube-User-Id": data.userId,
-							"X-Nube-Session-Id": code,
+							"X-Nube-Session-Id": coreSessionId,
 						},
 						body: {
-							appId: stateAppId,
+							appId: state.appId,
 							userId: data.userId,
-							priceId: statePriceId,
+							priceId: state.priceId,
 							customerEmail: data.email,
 							successUrl: `${returnTo}?code=${exchangeCode}&upgraded=true`,
 							cancelUrl: `${returnTo}?error=payment_cancelled`,
 							metadata: { source: "oauth_checkout" },
-							...(statePromoCode && { promoCode: statePromoCode }),
+							...(state.promoCode && { promoCode: state.promoCode }),
 						},
 					});
 
@@ -458,7 +412,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 						const checkoutData = checkoutResponse.data as { checkoutUrl?: string };
 						if (checkoutData.checkoutUrl) {
 							log.info(
-								{ userId: data.userId, appId: stateAppId, priceId: statePriceId },
+								{ userId: data.userId, appId: state.appId, priceId: state.priceId },
 								"OAuth+checkout: redirecting to payment provider",
 							);
 							return c.redirect(checkoutData.checkoutUrl);
@@ -468,7 +422,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 					log.warn(
 						{
 							userId: data.userId,
-							priceId: statePriceId,
+							priceId: state.priceId,
 							status: checkoutResponse.status,
 							body: checkoutResponse.data,
 						},
@@ -482,7 +436,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 				}
 			}
 
-			log.info({ userId: data.userId, appId: stateAppId }, "App OAuth complete — delivering exchange code");
+			log.info({ userId: data.userId, appId: state.appId }, "App OAuth complete — delivering exchange code");
 			return c.redirect(`${returnTo}?code=${exchangeCode}`);
 		}
 
@@ -515,7 +469,7 @@ oauthRoutes.get("/callback", async (c: Context) => {
 			appId,
 			ttlSeconds,
 			{
-				coreSessionId: code, // Store Core session in metadata
+				coreSessionId, // Store Core session in metadata
 				csrfToken, // Store CSRF token for validation
 				sessionType: audience, // Track session type for security
 				createdAt: Date.now(), // Track creation time for inactivity checks
@@ -570,10 +524,6 @@ oauthRoutes.get("/callback", async (c: Context) => {
 		});
 
 		// Redirect to appropriate dashboard
-		const dashboardUrl =
-			audience === "admin"
-				? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-				: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
 		const redirectUrl = returnTo.startsWith("/") ? `${dashboardUrl}${returnTo}` : dashboardUrl;
 
 		log.info(
@@ -594,11 +544,6 @@ oauthRoutes.get("/callback", async (c: Context) => {
 			{ err: serializeError(error as Error), stack: error instanceof Error ? error.stack : undefined },
 			"Auth callback error:",
 		);
-		const audience = inferAudience(c);
-		const dashboardUrl =
-			audience === "admin"
-				? (env.ADMIN_DASHBOARD_URL ?? "http://localhost:5174")
-				: (env.USER_DASHBOARD_URL ?? "http://localhost:5173");
 		return c.redirect(`${dashboardUrl}/login?error=internal_error`);
 	}
 });

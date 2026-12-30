@@ -201,7 +201,8 @@ edgeRoutes.post("/apps/:appId/users/provision", async (c: Context) => {
 			user = await userQueries.create(db, {
 				public_id: createId("user"),
 				primary_email: body.email.toLowerCase(),
-				primary_email_verified: true,
+				// The app vouches for this address, the user hasn't shown it is theirs. Signing in does that.
+				primary_email_verified: false,
 				name: body.name ?? null,
 				avatar_url: body.avatarUrl ?? null,
 			});
@@ -525,8 +526,16 @@ edgeRoutes.post("/apps/:appId/users/:userId/subscriptions/:subscriptionId/resume
 edgeRoutes.get("/apps/:appId/users/:userId", async (c: Context) => {
 	const userPublicId = requiredParam(c, "userId");
 	if (!idPatterns.user.test(userPublicId)) return c.json({ error: "Invalid userId" }, 400);
-	const user = await userQueries.findByPublicId(getDb(), userPublicId);
-	if (!user) return c.json({ error: "User not found" }, 404);
+	const db = getDb();
+	const app = await loadApp(requiredParam(c, "appId"));
+	const user = await userQueries.findByPublicId(db, userPublicId);
+	// An app reads only its own users: people who signed in to it, or hold a license in it.
+	const isAppUser =
+		app &&
+		user &&
+		((await appUserQueries.exists(db, app.id, user.id)) ||
+			(await licenseQueries.findByUserAndApp(db, user.id, app.id)));
+	if (!user || !isAppUser) return c.json({ error: "User not found" }, 404);
 	return c.json({
 		userId: user.public_id,
 		email: user.primary_email,

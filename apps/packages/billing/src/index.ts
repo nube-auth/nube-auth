@@ -21,6 +21,8 @@ export * from "./services/provider-adapter-for-config.js";
 export * from "./services/provider-selector.js";
 // Purchases service
 export * from "./services/purchases.js";
+
+export * from "./services/refunds.js";
 // Webhook handler (entry point for workers)
 export * from "./services/webhook-handler.js";
 // Webhook logging

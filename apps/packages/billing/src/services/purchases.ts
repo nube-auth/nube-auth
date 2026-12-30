@@ -6,13 +6,14 @@
 
 import { forgetUserAppCache } from "@nube-auth/cache";
 import type { Database } from "@nube-auth/db";
-import { eq, priceQueries, promotionCodeQueries, promotionQueries, purchaseQueries, sql } from "@nube-auth/db";
+import { and, eq, priceQueries, promotionCodeQueries, promotionQueries, purchaseQueries, sql } from "@nube-auth/db";
 import {
 	apps,
 	license_history,
 	licenses,
 	payment_transactions,
 	plans,
+	prices,
 	promotion_redemptions,
 	purchases,
 	subscriptions,
@@ -31,6 +32,39 @@ interface CreatePurchaseParams {
 }
 
 /**
+ * What a renewal is for. Stripe's renewal invoices don't carry the checkout's metadata, but the
+ * subscription they name was recorded when it started.
+ */
+async function metadataOfSubscription(
+	db: Database,
+	providerConfigId: number,
+	subscriptionId: string | undefined,
+): Promise<Record<string, string> | undefined> {
+	if (!subscriptionId) return undefined;
+	const [row] = await db
+		.select({
+			appId: apps.public_id,
+			userId: users.public_id,
+			planId: plans.public_id,
+			priceId: prices.public_id,
+			interval: subscriptions.billing_interval,
+		})
+		.from(subscriptions)
+		.innerJoin(apps, eq(apps.id, subscriptions.app_id))
+		.innerJoin(users, eq(users.id, subscriptions.user_id))
+		.innerJoin(prices, eq(prices.id, subscriptions.price_id))
+		.innerJoin(plans, eq(plans.id, prices.plan_id))
+		.where(
+			and(
+				eq(subscriptions.provider_config_id, providerConfigId),
+				eq(subscriptions.provider_subscription_id, subscriptionId),
+			),
+		)
+		.limit(1);
+	return row;
+}
+
+/**
  * Create all purchase-related records in database
  */
 export async function createPurchaseRecords(db: Database, params: CreatePurchaseParams): Promise<void> {
@@ -38,11 +72,14 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		const { paymentDetails, providerConfigId, provider } = params;
 
 		// Extract app, user, and plan IDs from metadata
-		const appPublicId = paymentDetails.metadata?.["appId"] as string | undefined;
-		const userPublicId = paymentDetails.metadata?.["userId"] as string | undefined;
-		const planPublicId = paymentDetails.metadata?.["planId"] as string | undefined;
-		const pricePublicId = paymentDetails.metadata?.["priceId"] as string | undefined;
-		const interval = paymentDetails.metadata?.["interval"] as string | undefined; // 'month' | 'year' | 'one_time'
+		const metadata = paymentDetails.metadata?.["appId"]
+			? paymentDetails.metadata
+			: await metadataOfSubscription(db, providerConfigId, paymentDetails.subscriptionId);
+		const appPublicId = metadata?.["appId"];
+		const userPublicId = metadata?.["userId"];
+		const planPublicId = metadata?.["planId"];
+		const pricePublicId = metadata?.["priceId"];
+		const interval = metadata?.["interval"]; // 'month' | 'year' | 'one_time'
 
 		if (!appPublicId || !userPublicId || !planPublicId) {
 			log.error({ metadata: paymentDetails.metadata }, "Missing required metadata (appId, userId, or planId)");
@@ -52,11 +89,17 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		// Get app internal ID
 		const app = await db.query.apps.findFirst({
 			where: eq(apps.public_id, appPublicId),
-			columns: { id: true, multiple_licenses: true },
+			columns: { id: true, project_id: true, multiple_licenses: true },
+		});
+		const providerConfig = await db.query.payment_provider_configs.findFirst({
+			where: (config, { eq: eqCol }) => eqCol(config.id, providerConfigId),
+			columns: { project_id: true },
 		});
 
-		if (!app) {
-			log.error({ appPublicId }, "App not found");
+		// The signature proves only which project's payment account sent this. The metadata is
+		// whatever that account's owner wrote, so it may name only that project's own apps.
+		if (!app || app.project_id !== providerConfig?.project_id) {
+			log.error({ appPublicId, providerConfigId }, "App not found in the payment account's project");
 			throw new Error("App not found");
 		}
 
@@ -74,10 +117,10 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		// Get plan internal ID
 		const plan = await db.query.plans.findFirst({
 			where: eq(plans.public_id, planPublicId),
-			columns: { id: true },
+			columns: { id: true, app_id: true },
 		});
 
-		if (!plan) {
+		if (!plan || plan.app_id !== app.id) {
 			log.error({ planPublicId }, "Plan not found");
 			throw new Error("Plan not found");
 		}
@@ -89,6 +132,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			| {
 					id: number;
 					public_id: string;
+					app_id: number;
 					interval: string | null;
 					amount_cents: number;
 					currency: string;
@@ -107,6 +151,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				columns: {
 					id: true,
 					public_id: true,
+					app_id: true,
 					interval: true,
 					amount_cents: true,
 					currency: true,
@@ -117,7 +162,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			});
 		}
 
-		if (!price) {
+		if (!price || price.app_id !== app.id) {
 			throw new Error("Price not found for plan and provider");
 		}
 
@@ -171,6 +216,12 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		const existingPurchase = pendingPurchaseId
 			? await purchaseQueries.findByPublicId(db, pendingPurchaseId)
 			: undefined;
+		if (
+			existingPurchase &&
+			(existingPurchase.app_id !== app.id || existingPurchase.provider_config_id !== providerConfigId)
+		) {
+			throw new Error("Purchase belongs to another app or payment account");
+		}
 
 		if (existingPurchase) {
 			// Update the pending record created at checkout time

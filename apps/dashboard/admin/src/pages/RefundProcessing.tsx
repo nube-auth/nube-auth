@@ -24,6 +24,7 @@ import { Link } from "react-router-dom";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { useBillingPurchases, useBillingRefunds, useCreateRefund } from "../hooks/api";
+import { providerLabel, providerOptions } from "../lib/providers";
 
 export function RefundProcessingPage() {
 	const [activeTab, setActiveTab] = useState<"refunds" | "create">("refunds");
@@ -64,7 +65,7 @@ export function RefundProcessingPage() {
 		try {
 			await createRefundMutation.mutateAsync({
 				purchase_id: refundForm.purchase_id,
-				amount,
+				amount: Math.round(amount * 100), // The API takes minor units
 				reason: refundForm.reason,
 			});
 			showToast("Refund created successfully", "success");
@@ -96,10 +97,10 @@ export function RefundProcessingPage() {
 	};
 
 	const handleProviderBadge = (provider: string) => {
-		const variant = provider === "lemon_squeezy" ? "success" : "info";
+		const variant = provider === "lemonsqueezy" ? "success" : "info";
 		return (
 			<Chip variant={variant} size="sm">
-				{provider === "lemon_squeezy" ? "LemonSqueezy" : "Paddle"}
+				{providerLabel(provider)}
 			</Chip>
 		);
 	};
@@ -267,11 +268,7 @@ export function RefundProcessingPage() {
 								value={filters.provider}
 								onChange={(value) => setFilters({ ...filters, provider: value, offset: 0 })}
 								placeholder="All Providers"
-								options={[
-									{ value: "", label: "All Providers" },
-									{ value: "lemon_squeezy", label: "LemonSqueezy" },
-									{ value: "paddle", label: "Paddle" },
-								]}
+								options={[{ value: "", label: "All Providers" }, ...providerOptions]}
 							/>
 						</div>
 

@@ -134,4 +134,30 @@ describe("outbound webhooks", () => {
 		expect(log?.status).toBe("failed");
 		expect(log?.error_message).toMatch(/blocked address/);
 	});
+
+	it("stops reading an endpoint's answer once it has enough for the log", async () => {
+		const app = await seedApp();
+		const hook = await addWebhook(app.id, "https://endless.example.test/hook", ["*"], "secret-a");
+		fakeNetwork(() => 200);
+		let chunks = 0;
+		vi.spyOn(outboundDeps, "fetch").mockImplementation(
+			async () =>
+				new Response(
+					new ReadableStream({
+						pull(controller) {
+							chunks++;
+							controller.enqueue(new TextEncoder().encode("x".repeat(600)));
+						},
+					}),
+				),
+		);
+		await fanOut(app.id, "user.registered", "OWL0payload04");
+		const [log] = await db()
+			.select()
+			.from(outbound_webhook_logs)
+			.where(eq(outbound_webhook_logs.webhook_id, hook.id));
+		expect(log?.status).toBe("success");
+		expect(log?.response_body).toHaveLength(1024);
+		expect(chunks).toBeLessThan(10);
+	});
 });

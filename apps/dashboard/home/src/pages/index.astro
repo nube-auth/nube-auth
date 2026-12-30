@@ -1,22 +1,16 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import Nav from '../components/Nav.astro';
-import Footer from '../components/Footer.astro';
-import Hero from '../sections/Hero.astro';
-import Surfaces from '../sections/Surfaces.astro';
-import Features from '../sections/Features.astro';
-import HowItWorks from '../sections/HowItWorks.astro';
+import Answers from '../sections/Answers.astro';
 import CTA from '../sections/CTA.astro';
+import Hero from '../sections/Hero.astro';
+import Integrate from '../sections/Integrate.astro';
+import Places from '../sections/Places.astro';
 ---
 
-<Layout title="NubeAuth · Sign-in, sessions, and licensing for SaaS apps">
-  <Nav />
-  <main>
-    <Hero />
-    <Surfaces />
-    <Features />
-    <HowItWorks />
-    <CTA />
-  </main>
-  <Footer />
+<Layout title="NubeAuth: sign-in, sessions and licensing for your apps">
+  <Hero />
+  <Answers />
+  <Integrate />
+  <Places />
+  <CTA />
 </Layout>

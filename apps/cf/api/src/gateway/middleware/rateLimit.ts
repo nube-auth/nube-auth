@@ -21,9 +21,12 @@ function getClientIp(c: Context): string {
 	return c.req.header("cf-connecting-ip") ?? "127.0.0.1";
 }
 
-function skip(c: Context): boolean {
-	// As before: off in development, and for trusted app backends (valid X-Nube-App-Secret).
-	return env.IS_DEVELOPMENT || Boolean(c.get("trustedBackend"));
+/**
+ * A backend that sent its app's secret speaks for many users from one address, so it is counted per
+ * app and gets more room. It is still counted: a leaked secret must not allow endless guessing.
+ */
+function trustedApp(c: Context): string | undefined {
+	return c.get("trustedBackend") ? (c.get("appId") as string | undefined) : undefined;
 }
 
 function tooMany(c: Context, retryAfter: number) {
@@ -38,17 +41,27 @@ function tooMany(c: Context, retryAfter: number) {
 	);
 }
 
-/** Exact fixed-window limit kept in D1: maxRequests per IP and path per windowSeconds. */
-export function d1RateLimit(options: { maxRequests: number; windowSeconds: number; keyPrefix: string }) {
-	const { maxRequests, windowSeconds, keyPrefix } = options;
+/** Exact fixed-window limit kept in D1: maxRequests per caller and path per windowSeconds. */
+export function d1RateLimit(options: {
+	maxRequests: number;
+	trustedMaxRequests: number;
+	windowSeconds: number;
+	keyPrefix: string;
+}) {
+	const { windowSeconds, keyPrefix } = options;
 	return createMiddleware(async (c: Context, next: Next): Promise<Response | undefined> => {
-		if (skip(c)) {
+		if (env.IS_DEVELOPMENT) {
 			await next();
 			return;
 		}
 		const path = c.req.path;
+		const appId = trustedApp(c);
+		const maxRequests = appId ? options.trustedMaxRequests : options.maxRequests;
 		try {
-			const { count, resetAt } = await hitCounter(`${keyPrefix}:${getClientIp(c)}:${path}`, windowSeconds);
+			const { count, resetAt } = await hitCounter(
+				`${keyPrefix}:${appId ? `app:${appId}` : getClientIp(c)}:${path}`,
+				windowSeconds,
+			);
 			const retryAfter = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
 			c.header("X-Nube-RateLimit-Limit", maxRequests.toString());
 			c.header("X-Nube-RateLimit-Remaining", Math.max(0, maxRequests - count).toString());
@@ -72,16 +85,22 @@ export function d1RateLimit(options: { maxRequests: number; windowSeconds: numbe
 
 type BindingName = "API_RATE_LIMIT" | "PUBLIC_RATE_LIMIT";
 
-/** Per-minute limit on a Workers rate-limit binding, keyed by IP and path. */
-export function bindingRateLimit(binding: BindingName, maxRequests: number) {
+const BINDING_LIMITS: Record<BindingName, number> = { API_RATE_LIMIT: 100, PUBLIC_RATE_LIMIT: 1000 };
+
+/** Per-minute limit on a Workers rate-limit binding, keyed by caller and path. */
+export function bindingRateLimit(preset: BindingName) {
 	return createMiddleware<{ Bindings: Env }>(async (c, next): Promise<Response | undefined> => {
-		if (skip(c)) {
+		if (env.IS_DEVELOPMENT) {
 			await next();
 			return;
 		}
-		c.header("X-Nube-RateLimit-Limit", maxRequests.toString());
+		const appId = trustedApp(c);
+		const binding = appId ? "PUBLIC_RATE_LIMIT" : preset;
+		c.header("X-Nube-RateLimit-Limit", BINDING_LIMITS[binding].toString());
 		try {
-			const { success } = await c.env[binding].limit({ key: `${getClientIp(c)}:${c.req.path}` });
+			const { success } = await c.env[binding].limit({
+				key: `${appId ? `app:${appId}` : getClientIp(c)}:${c.req.path}`,
+			});
 			if (!success) {
 				log.warn({ path: c.req.path, binding }, "Rate limit exceeded");
 				return tooMany(c, 60);
@@ -94,12 +113,12 @@ export function bindingRateLimit(binding: BindingName, maxRequests: number) {
 	});
 }
 
-/** The same presets as before. The limits in cloudflare.config.ts must match maxRequests here. */
+/** The same presets as before. The limits in cloudflare.config.ts must match BINDING_LIMITS. */
 export const rateLimitPresets = {
-	/** 10 requests per 5 minutes per IP and path. */
-	auth: d1RateLimit({ maxRequests: 10, windowSeconds: 300, keyPrefix: "rate-limit:auth" }),
+	/** 10 requests per 5 minutes per IP and path, or 1000 per app for its own backend. */
+	auth: d1RateLimit({ maxRequests: 10, trustedMaxRequests: 1000, windowSeconds: 300, keyPrefix: "rate-limit:auth" }),
 	/** 100 requests per minute per IP and path. */
-	api: bindingRateLimit("API_RATE_LIMIT", 100),
+	api: bindingRateLimit("API_RATE_LIMIT"),
 	/** 1000 requests per minute per IP and path. */
-	public: bindingRateLimit("PUBLIC_RATE_LIMIT", 1000),
+	public: bindingRateLimit("PUBLIC_RATE_LIMIT"),
 };

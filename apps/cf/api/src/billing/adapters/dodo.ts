@@ -239,6 +239,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 			amount: Number(data["amount"] ?? 0),
 			currency: String(data["currency"] ?? "usd").toLowerCase(),
 			status: "refunded",
+			partialRefund: data["is_partial"] === true,
 			customerId: customer?.customer_id ?? "",
 			customerEmail: customer?.email ?? "",
 			metadata: { ...metadata, refundId: String(data["refund_id"] ?? "") },
@@ -469,10 +470,23 @@ export class DodoAdapter implements PaymentProviderAdapter {
 	 */
 	async createRefund(params: CreateRefundParams): Promise<RefundResult> {
 		try {
-			const refund = await this.client.refunds.create({
-				payment_id: params.paymentId,
-				...(params.reason ? { reason: params.reason } : {}),
-			});
+			// Dodo refunds part of a payment by item, and a checkout here only ever sells one.
+			let items: { item_id: string; amount: number }[] | undefined;
+			if (params.amount) {
+				const payment = await this.client.payments.retrieve(params.paymentId);
+				const productId = payment.product_cart?.[0]?.product_id;
+				if (!productId) throw new Error("Dodo payment has no product to refund part of");
+				items = [{ item_id: productId, amount: params.amount }];
+			}
+
+			const refund = await this.client.refunds.create(
+				{
+					payment_id: params.paymentId,
+					...(items ? { items } : {}),
+					...(params.reason ? { reason: params.reason } : {}),
+				},
+				params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+			);
 
 			this.log.info({ refundId: refund.refund_id, paymentId: params.paymentId }, "Dodo refund created");
 

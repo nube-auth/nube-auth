@@ -19,6 +19,19 @@ import type {
 	WebhookEvent,
 } from "./types.js";
 
+type StripeRef = string | { id: string } | null | undefined;
+
+const refId = (ref: StripeRef): string | undefined => (typeof ref === "string" ? ref : ref?.id);
+
+/**
+ * Webhook payloads follow the API version of the merchant's account, not the one this SDK asks for.
+ * Accounts older than 2025-03-31 still name the payment and the subscription on the invoice itself.
+ */
+type InvoicePayload = Stripe.Invoice & { payment_intent?: StripeRef; subscription?: StripeRef };
+
+const invoiceSubscriptionId = (invoice: InvoicePayload): string | undefined =>
+	refId(invoice.subscription ?? invoice.parent?.subscription_details?.subscription);
+
 export class StripeAdapter implements PaymentProviderAdapter {
 	private stripe: Stripe;
 	private webhookSecret: string;
@@ -26,7 +39,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 
 	constructor(credentials: StripeCredentials) {
 		this.stripe = new Stripe(credentials.secretKey, {
-			apiVersion: "2025-02-24.acacia",
+			apiVersion: "2026-12-16.endive",
 			typescript: true,
 		});
 		this.webhookSecret = credentials.webhookSecret;
@@ -133,6 +146,27 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	}
 
 	/**
+	 * The payment intent of an invoice. Refunds arrive under it, so transactions are recorded under it too.
+	 */
+	private async invoicePaymentId(invoice: Pick<InvoicePayload, "id" | "payment_intent">): Promise<string> {
+		const named = refId(invoice.payment_intent);
+		if (named) return named;
+
+		try {
+			const { payments } = await this.stripe.invoices.retrieve(invoice.id, { expand: ["payments"] });
+			const payment = payments?.data.find((p) => p.is_default) ?? payments?.data[0];
+			return refId(payment?.payment.payment_intent) ?? invoice.id;
+		} catch (error) {
+			// Losing the renewal would be worse than recording it under the invoice.
+			this.log.warn(
+				{ err: serializeError(error as Error), invoiceId: invoice.id },
+				"Could not look up the payment of an invoice",
+			);
+			return invoice.id;
+		}
+	}
+
+	/**
 	 * Extract payment details from webhook event
 	 */
 	async extractPaymentDetails(event: WebhookEvent): Promise<PaymentDetails | null> {
@@ -146,11 +180,11 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					expand: ["line_items", "subscription"],
 				});
 
-				// payment_intent can be a string ID, an expanded object, or null (e.g. free trials)
+				// A subscription checkout has no payment intent of its own: its first invoice does.
+				const invoiceId = refId(fullSession.invoice);
 				const paymentIntentId =
-					typeof fullSession.payment_intent === "string"
-						? fullSession.payment_intent
-						: ((fullSession.payment_intent as { id?: string } | null)?.id ?? fullSession.id);
+					refId(fullSession.payment_intent) ??
+					(invoiceId ? await this.invoicePaymentId({ id: invoiceId }) : fullSession.id);
 
 				const result: PaymentDetails = {
 					transactionId: paymentIntentId,
@@ -165,9 +199,9 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					result.metadata = fullSession.metadata as Record<string, string>;
 				}
 
-				if (fullSession.subscription) {
-					result.subscriptionId = fullSession.subscription as string;
-				}
+				// Expanded above, so this is the whole subscription rather than its ID.
+				const subscriptionId = refId(fullSession.subscription);
+				if (subscriptionId) result.subscriptionId = subscriptionId;
 
 				this.log.info(
 					{
@@ -183,12 +217,11 @@ export class StripeAdapter implements PaymentProviderAdapter {
 
 			// Handle invoice.payment_succeeded (for subscription renewals)
 			if (event.type === "invoice.payment_succeeded") {
-				const invoice = event.data as Stripe.Invoice;
+				const invoice = event.data as InvoicePayload;
+				// The first invoice of a subscription is recorded by checkout.session.completed.
+				if (invoice.billing_reason === "subscription_create") return null;
 
-				const invoicePaymentIntentId =
-					typeof invoice.payment_intent === "string"
-						? invoice.payment_intent
-						: ((invoice.payment_intent as { id?: string } | null)?.id ?? invoice.id);
+				const invoicePaymentIntentId = await this.invoicePaymentId(invoice);
 
 				const result: PaymentDetails = {
 					transactionId: invoicePaymentIntentId,
@@ -203,9 +236,8 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					result.metadata = invoice.metadata as Record<string, string>;
 				}
 
-				if (invoice.subscription) {
-					result.subscriptionId = invoice.subscription as string;
-				}
+				const subscriptionId = invoiceSubscriptionId(invoice);
+				if (subscriptionId) result.subscriptionId = subscriptionId;
 
 				this.log.info(
 					{
@@ -249,12 +281,9 @@ export class StripeAdapter implements PaymentProviderAdapter {
 
 			// Handle invoice.payment_failed (failed payment)
 			if (event.type === "invoice.payment_failed") {
-				const invoice = event.data as Stripe.Invoice;
+				const invoice = event.data as InvoicePayload;
 
-				const failedInvoicePaymentIntentId =
-					typeof invoice.payment_intent === "string"
-						? invoice.payment_intent
-						: ((invoice.payment_intent as { id?: string } | null)?.id ?? invoice.id);
+				const failedInvoicePaymentIntentId = await this.invoicePaymentId(invoice);
 
 				const result: PaymentDetails = {
 					transactionId: failedInvoicePaymentIntentId,
@@ -269,9 +298,8 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					result.metadata = invoice.metadata as Record<string, string>;
 				}
 
-				if (invoice.subscription) {
-					result.subscriptionId = invoice.subscription as string;
-				}
+				const subscriptionId = invoiceSubscriptionId(invoice);
+				if (subscriptionId) result.subscriptionId = subscriptionId;
 
 				this.log.warn(
 					{
@@ -300,6 +328,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					amount: charge.amount_refunded || 0, // Minor units — do NOT divide
 					currency: charge.currency,
 					status: "refunded",
+					partialRefund: !charge.refunded,
 					customerId: charge.customer as string,
 					customerEmail: charge.billing_details?.email || "",
 				};
@@ -407,12 +436,14 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	async getSubscription(subscriptionId: string): Promise<SubscriptionDetails | null> {
 		try {
 			const subscription = await this.stripe.subscriptions.retrieve(subscriptionId);
+			const [item] = subscription.items.data; // Checkout only ever sells one price per subscription
+			if (!item) throw new Error("Stripe subscription has no items");
 
 			return {
 				subscriptionId: subscription.id,
 				status: this.mapStripeStatus(subscription.status),
-				currentPeriodStart: new Date(subscription.current_period_start * 1000),
-				currentPeriodEnd: new Date(subscription.current_period_end * 1000),
+				currentPeriodStart: new Date(item.current_period_start * 1000),
+				currentPeriodEnd: new Date(item.current_period_end * 1000),
 				cancelAtPeriodEnd: subscription.cancel_at_period_end,
 			};
 		} catch (error) {
@@ -581,13 +612,25 @@ export class StripeAdapter implements PaymentProviderAdapter {
 		}
 	}
 
+	/** Subscription payments used to be recorded under their checkout session or invoice. */
+	private async paymentIntentOf(paymentId: string): Promise<string> {
+		if (paymentId.startsWith("in_")) return this.invoicePaymentId({ id: paymentId });
+		if (!paymentId.startsWith("cs_")) return paymentId;
+		const session = await this.stripe.checkout.sessions.retrieve(paymentId);
+		const invoiceId = refId(session.invoice);
+		return refId(session.payment_intent) ?? (invoiceId ? this.invoicePaymentId({ id: invoiceId }) : paymentId);
+	}
+
 	async createRefund(params: CreateRefundParams): Promise<RefundResult> {
 		try {
-			const refund = await this.stripe.refunds.create({
-				payment_intent: params.paymentId,
-				...(params.amount ? { amount: params.amount } : {}),
-				...(params.reason ? { reason: "requested_by_customer" as const } : {}),
-			});
+			const refund = await this.stripe.refunds.create(
+				{
+					payment_intent: await this.paymentIntentOf(params.paymentId),
+					...(params.amount ? { amount: params.amount } : {}),
+					...(params.reason ? { reason: "requested_by_customer" as const } : {}),
+				},
+				params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+			);
 
 			return {
 				refundId: refund.id,

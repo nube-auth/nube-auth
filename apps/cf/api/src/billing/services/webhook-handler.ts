@@ -123,7 +123,6 @@ export async function processWebhook(params: WebhookProcessingParams): Promise<b
 
 			await WebhookLoggingService.markProcessingStarted(webhookLogId ?? 0, {
 				eventType: event.type,
-				eventId: event.id,
 				metadata: {
 					stage: "verified",
 					providerConfigId: providerConfig.public_id,
@@ -132,7 +131,11 @@ export async function processWebhook(params: WebhookProcessingParams): Promise<b
 
 			// Idempotency check — skip if already processed
 			if (event.id) {
-				const alreadyProcessed = await WebhookLoggingService.isEventProcessed(params.provider, event.id);
+				const alreadyProcessed = await WebhookLoggingService.isEventProcessed(
+					params.provider,
+					event.id,
+					providerConfig.public_id,
+				);
 				if (alreadyProcessed) {
 					log.info(
 						{ eventId: event.id, provider: params.provider },

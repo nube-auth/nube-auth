@@ -167,7 +167,7 @@ export function AutocompleteCollection({ ...props }: React.ComponentProps<typeof
 	return <BaseAutocomplete.Collection data-slot="autocomplete-collection" {...props} />;
 }
 
-export function AutocompleteRow({ className, ...props }: React.ComponentProps<typeof BaseAutocomplete.Row>) {
+export function AutocompleteRow({ className, ...props }: React.ComponentProps<"div">) {
 	return <div data-slot="autocomplete-row" {...props} className={cn(className)} />;
 }
 

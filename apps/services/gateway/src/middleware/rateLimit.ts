@@ -17,6 +17,9 @@ export interface RateLimitOptions {
 	identifier?: (c: Context) => string | Promise<string>;
 }
 
+/** Requests per window and path for an app's own backend. */
+const TRUSTED_MAX_REQUESTS = 1000;
+
 /**
  * Rate limiting middleware using Redis sliding window
  *
@@ -28,7 +31,7 @@ export interface RateLimitOptions {
  * }));
  */
 export function rateLimitMiddleware(options: RateLimitOptions) {
-	const { maxRequests, windowSeconds, keyPrefix = "rate-limit", identifier } = options;
+	const { windowSeconds, keyPrefix = "rate-limit", identifier } = options;
 
 	return createMiddleware(async (c: Context, next: Next): Promise<Response | undefined> => {
 		// Skip rate limiting in development
@@ -37,15 +40,15 @@ export function rateLimitMiddleware(options: RateLimitOptions) {
 			return;
 		}
 
-		// Skip rate limiting for trusted app backends (valid X-Nube-App-Secret)
-		if (c.get("trustedBackend")) {
-			await next();
-			return;
-		}
+		// A backend that sent its app's secret speaks for many users from one address, so it is
+		// counted per app and gets more room. It is still counted: a leaked secret must not allow
+		// endless guessing.
+		const appId = c.get("trustedBackend") ? (c.get("appId") as string | undefined) : undefined;
+		const maxRequests = appId ? Math.max(options.maxRequests, TRUSTED_MAX_REQUESTS) : options.maxRequests;
 
 		try {
 			// Get identifier (IP address by default)
-			const id = identifier ? await identifier(c) : getClientIp(c);
+			const id = appId ? `app:${appId}` : identifier ? await identifier(c) : getClientIp(c);
 
 			if (!id) {
 				log.warn("No identifier found for rate limiting, allowing request");

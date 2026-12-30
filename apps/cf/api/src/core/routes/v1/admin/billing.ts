@@ -1,6 +1,7 @@
-import { createId, serializeError } from "@nube-auth/shared";
+import { serializeError } from "@nube-auth/shared";
 import { Hono } from "hono";
 import { z } from "zod";
+import { providerEventId, RefundError, refundPurchase } from "../../../../billing/index.ts";
 import {
 	and,
 	appQueries,
@@ -113,7 +114,7 @@ function formatWebhookLog(wh: {
 		id: wh.public_id,
 		provider: wh.provider,
 		event_type: wh.event_type,
-		event_id: wh.event_id,
+		event_id: providerEventId(wh.event_id),
 		status: wh.status,
 		ip_address: wh.ip_address,
 		processing_duration_ms: wh.processing_duration_ms,
@@ -192,13 +193,13 @@ function formatRefund(
 	};
 }
 
-function parsePagination(query: Record<string, string>) {
+function parsePagination(query: Record<string, string | undefined>) {
 	const limit = Math.min(Math.max(Number(query["limit"]) || 20, 1), 100);
 	const offset = Math.max(Number(query["offset"]) || 0, 0);
 	return { limit, offset };
 }
 
-function parseDateFilters(query: Record<string, string>) {
+function parseDateFilters(query: Record<string, string | undefined>) {
 	const startDate = query["start_date"] ? new Date(query["start_date"]) : undefined;
 	const endDate = query["end_date"] ? new Date(query["end_date"]) : undefined;
 	return { startDate, endDate };
@@ -670,41 +671,14 @@ billingRouter.post("/refunds", async (c) => {
 			return c.json({ error: "Purchase not found" }, 404);
 		}
 
-		if (purchase.status !== "completed") {
-			return c.json({ error: "Can only refund completed purchases" }, 400);
-		}
-
-		// Get provider config for provider name
-		const providerConfig = await paymentProviderConfigQueries.findByInternalId_(db, purchase.provider_config_id);
-		if (!providerConfig) {
-			return c.json({ error: "Provider configuration not found" }, 500);
-		}
-
-		// Find original transaction for this purchase
-		const purchaseTxs = await paymentTransactionQueries.findByPurchaseId(db, purchase.id);
-		const originalTx = purchaseTxs.find((t) => t.type === "purchase" && t.status === "success");
-
-		// Create refund transaction record
-		const refundTx = await paymentTransactionQueries.create(db, {
-			public_id: createId("paymentTransaction"),
-			purchase_id: purchase.id,
-			license_id: originalTx?.license_id ?? 0,
-			provider_config_id: purchase.provider_config_id,
-			provider: providerConfig.provider,
-			provider_transaction_id: `refund_${createId("paymentTransaction")}`,
-			type: "refund",
-			status: "pending",
-			amount_cents: amount,
-			currency: originalTx?.currency ?? "usd",
-			description: reason,
-			transaction_date: new Date(),
-		});
+		const refundTx = await refundPurchase(db, purchase, { amountCents: amount, reason });
 
 		return c.json({ refund: formatRefund(refundTx, { purchase }) }, 201);
 	} catch (error) {
 		if (error instanceof z.ZodError) {
 			return c.json({ error: "Invalid request", details: error.issues }, 400);
 		}
+		if (error instanceof RefundError) return c.json({ error: error.message }, error.status);
 		log.error({ err: serializeError(error as Error) }, "Failed to create refund");
 		return c.json({ error: "Failed to create refund" }, 500);
 	}

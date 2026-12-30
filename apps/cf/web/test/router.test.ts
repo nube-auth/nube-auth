@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { withScriptHashes } from "../scripts/script-hashes.mjs";
 import { handle, routeHost } from "../src/router.ts";
 
 // A stand-in for the assets binding with htmlHandling "none": exact paths only.
@@ -9,7 +10,8 @@ const FILES: Record<string, string> = {
 	"/home/404.html": "<html><head></head><body>home not found</body></html>",
 	"/home/_astro/app.abc12345.js": "console.log('home')",
 	"/home/favicon.ico": "home favicon",
-	"/admin/index.html": "<!doctype html><html><head><title>admin</title></head><body>admin app</body></html>",
+	"/admin/index.html":
+		"<!doctype html><html><head><script>theme()</script><title>admin</title></head><body>admin app</body></html>",
 	"/admin/assets/index-abc12345.js": "console.log('admin')",
 	"/admin/assets/entity-icons-abcd12345678/index.json": '["folder"]',
 	"/admin/assets/logo.svg": "<svg/>",
@@ -133,13 +135,21 @@ describe("web worker", () => {
 		const { response, body } = await get("https://manage.nubeauth.com/apps/42/settings");
 		expect(response.status).toBe(200);
 		expect(body).toContain('<head><link rel="preconnect" href="https://api.nubeauth.com"');
-		expect(body).toContain('<script>window.__NUBAUTH_CONFIG__={"gatewayUrl":"https://api.nubeauth.com"');
+		const csp = response.headers.get("content-security-policy") ?? "";
+		const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
+		expect(body).toContain(
+			`<script nonce="${nonce}">window.__NUBAUTH_CONFIG__={"gatewayUrl":"https://api.nubeauth.com"`,
+		);
+		expect(body).toContain(`<script nonce="${nonce}">theme()</script>`);
+		expect(/script-src [^;]+/.exec(csp)?.[0]).not.toContain("unsafe");
 		expect(body).not.toContain('src="/__config.js"');
 		expect(body).toContain("admin app");
 		expect(response.headers.get("content-security-policy")).toContain(
 			"connect-src 'self' https://api.nubeauth.com https://cloudflareinsights.com",
 		);
 		expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+		// Astro inlines small fonts as data: URLs.
+		expect(response.headers.get("content-security-policy")).toContain("font-src 'self' data:");
 		expect(response.headers.get("x-frame-options")).toBe("DENY");
 	});
 
@@ -192,7 +202,8 @@ describe("web worker", () => {
 		expect(home.response.status).toBe(404);
 		expect(home.body).toContain("home not found");
 		expect(home.response.headers.get("x-content-type-options")).toBe("nosniff");
-		expect(home.response.headers.get("content-security-policy")).toBeNull();
+		expect(home.response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+		expect(home.response.headers.get("strict-transport-security")).toBe("max-age=31536000");
 
 		const docs = await get("https://docs.nubeauth.com/nope");
 		expect(docs.response.status).toBe(404);
@@ -281,5 +292,19 @@ describe("web worker", () => {
 	it("404s hosts it does not serve", async () => {
 		expect((await get("https://api.nubeauth.com/health")).response.status).toBe(404);
 		expect((await get("https://example.com/")).response.status).toBe(404);
+	});
+});
+
+describe("withScriptHashes", () => {
+	it("names every inline script, before any of them runs", () => {
+		const page = withScriptHashes(
+			'<html><head><script>alert(1)</script></head><body><script src="/a.js"></script></body></html>',
+		);
+		// The hash of "alert(1)", as a browser computes it.
+		expect(page).toMatch(
+			/^<html><head><meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-[^']+' https:/,
+		);
+		expect(page.match(/sha256-/g)).toHaveLength(1);
+		expect(page).toContain("'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI='");
 	});
 });

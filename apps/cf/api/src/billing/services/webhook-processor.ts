@@ -5,7 +5,7 @@
  */
 
 import { serializeError } from "@nube-auth/shared";
-import { eq, getDb, purchaseQueries, purchases, subscriptions } from "../../db/index.ts";
+import { and, eq, getDb, payment_transactions, purchaseQueries, purchases, subscriptions } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import type { PaymentDetails } from "../adapters/types.js";
@@ -45,15 +45,15 @@ export async function processWebhookEvent(params: ProcessWebhookParams): Promise
 				break;
 
 			case "canceled":
-				await handleSubscriptionCancellation(paymentDetails, provider);
+				await handleSubscriptionCancellation(paymentDetails, providerConfigId, provider);
 				break;
 
 			case "failed":
-				await handleFailedPayment(paymentDetails, provider);
+				await handleFailedPayment(paymentDetails, providerConfigId, provider);
 				break;
 
 			case "refunded":
-				await handleRefund(paymentDetails, provider);
+				await handleRefund(paymentDetails, providerConfigId, provider);
 				break;
 
 			case "pending":
@@ -116,12 +116,16 @@ async function handleSuccessfulPayment(
 /**
  * Handle subscription cancellation
  */
-async function handleSubscriptionCancellation(paymentDetails: PaymentDetails, provider: string): Promise<void> {
+async function handleSubscriptionCancellation(
+	paymentDetails: PaymentDetails,
+	providerConfigId: number,
+	provider: string,
+): Promise<void> {
 	const db = getDb();
 
 	try {
 		// Find license by subscription ID
-		const license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "");
+		const license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "", providerConfigId);
 
 		if (!license) {
 			log.warn(
@@ -140,7 +144,12 @@ async function handleSubscriptionCancellation(paymentDetails: PaymentDetails, pr
 			await db
 				.update(subscriptions)
 				.set({ status: "canceled", canceled_at: now, ended_at: now, updated_at: now })
-				.where(eq(subscriptions.provider_subscription_id, paymentDetails.subscriptionId));
+				.where(
+					and(
+						eq(subscriptions.provider_config_id, providerConfigId),
+						eq(subscriptions.provider_subscription_id, paymentDetails.subscriptionId),
+					),
+				);
 		}
 
 		// Cancel the license. Its valid_until is kept, so access already paid for is not cut short.
@@ -192,14 +201,18 @@ async function handleSubscriptionCancellation(paymentDetails: PaymentDetails, pr
  * Tries metadata.purchaseId first (set at checkout), then falls back to
  * provider_session_id = transactionId for older events without purchaseId.
  */
-async function markPurchaseFailed(db: ReturnType<typeof getDb>, paymentDetails: PaymentDetails): Promise<void> {
+async function markPurchaseFailed(
+	db: ReturnType<typeof getDb>,
+	paymentDetails: PaymentDetails,
+	providerConfigId: number,
+): Promise<void> {
 	try {
 		const purchaseIdFromMeta = paymentDetails.metadata?.["purchaseId"] as string | undefined;
 		const existing = purchaseIdFromMeta
 			? await purchaseQueries.findByPublicId(db, purchaseIdFromMeta)
 			: await purchaseQueries.findByProviderSessionId(db, paymentDetails.transactionId);
 
-		if (existing && existing.status === "pending") {
+		if (existing?.status === "pending" && existing.provider_config_id === providerConfigId) {
 			await db
 				.update(purchases)
 				.set({ status: "failed", updated_at: new Date() })
@@ -215,24 +228,25 @@ async function markPurchaseFailed(db: ReturnType<typeof getDb>, paymentDetails: 
 /**
  * Handle failed payment
  */
-async function handleFailedPayment(paymentDetails: PaymentDetails, provider: string): Promise<void> {
+async function handleFailedPayment(
+	paymentDetails: PaymentDetails,
+	providerConfigId: number,
+	provider: string,
+): Promise<void> {
 	const db = getDb();
 
 	try {
 		// Mark the pending purchase record as failed so the audit trail is complete
-		await markPurchaseFailed(db, paymentDetails);
+		await markPurchaseFailed(db, paymentDetails, providerConfigId);
 
 		// Find license by subscription ID or customer email
-		let license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "");
+		let license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "", providerConfigId);
 
 		if (!license && paymentDetails.customerEmail) {
 			// Fallback: try to find by email
 			const appId = paymentDetails.metadata?.["appId"] as string | undefined;
 			if (appId) {
-				const app = await db.query.apps.findFirst({
-					where: (apps, { eq }) => eq(apps.public_id, appId),
-					columns: { id: true, multiple_licenses: true },
-				});
+				const app = await findAppOfConfig(appId, providerConfigId);
 
 				// With multiple licenses an email can't say which one this payment was for.
 				if (app && !app.multiple_licenses) {
@@ -310,21 +324,40 @@ async function handleFailedPayment(paymentDetails: PaymentDetails, provider: str
 /**
  * Handle refund
  */
-async function handleRefund(paymentDetails: PaymentDetails, provider: string): Promise<void> {
+async function handleRefund(paymentDetails: PaymentDetails, providerConfigId: number, provider: string): Promise<void> {
 	const db = getDb();
 
 	try {
+		// A refund this service asked for may have been waiting for the provider to settle it.
+		const refundId = paymentDetails.metadata?.["refundId"];
+		if (refundId) {
+			await db
+				.update(payment_transactions)
+				.set({ status: "success", resolved_at: new Date() })
+				.where(
+					and(
+						eq(payment_transactions.provider_config_id, providerConfigId),
+						eq(payment_transactions.provider_transaction_id, refundId),
+						eq(payment_transactions.type, "refund"),
+						eq(payment_transactions.status, "pending"),
+					),
+				);
+		}
+
+		// Giving back part of a payment is a goodwill gesture, not the end of the license.
+		if (paymentDetails.partialRefund) {
+			log.info({ transactionId: paymentDetails.transactionId }, "Partial refund, license left as it is");
+			return;
+		}
+
 		// Find license by transaction ID or customer email
-		let license = await findLicenseByTransactionId(paymentDetails.transactionId);
+		let license = await findLicenseByTransactionId(paymentDetails.transactionId, providerConfigId);
 
 		if (!license && paymentDetails.customerEmail) {
 			// Fallback: try to find by email
 			const appId = paymentDetails.metadata?.["appId"];
 			if (appId) {
-				const app = await db.query.apps.findFirst({
-					where: (apps, { eq }) => eq(apps.public_id, appId),
-					columns: { id: true, multiple_licenses: true },
-				});
+				const app = await findAppOfConfig(appId, providerConfigId);
 
 				// With multiple licenses an email can't say which one this payment was for.
 				if (app && !app.multiple_licenses) {
@@ -419,7 +452,7 @@ async function handleRefund(paymentDetails: PaymentDetails, provider: string): P
 /**
  * Find license by subscription ID
  */
-async function findLicenseBySubscriptionId(subscriptionId: string) {
+async function findLicenseBySubscriptionId(subscriptionId: string, providerConfigId: number) {
 	if (!subscriptionId) return null;
 
 	const db = getDb();
@@ -428,7 +461,11 @@ async function findLicenseBySubscriptionId(subscriptionId: string) {
 		// The subscription records the license it pays for, so this finds the right one
 		// even when the user holds several licenses in the app.
 		const subscription = await db.query.subscriptions.findFirst({
-			where: (subscriptions, { eq }) => eq(subscriptions.provider_subscription_id, subscriptionId),
+			where: (subscriptions, { and, eq }) =>
+				and(
+					eq(subscriptions.provider_config_id, providerConfigId),
+					eq(subscriptions.provider_subscription_id, subscriptionId),
+				),
 			columns: { license_id: true },
 		});
 
@@ -457,7 +494,7 @@ async function findLicenseBySubscriptionId(subscriptionId: string) {
 /**
  * Find license by transaction ID
  */
-async function findLicenseByTransactionId(transactionId: string) {
+async function findLicenseByTransactionId(transactionId: string, providerConfigId: number) {
 	if (!transactionId) return null;
 
 	const db = getDb();
@@ -465,7 +502,11 @@ async function findLicenseByTransactionId(transactionId: string) {
 	try {
 		// Find payment transaction
 		const paymentTransaction = await db.query.payment_transactions.findFirst({
-			where: (payment_transactions, { eq }) => eq(payment_transactions.provider_transaction_id, transactionId),
+			where: (payment_transactions, { and, eq }) =>
+				and(
+					eq(payment_transactions.provider_config_id, providerConfigId),
+					eq(payment_transactions.provider_transaction_id, transactionId),
+				),
 			columns: { license_id: true },
 		});
 
@@ -489,6 +530,20 @@ async function findLicenseByTransactionId(transactionId: string) {
 		);
 		return null;
 	}
+}
+
+/** The app, if it belongs to the project whose payment account sent the event. */
+async function findAppOfConfig(appPublicId: string, providerConfigId: number) {
+	const db = getDb();
+	const config = await db.query.payment_provider_configs.findFirst({
+		where: (configs, { eq }) => eq(configs.id, providerConfigId),
+		columns: { project_id: true },
+	});
+	if (!config) return undefined;
+	return db.query.apps.findFirst({
+		where: (apps, { and, eq }) => and(eq(apps.public_id, appPublicId), eq(apps.project_id, config.project_id)),
+		columns: { id: true, multiple_licenses: true },
+	});
 }
 
 /** A user's public ID, for outbound events. */

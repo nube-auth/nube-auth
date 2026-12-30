@@ -1,20 +1,12 @@
 import crypto from "node:crypto";
-import { createSessionCookie, parseSessionCookie } from "@nube-auth/auth";
-import { GatewayLoginRequestSchema, serializeError } from "@nube-auth/shared";
+import { parseSessionCookie } from "@nube-auth/auth";
+import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { sessionStore } from "../../../platform/app-sessions.ts";
 import { takeOneTimeCode } from "../../../platform/one-time-codes.ts";
-import {
-	ADMIN_INACTIVITY_TIMEOUT,
-	ADMIN_SESSION_TTL,
-	CSRF_TOKEN_BYTES,
-	SESSION_ID_BYTES,
-	SESSION_TTL,
-} from "../../config/constants";
 import { env } from "../../config/env";
-import { clientIp } from "../../lib/client-info";
 import { coreClient } from "../../lib/core-client";
 import {
 	ADMIN_SESSION_COOKIE,
@@ -23,107 +15,9 @@ import {
 	USER_SESSION_COOKIE,
 } from "../../utils/cookieNames";
 
-import { inferAudience, log, safeAttrBoolean, safeAttrNumber, safeAttrString } from "./shared";
+import { inferAudience, log } from "./shared";
 
 const loginRoutes = new Hono();
-
-/**
- * POST /v1/auth/login
- * Exchange Core session for Gateway app session (legacy/manual)
- */
-loginRoutes.post("/login", async (c: Context) => {
-	try {
-		const body = await c.req.json();
-		const validatedData = GatewayLoginRequestSchema.parse(body);
-		const { coreSessionId, audience } = validatedData;
-
-		// Get user info from Core
-		const user = await coreClient.exchangeSession(coreSessionId);
-
-		if (!user) {
-			return c.json({ error: "Invalid session" }, 401);
-		}
-
-		// Generate NEW session ID for Gateway (session fixation protection)
-		const gatewaySessionId = crypto.randomBytes(SESSION_ID_BYTES).toString("hex");
-		const csrfToken = crypto.randomBytes(CSRF_TOKEN_BYTES).toString("hex"); // Generate CSRF token
-		const resolvedAudience = audience === "admin" ? "admin" : "user";
-		const ttlSeconds = resolvedAudience === "admin" ? ADMIN_SESSION_TTL : SESSION_TTL;
-		// Capture IP address and user-agent for session tracking
-		const ipAddress = clientIp(c);
-		const userAgent = c.req.header("user-agent") || "unknown";
-
-		// Store app session with Gateway session ID and CSRF token
-		await sessionStore.setAppSession(
-			gatewaySessionId,
-			user.userId,
-			resolvedAudience === "admin" ? "admin-dashboard" : "user-dashboard",
-			resolvedAudience === "admin" ? Math.min(ttlSeconds, ADMIN_INACTIVITY_TIMEOUT) : ttlSeconds,
-			{
-				coreSessionId, // Store Core session in metadata
-				csrfToken, // Store CSRF token for validation
-				sessionType: resolvedAudience,
-				createdAt: Date.now(), // Track creation time
-				lastActivityAt: Date.now(), // Track last activity
-				ipAddress, // IP address for location/security tracking
-				userAgent, // Browser/device info
-			},
-		);
-
-		// Create signed cookie with Gateway session ID
-		const cookieDomain = env.COOKIE_DOMAIN; // e.g., ".nubeauth.com"
-		const secureCookies =
-			env.NODE_ENV === "production" ||
-			(env.GATEWAY_PUBLIC_URL ? env.GATEWAY_PUBLIC_URL.startsWith("https://") : false);
-		const { value, attributes } = createSessionCookie(
-			gatewaySessionId,
-			cookieDomain
-				? { domain: cookieDomain, secure: secureCookies, maxAge: ttlSeconds }
-				: { secure: secureCookies, maxAge: ttlSeconds },
-		);
-
-		const httpOnly = safeAttrBoolean(attributes["httpOnly"]);
-		const secure = safeAttrBoolean(attributes["secure"]);
-		const sameSite = safeAttrString(attributes["sameSite"]) as "Strict" | "Lax" | "None";
-		const path = safeAttrString(attributes["path"]);
-		const domain = attributes["domain"] ? safeAttrString(attributes["domain"]) : undefined;
-		const maxAge = safeAttrNumber(attributes["maxAge"]);
-		const cookieName = resolvedAudience === "admin" ? ADMIN_SESSION_COOKIE : USER_SESSION_COOKIE;
-
-		// Set session cookie
-		setCookie(c, cookieName, value, {
-			httpOnly,
-			secure,
-			sameSite,
-			path,
-			...(domain ? { domain } : {}),
-			...(maxAge !== undefined ? { maxAge } : {}),
-		});
-
-		// Set CSRF token cookie (NOT httpOnly so JavaScript can read it)
-		setCookie(c, CSRF_TOKEN_COOKIE, csrfToken, {
-			httpOnly: false, // Must be readable by JavaScript
-			secure,
-			sameSite,
-			path,
-			...(domain ? { domain } : {}),
-			...(maxAge !== undefined ? { maxAge } : {}),
-		});
-
-		return c.json({
-			message: "Logged in successfully",
-			user: {
-				id: user.userId,
-				email: user.email,
-				name: user.name,
-			},
-			csrfToken, // Return CSRF token in response for client-side storage as backup
-		});
-	} catch (error) {
-		log.error({ err: serializeError(error as Error) }, "Login error:");
-		return c.json({ error: "Failed to login" }, 500);
-	}
-});
 
 /**
  * POST /v1/auth/logout

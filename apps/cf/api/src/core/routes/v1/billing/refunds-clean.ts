@@ -8,22 +8,23 @@
  * - GET /billing/purchases/:purchaseId/can-refund - Check refund eligibility
  */
 
-import { id, serializeError } from "@nube-auth/shared";
+import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
-import { createProviderAdapter, decryptProviderCredentials } from "../../../../billing/index.ts";
+import { RefundError, refundBlocker, refundPurchase } from "../../../../billing/index.ts";
 import {
 	and,
+	appQueries,
 	eq,
 	getDb,
-	payment_provider_configs,
 	payment_transactions,
+	projectMemberQueries,
 	purchases,
-	readSealedSecret,
 	sql,
 } from "../../../../db/index.ts";
 import { createLogger } from "../../../../platform/logger.ts";
+import { requireMatchingSession } from "../../../middleware/forwarded-session.js";
 import { requiredParam } from "../../../utils/route-param.js";
 
 const log = createLogger("refund-routes");
@@ -34,6 +35,17 @@ const RefundRequestSchema = z.object({
 	purchaseId: z.string(), // Purchase public_id
 	reason: z.string().max(3000).optional(),
 });
+
+/** Whether the caller is an owner or admin of the project this purchase was made in. */
+async function canManagePurchase(c: Context, purchase: { app_id: number }): Promise<boolean> {
+	const user = await requireMatchingSession(c);
+	if (!user) return false;
+	const db = getDb();
+	const app = await appQueries.findByInternalId_(db, purchase.app_id);
+	if (!app) return false;
+	const [member] = await projectMemberQueries.findByProjectAndUser(db, app.project_id, user.id);
+	return member?.role === "owner" || member?.role === "admin";
+}
 
 /**
  * POST /billing/refunds
@@ -51,107 +63,25 @@ refundRoutes.post("/", async (c: Context) => {
 			where: eq(purchases.public_id, validated.purchaseId),
 		});
 
-		if (!purchase) {
+		if (!purchase || !(await canManagePurchase(c, purchase))) {
 			return c.json({ error: "Purchase not found" }, 404);
 		}
 
-		if (purchase.status !== "completed") {
-			return c.json({ error: "Only completed purchases can be refunded" }, 400);
-		}
-
-		// Find the original payment transaction
-		const originalTx = await db.query.payment_transactions.findFirst({
-			where: and(
-				eq(payment_transactions.purchase_id, purchase.id),
-				eq(payment_transactions.type, "purchase"),
-				eq(payment_transactions.status, "succeeded"),
-			),
-		});
-
-		if (!originalTx) {
-			return c.json({ error: "No successful payment transaction found for this purchase" }, 400);
-		}
-
-		// Check for existing refund
-		const existingRefund = await db.query.payment_transactions.findFirst({
-			where: and(eq(payment_transactions.purchase_id, purchase.id), eq(payment_transactions.type, "refund")),
-		});
-
-		if (existingRefund) {
-			return c.json({ error: "This purchase has already been refunded" }, 400);
-		}
-
-		// Get provider config
-		const providerConfig = await db.query.payment_provider_configs.findFirst({
-			where: eq(payment_provider_configs.id, originalTx.provider_config_id),
-		});
-
-		if (!providerConfig) {
-			return c.json({ error: "Provider configuration not found" }, 500);
-		}
-
-		// Decrypt credentials and create adapter (supports DEK-wrapped and legacy)
-		const decryptedCredentials = decryptProviderCredentials(providerConfig);
-		if (providerConfig.provider === "dodo" && providerConfig.environment) {
-			decryptedCredentials["environment"] =
-				providerConfig.environment === "production" ? "live_mode" : "test_mode";
-			decryptedCredentials["webhookSecret"] = readSealedSecret(providerConfig.webhook_secret_enc) || "";
-		}
-		const adapter = createProviderAdapter(providerConfig.provider, decryptedCredentials);
-
-		// Create refund via provider
-		const refundResult = await adapter.createRefund({
-			paymentId: originalTx.provider_transaction_id,
-			...(validated.reason ? { reason: validated.reason } : {}),
-		});
-
-		// Record refund transaction
-		const [refundTx] = await db
-			.insert(payment_transactions)
-			.values({
-				public_id: id.request(),
-				purchase_id: purchase.id,
-				license_id: originalTx.license_id,
-				provider_config_id: providerConfig.id,
-				provider: providerConfig.provider,
-				provider_transaction_id: refundResult.refundId,
-				provider_customer_id: originalTx.provider_customer_id,
-				type: "refund",
-				status: refundResult.status,
-				amount_cents: refundResult.amount || originalTx.amount_cents,
-				currency: refundResult.currency || originalTx.currency,
-				discount_applied_cents: 0,
-				discount_applied: false,
-				description: validated.reason || "Refund",
-				metadata: { originalTransactionId: originalTx.public_id },
-				transaction_date: new Date(),
-			})
-			.returning();
-
-		// Update purchase status
-		await db.update(purchases).set({ status: "refunded" }).where(eq(purchases.id, purchase.id));
-
-		log.info(
-			{
-				purchaseId: purchase.public_id,
-				refundId: refundResult.refundId,
-				amount: refundResult.amount,
-			},
-			"Refund initiated",
-		);
+		const refund = await refundPurchase(db, purchase, { reason: validated.reason });
 
 		return c.json({
 			success: true,
-			refundId: refundTx?.public_id,
-			providerRefundId: refundResult.refundId,
-			status: refundResult.status,
-			amount: (refundResult.amount ?? 0) / 100,
-			currency: refundResult.currency,
+			refundId: refund.public_id,
+			providerRefundId: refund.provider_transaction_id,
+			status: refund.status,
+			amount: refund.amount_cents / 100,
+			currency: refund.currency,
 		});
 	} catch (error) {
 		if (error instanceof z.ZodError) {
 			return c.json({ error: "Invalid request", details: error.issues }, 400);
 		}
+		if (error instanceof RefundError) return c.json({ error: error.message }, error.status);
 
 		log.error({ err: serializeError(error as Error) }, "Refund initiation failed");
 		return c.json({ error: "Failed to initiate refund" }, 500);
@@ -171,7 +101,10 @@ refundRoutes.get("/:id/status", async (c: Context) => {
 			where: and(eq(payment_transactions.public_id, refundPublicId), eq(payment_transactions.type, "refund")),
 		});
 
-		if (!refundTx) {
+		const purchase = refundTx
+			? await db.query.purchases.findFirst({ where: eq(purchases.id, refundTx.purchase_id) })
+			: undefined;
+		if (!refundTx || !purchase || !(await canManagePurchase(c, purchase))) {
 			return c.json({ error: "Refund not found" }, 404);
 		}
 
@@ -199,10 +132,10 @@ refundRoutes.get("/purchase/:purchaseId", async (c: Context) => {
 
 		const purchase = await db.query.purchases.findFirst({
 			where: eq(purchases.public_id, purchasePublicId),
-			columns: { id: true },
+			columns: { id: true, app_id: true },
 		});
 
-		if (!purchase) {
+		if (!purchase || !(await canManagePurchase(c, purchase))) {
 			return c.json({ refunds: [] }, 200);
 		}
 
@@ -237,24 +170,12 @@ refundRoutes.get("/purchase/:purchaseId/can-refund", async (c: Context) => {
 			where: eq(purchases.public_id, purchasePublicId),
 		});
 
-		if (!purchase) {
+		if (!purchase || !(await canManagePurchase(c, purchase))) {
 			return c.json({ canRefund: false, reason: "Purchase not found" }, 200);
 		}
 
-		if (purchase.status !== "completed") {
-			return c.json({ canRefund: false, reason: "Purchase is not in completed status" }, 200);
-		}
-
-		// Check for existing refund
-		const existingRefund = await db.query.payment_transactions.findFirst({
-			where: and(eq(payment_transactions.purchase_id, purchase.id), eq(payment_transactions.type, "refund")),
-		});
-
-		if (existingRefund) {
-			return c.json({ canRefund: false, reason: "Purchase has already been refunded" }, 200);
-		}
-
-		return c.json({ canRefund: true }, 200);
+		const reason = await refundBlocker(db, purchase);
+		return c.json(reason ? { canRefund: false, reason } : { canRefund: true }, 200);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Failed to check refund eligibility");
 		return c.json({ error: "Failed to check refund eligibility" }, 500);

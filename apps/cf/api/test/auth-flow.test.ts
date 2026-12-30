@@ -185,6 +185,9 @@ function mockGitHub(profile: { id: number; email: string; login: string }) {
 		if (url === "https://api.github.com/user") {
 			return Response.json({ id: profile.id, login: profile.login, name: null, email: profile.email });
 		}
+		if (url === "https://api.github.com/user/emails") {
+			return Response.json([{ email: profile.email, primary: true, verified: true }]);
+		}
 		if (url.startsWith("https://email.test/")) return new Response(null, { status: 200 });
 		return original(input as RequestInfo, init);
 	});
@@ -255,7 +258,7 @@ describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 		const replayed = await user.get(
 			`/v1/auth/callback/github?code=gh-code&state=${authorize.searchParams.get("state")}`,
 		);
-		expect(replayed.status).toBe(500);
+		expect(replayed.status).toBe(400);
 
 		const finish = await user.get(`${gatewayCallback.pathname}${gatewayCallback.search}`, {
 			cookie: `nube_oauth_nonce=${nonce}`,

@@ -32,7 +32,8 @@ export async function errorHandler(err: AppError, c: Context) {
 	return c.json(
 		{
 			error: {
-				message: err.message,
+				// An unexpected error's text can hold SQL or internal addresses. It is in the log above.
+				message: status >= 500 && env.NODE_ENV !== "development" ? "Internal server error" : err.message,
 				code,
 				...(env.NODE_ENV === "development" && { details: err.details }),
 			},

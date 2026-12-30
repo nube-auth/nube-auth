@@ -48,6 +48,8 @@ async function completeEmailAuth(
 		const newUser = await userQueries.create(db, {
 			public_id: createId("user"),
 			primary_email: email,
+			// The code sent to this address was entered correctly.
+			primary_email_verified: true,
 			name: name || email.split("@")[0] || email,
 			avatar_url: null,
 			created_at: now,
@@ -65,6 +67,10 @@ async function completeEmailAuth(
 			email,
 			created_at: now,
 		});
+	}
+
+	if (existingUser && !existingUser.primary_email_verified) {
+		await userQueries.update(db, existingUser.id, { primary_email_verified: true });
 	}
 
 	// Get or create identity

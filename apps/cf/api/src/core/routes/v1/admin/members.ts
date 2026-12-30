@@ -89,8 +89,9 @@ membersRouter.post("/:projectId/members", async (c: Context) => {
 			return c.json({ error: "Missing required field: email" }, 400);
 		}
 
-		if (!["member", "admin", "owner"].includes(role)) {
-			return c.json({ error: "Invalid role. Must be member, admin, or owner" }, 400);
+		// Ownership is never given by invitation, the same as when changing a member's role.
+		if (!["member", "admin"].includes(role)) {
+			return c.json({ error: "Invalid role. Must be member or admin" }, 400);
 		}
 
 		const userId = c.req.header("X-Nube-User-Id");

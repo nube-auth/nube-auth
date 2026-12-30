@@ -238,7 +238,7 @@ meRoutes.post("/subscription/cancel", async (c: Context) => {
 
 		let reason: string | undefined;
 		try {
-			const body = await c.req.json();
+			const body = await c.req.json<{ reason?: unknown } | null>();
 			reason = typeof body?.reason === "string" ? body.reason : undefined;
 		} catch {
 			// Body is optional

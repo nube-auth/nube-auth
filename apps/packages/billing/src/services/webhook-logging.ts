@@ -4,7 +4,7 @@
  * Logs webhook events for debugging, idempotency, and audit trail.
  */
 
-import { and, eq, getDb, webhook_logs } from "@nube-auth/db";
+import { and, eq, getDb, inArray, webhook_logs } from "@nube-auth/db";
 import { createLogger, id, serializeError } from "@nube-auth/shared";
 
 const log = createLogger("webhook-logging");
@@ -29,8 +29,21 @@ interface MarkCompletedParams {
 
 interface MarkProcessingStartedParams {
 	eventType?: string;
-	eventId?: string;
 	metadata?: Record<string, unknown>;
+}
+
+/**
+ * The value kept in webhook_logs.event_id. (provider, event_id) is unique, and event IDs are only
+ * unique within one payment account, so an event sent to an account's own URL carries that
+ * account's config ID.
+ */
+export function scopedEventId(eventId: string, providerConfigPublicId?: string | null): string {
+	return providerConfigPublicId ? `${providerConfigPublicId}:${eventId}` : eventId;
+}
+
+/** The provider's own event ID, without the config it was scoped to. */
+export function providerEventId(stored: string | null): string | null {
+	return stored?.replace(/^CFG[^:]*:/, "") ?? null;
 }
 
 export class WebhookLoggingService {
@@ -86,21 +99,27 @@ export class WebhookLoggingService {
 		}
 	}
 
-	static async isEventProcessed(provider: string, eventId: string): Promise<boolean> {
+	/** Whether this payment account's event was already handled, whichever webhook URL it came to. */
+	static async isEventProcessed(provider: string, eventId: string, configPublicId: string): Promise<boolean> {
 		if (!eventId) return false;
 
 		try {
-			const db = getDb();
-			const existing = await db.query.webhook_logs.findFirst({
-				where: and(
-					eq(webhook_logs.provider, provider),
-					eq(webhook_logs.event_id, eventId),
-					eq(webhook_logs.status, "completed"),
-				),
-				columns: { id: true },
-			});
-
-			return !!existing;
+			const scoped = scopedEventId(eventId, configPublicId);
+			const handled = await getDb()
+				.select({ event_id: webhook_logs.event_id, metadata: webhook_logs.metadata })
+				.from(webhook_logs)
+				.where(
+					and(
+						eq(webhook_logs.provider, provider),
+						inArray(webhook_logs.event_id, [eventId, scoped]),
+						eq(webhook_logs.status, "completed"),
+					),
+				);
+			return handled.some(
+				(row) =>
+					row.event_id === scoped ||
+					(row.metadata as { providerConfigId?: string } | null)?.providerConfigId === configPublicId,
+			);
 		} catch (error) {
 			log.error({ err: serializeError(error as Error) }, "Failed to check event idempotency");
 			return false;
@@ -140,7 +159,6 @@ export class WebhookLoggingService {
 			};
 
 			if (params?.eventType) updateData["event_type"] = params.eventType;
-			if (params?.eventId) updateData["event_id"] = params.eventId;
 			if (params?.metadata) updateData["metadata"] = params.metadata;
 
 			await db

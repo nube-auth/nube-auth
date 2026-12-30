@@ -53,6 +53,8 @@ export interface PaymentDetails {
 	subscriptionId?: string;
 	/** Tax amount in smallest currency unit (cents). Only populated by Dodo. */
 	taxAmount?: number;
+	/** Set on a refund that gave back only part of the payment, which leaves the license alone. */
+	partialRefund?: boolean;
 	metadata?: Record<string, string>;
 }
 
@@ -143,6 +145,8 @@ export interface CreateRefundParams {
 	paymentId: string; // Provider transaction/payment ID
 	amount?: number; // Partial refund amount in cents; omit for full refund
 	reason?: string;
+	/** Repeating a request with the same key does not refund twice. */
+	idempotencyKey?: string;
 }
 
 export interface RefundResult {

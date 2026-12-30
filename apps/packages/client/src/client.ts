@@ -466,7 +466,6 @@ export class NubeAuthClient {
 					customerEmail: options.customerEmail,
 					successUrl: options.successUrl,
 					cancelUrl: options.cancelUrl,
-					...(options.customerId !== undefined && { customerId: options.customerId }),
 					...(options.quantity !== undefined && { quantity: options.quantity }),
 					...(options.promoCode !== undefined && { promoCode: options.promoCode }),
 					...(options.metadata !== undefined && { metadata: options.metadata }),
