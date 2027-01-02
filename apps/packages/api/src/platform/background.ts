@@ -7,6 +7,8 @@ export interface EnqueueEmailOptions {
 	templateSlug: string;
 	subject?: string;
 	variables?: Record<string, unknown>;
+	/** A second email with the same key is not sent. */
+	idempotencyKey?: string;
 }
 
 /** Same call as @nube-auth/queue's enqueueEmail: 5 attempts, as the BullMQ job had. */
@@ -20,6 +22,7 @@ export async function enqueueEmail(options: EnqueueEmailOptions): Promise<void> 
 			variables: options.variables ?? {},
 		},
 		maxAttempts: 5,
+		...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
 	});
 }
 

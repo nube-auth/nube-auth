@@ -172,7 +172,7 @@ describe("admin routes through the gateway", () => {
 			expect(body.templateSlug).toBe("team-invite");
 			expect(body.variables).toMatchObject({ appName: "Nube Auth", role: "admin", expiresIn: "7 days" });
 			expect(body.variables["teamName"]).toBeTruthy();
-			const link = new URL(body.variables["inviteUrl"]!);
+			const link = new URL(body.variables["actionUrl"]!);
 			expect(link.pathname).toBe("/login");
 			expect(link.searchParams.get("invite")).toBe(id);
 		} finally {

@@ -72,4 +72,20 @@ EMAIL_FROM=hello@example.com
 EMAIL_CODE_TTL_SECONDS=600
 ```
 
-Nube Auth sends `POST {EMAIL_API_BASE_URL}/v1/send` with the key as a Bearer token, and `from`, `to`, `templateSlug` and `variables` in the body. If `EMAIL_FROM` has a name, as in `Acme <hello@example.com>`, the name is sent as `fromName`. The email API holds the templates. Without `EMAIL_API_BASE_URL`, no email is sent.
+Nube Auth sends `POST {EMAIL_API_BASE_URL}/v1/send` with the key as a Bearer token, and `from`, `to`, `templateSlug` and `variables` in the body. If `EMAIL_FROM` has a name, as in `Acme <hello@example.com>`, the name is sent as `fromName`. Without `EMAIL_API_BASE_URL`, no email is sent.
+
+The email API holds the templates, and needs all of these:
+
+| `templateSlug` | Sent |
+|----------------|------|
+| `email-verify` | With a sign-in code and link |
+| `welcome` | To a new user: one for their account, and one for the app they signed up to |
+| `team-invite` | When someone is invited to a project |
+| `oauth-linked` | When an account can be opened with Google or GitHub for the first time |
+| `subscription-started` | When a subscription or a trial starts |
+| `order-confirm` | After a one-time purchase |
+| `payment-failed` | The first time a renewal fails |
+| `subscription-cancelled`, `subscription-resumed` | When a subscription is canceled, or goes on after all |
+| `refund-approved` | After a full refund |
+
+The text is in `variables`: `title`, `message`, and for a button `actionUrl` and `actionLabel`. The others, such as `name`, `appName` and `code`, are for the template to use as it likes.

@@ -28,6 +28,7 @@ import {
 	purchaseQueries,
 	sql,
 } from "../../db/index.ts";
+import { emailCustomer, purchaseConfirmed, subscriptionStarted } from "../../emails.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import type { PaymentDetails } from "../adapters/types.ts";
@@ -613,6 +614,33 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 					);
 				}
 			}
+		}
+
+		// Not for renewals: the payment provider sends the receipts.
+		if (!existingSubscription) {
+			await emailCustomer(
+				db,
+				{
+					userId: user.id,
+					appId: app.id,
+					planId: plan.id,
+					key: `purchase-email:${providerConfigId}:${paymentDetails.transactionId}`,
+				},
+				(to) =>
+					paymentDetails.subscriptionId
+						? subscriptionStarted(to, {
+								amount: price.amount_cents,
+								currency: price.currency || "usd",
+								interval: price.interval || "month",
+								next: periodEnd,
+								trialEnd: paymentDetails.trialEnd ?? null,
+							})
+						: purchaseConfirmed(to, {
+								id: purchase.public_id,
+								amount: paymentDetails.amount,
+								currency: paymentDetails.currency,
+							}),
+			);
 		}
 
 		const licenseEvent = createdLicense ? "license.created" : "license.renewed";

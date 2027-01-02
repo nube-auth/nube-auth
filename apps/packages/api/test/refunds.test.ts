@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { licenses, payment_transactions, prices, purchases, subscriptions } from "#runtime/schema.ts";
+import { queued } from "#test/harness.ts";
 import { next } from "./admin-helpers.ts";
 import { deliverStripeEvent, fakeStripe, setup } from "./billing-helpers.ts";
 import { db } from "./helpers.ts";
@@ -132,6 +133,11 @@ describe("refunds", () => {
 		expect((await licenseOf(s)).status).toBe("active");
 		await deliverStripeEvent(s.configId, chargeRefunded(900, true));
 		expect((await licenseOf(s)).status).toBe("refunded");
+
+		// Stripe reports it again. The customer hears of the purchase and of the refund once each.
+		await deliverStripeEvent(s.configId, chargeRefunded(900, true));
+		const emails = (await queued("email.send")).filter((job) => job.payload["to"] === s.admin.email);
+		expect(emails.map((job) => job.payload["templateSlug"])).toEqual(["order-confirm", "refund-approved"]);
 	});
 });
 

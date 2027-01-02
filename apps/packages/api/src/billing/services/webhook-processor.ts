@@ -11,10 +11,12 @@ import {
 	getDb,
 	licenseQueries,
 	payment_transactions,
+	priceQueries,
 	purchaseQueries,
 	purchases,
 	subscriptions,
 } from "../../db/index.ts";
+import { emailCustomer, paymentFailed, refundApproved, subscriptionCancelled } from "../../emails.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import type { PaymentDetails } from "../adapters/types.ts";
@@ -177,6 +179,14 @@ async function handleSubscriptionCancellation(
 
 		log.info({ licenseId: license.public_id, subscriptionId: subscription.public_id }, "Subscription ended");
 
+		// When it was canceled here first, the customer has been told already.
+		if (!subscription.canceled_at) {
+			const price = await priceQueries.findByInternalId_(db, subscription.price_id);
+			await emailCustomer(db, { userId: license.user_id, appId: license.app_id, planId: price?.plan_id }, (to) =>
+				subscriptionCancelled(to, paidUntil),
+			);
+		}
+
 		try {
 			await fireWebhookEvent(db, license.app_id, "subscription.canceled", {
 				subscriptionId: paymentDetails.subscriptionId || null,
@@ -279,6 +289,15 @@ async function handleFailedPayment(
 					reason: "Payment failed, in the grace period",
 				});
 			}
+			// Only for the first failure: the provider tries several times.
+			const price = await priceQueries.findByInternalId_(db, subscription.price_id);
+			await emailCustomer(db, { userId: license.user_id, appId: license.app_id, planId: price?.plan_id }, (to) =>
+				paymentFailed(to, {
+					amount: paymentDetails.amount || subscription.amount_cents,
+					currency: paymentDetails.currency || subscription.currency,
+					accessUntil: gracePeriodEnd,
+				}),
+			);
 		}
 
 		log.info(
@@ -303,8 +322,6 @@ async function handleFailedPayment(
 				"Failed to emit subscription.payment_failed outbound event",
 			);
 		}
-
-		// TODO: Send email notification to user about failed payment
 	} catch (error) {
 		log.error(
 			{
@@ -418,7 +435,16 @@ async function handleRefund(paymentDetails: PaymentDetails, providerConfigId: nu
 			}
 		}
 
-		// TODO: Send email notification to user about refund
+		await emailCustomer(
+			db,
+			{
+				userId: license.user_id,
+				appId: license.app_id,
+				planId: license.plan_id,
+				key: `refund-email:${providerConfigId}:${paymentDetails.transactionId}`,
+			},
+			(to) => refundApproved(to, { amount: paymentDetails.amount, currency: paymentDetails.currency }),
+		);
 	} catch (error) {
 		log.error(
 			{

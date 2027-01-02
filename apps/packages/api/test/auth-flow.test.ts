@@ -2,6 +2,7 @@ import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { app_sessions, email_verifications, identities, one_time_codes, users } from "#runtime/schema.ts";
+import { queued } from "#test/harness.ts";
 import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/config/constants.ts";
 import { sessionHandle } from "../src/platform/app-sessions.ts";
 import { bearer, client, lastEmailTo, pkce, RETURN_TO, seedApp, userCookie } from "./gateway-helpers.ts";
@@ -328,6 +329,9 @@ describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 		expect(account!.public_id).toBe(userId);
 		const linked = await db().select().from(identities).where(eq(identities.user_id, account!.id));
 		expect(linked.map((identity) => identity.provider).sort()).toEqual(["email", "github"]);
+		// They hear once that GitHub opens their account now.
+		const emails = (await queued("email.send")).filter((job) => job.payload["to"] === email);
+		expect(emails.filter((job) => job.payload["templateSlug"] === "oauth-linked")).toHaveLength(1);
 	});
 
 	it("whoever owns an address an app has added brings their own name", async () => {
