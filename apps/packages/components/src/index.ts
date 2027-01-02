@@ -42,6 +42,7 @@ export { cycleTheme, useTheme } from "./hooks/useTheme";
 // ============================================================================
 
 export { cn } from "./lib/cn";
+export { formatDate, formatMoney, initialsOf } from "./lib/format";
 
 // ============================================================================
 // NUBE_AUTH COMPOSITE COMPONENTS (Built on Selia)

@@ -28,7 +28,7 @@ export function DocsLink({ href }: { href: string }) {
 			onClick={() => window.open(href, "_blank", "noopener,noreferrer")}
 		>
 			<Icon icon={IconType.BookOpen} size={16} />
-			<span className="max-sm:hidden">Docs</span>
+			<span className="max-sm:sr-only">Docs</span>
 		</Button>
 	);
 }

@@ -1,7 +1,6 @@
-import { IconType } from "@nube-auth/components";
+import { formatDate, IconType } from "@nube-auth/components";
 import { useConnections } from "../api";
 import { ListCard, ListRow, PageTitle } from "../components/Section";
-import { formatDate } from "../lib/format";
 
 const PROVIDERS: Record<string, { name: string; icon: typeof IconType.Google | typeof IconType.GitHub }> = {
 	google: { name: "Google", icon: IconType.Google },

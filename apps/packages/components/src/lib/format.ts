@@ -1,4 +1,4 @@
-export const formatDate = (date: string | number) =>
+export const formatDate = (date: string | number | Date) =>
 	new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export const formatMoney = (cents: number, currency: string) =>
