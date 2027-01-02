@@ -1,100 +1,59 @@
+import { useCallback, useEffect, useState } from "react";
 import { config } from "./config";
 import { csrfHeaders } from "./lib/csrf";
 import { pingpong } from "./lib/pingpong";
 
-const apiClient = {
-	async get<T>(url: string): Promise<T> {
-		const res = await pingpong(`${config.gatewayUrl}${url}`, {
-			credentials: "include",
-		});
-		if (!res.ok()) throw new Error(`API error: ${res.status}`);
-		return res.data;
-	},
-
-	async post<T>(url: string, data?: unknown): Promise<T> {
-		const res = await pingpong(`${config.gatewayUrl}${url}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...csrfHeaders() },
-			body: JSON.stringify(data),
-			credentials: "include",
-		});
-		if (!res.ok()) throw new Error(`API error: ${res.status}`);
-		return res.data;
-	},
-
-	async patch<T>(url: string, data?: unknown): Promise<T> {
-		const res = await pingpong(`${config.gatewayUrl}${url}`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json", ...csrfHeaders() },
-			body: JSON.stringify(data),
-			credentials: "include",
-		});
-		if (!res.ok()) throw new Error(`API error: ${res.status}`);
-		return res.data;
-	},
-
-	async delete<T>(url: string): Promise<T> {
-		const res = await pingpong(`${config.gatewayUrl}${url}`, {
-			method: "DELETE",
-			headers: csrfHeaders(),
-			credentials: "include",
-		});
-		if (!res.ok()) throw new Error(`API error: ${res.status}`);
-		return res.data;
-	},
-};
-
-export interface User {
-	userId: string;
-	email: string;
-	name: string;
-	picture?: string | null;
-}
-
-export interface Session {
+export interface Subscription {
 	id: string;
-	createdAt: string;
-	expiresAt: string;
-	lastUsedAt?: string;
+	app: string;
+	plan: string;
+	status: string;
+	amountCents: number;
+	currency: string;
+	interval: string;
+	periodEnd: string | null;
+	endedAt: string | null;
+	canCancel: boolean;
+	canResume: boolean;
 }
 
-export interface License {
-	id: string;
-	appId: string;
-	appName: string;
-	expiresAt: string;
-	status: "active" | "expired";
+export interface Connections {
+	signIn: Array<{ provider: string; email: string | null }>;
+	apps: Array<{ id: string; name: string; createdAt: string; lastSeenAt: string }>;
 }
 
-export const userApi = {
-	async getMe(): Promise<User> {
-		return apiClient.get<User>("/v1/me");
-	},
+/** Reads one of the user's own lists. The error stays until a reload works. */
+function useApi<T>(path: string) {
+	const [data, setData] = useState<T>();
+	const [failed, setFailed] = useState(false);
 
-	async updateProfile(name: string, picture?: string): Promise<User> {
-		return apiClient.patch<User>("/v1/me", { name, picture });
-	},
-
-	async getSessions(): Promise<Session[]> {
-		return apiClient.get<Session[]>("/v1/me/sessions");
-	},
-
-	async logoutAllSessions(): Promise<void> {
-		await apiClient.delete("/v1/me/sessions");
-	},
-
-	async logout(): Promise<void> {
-		await apiClient.post("/v1/auth/logout", {});
-	},
-
-	async checkLoginStatus(): Promise<{ isLoggedIn: boolean }> {
+	const reload = useCallback(async () => {
 		try {
-			await this.getMe();
-			return { isLoggedIn: true };
+			const res = await pingpong(`${config.gatewayUrl}${path}`, { credentials: "include" });
+			if (!res.ok()) throw new Error(`API error: ${res.status}`);
+			setData(res.data as T);
+			setFailed(false);
 		} catch {
-			return { isLoggedIn: false };
+			setFailed(true);
 		}
-	},
-};
+	}, [path]);
 
-export default apiClient;
+	useEffect(() => {
+		void reload();
+	}, [reload]);
+
+	return { data, failed, isLoading: !data && !failed, reload };
+}
+
+export const useSubscriptions = () => useApi<{ subscriptions: Subscription[] }>("/v1/me/subscriptions");
+export const useConnections = () => useApi<Connections>("/v1/me/connections");
+
+export async function changeSubscription(id: string, action: "cancel" | "resume") {
+	const res = await pingpong(`${config.gatewayUrl}/v1/me/subscriptions/${id}/${action}`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json", ...csrfHeaders() },
+		body: "{}",
+		credentials: "include",
+	});
+	if (!res.ok()) throw new Error(`API error: ${res.status}`);
+}

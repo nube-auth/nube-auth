@@ -1,4 +1,4 @@
-import { ConsoleLanding, IconType, Spinner } from "@nube-auth/components";
+import { ConsoleLanding, Spinner } from "@nube-auth/components";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { config } from "../config";
@@ -24,15 +24,9 @@ function UserLanding() {
 
 	return (
 		<ConsoleLanding
-			title="User Console"
-			subtitle="Manage your profile, active sessions, and account security."
-			icon={IconType.User}
+			title="Sign in to your account"
+			subtitle="Your profile, subscriptions and sessions."
 			envTag={config.envTag}
-			features={[
-				{ icon: IconType.User, label: "Profile" },
-				{ icon: IconType.Key, label: "Sessions" },
-				{ icon: IconType.Shield, label: "Security" },
-			]}
 			errorMessage={errorMessage}
 			busy={isRedirecting}
 			onSignIn={handleSignIn}

@@ -2,6 +2,7 @@ import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
+import { env } from "../../config/env.ts";
 import { getDb, userQueries } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
@@ -21,6 +22,7 @@ adminMeRouter.get("/me", async (c: Context) => {
 			email: user.primary_email,
 			name: user.name,
 			createdAt: user.created_at ? new Date(user.created_at).toISOString() : null,
+			paymentPlayground: env.ENABLE_PAYMENT_PLAYGROUND,
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get admin profile error");

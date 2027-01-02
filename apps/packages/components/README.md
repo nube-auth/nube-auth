@@ -25,7 +25,7 @@ Run `pnpm build:packages` after a change: the dashboards use the built version.
 
 - `src/base`: buttons, inputs, dialogs, tables and the other basic parts, from
   [Selia](https://github.com/nauvalazhar/selia)
-- `src/components`: parts made for Nube Auth, such as `LoginCard`, `SessionCard`, `EmptyState`, `InfoGrid`, `DataTable`
+- `src/components`: parts made for Nube Auth, such as `LoginCard`, `EmptyState`, `InfoGrid`, `DataTable`
   and `ThemeToggle`
 - `src/icons`: one `Icon` for all icons and brand logos. `IconType` lists the names; add new ones there
 - `src/hooks/useTheme.ts`: reads and changes the light or dark theme

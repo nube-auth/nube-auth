@@ -1,0 +1,185 @@
+---
+import Icon from '../components/Icon.astro';
+
+const prices = [['Pro', '$12.00 a month'], ['Pro', '$120.00 a year'], ['Team', '$79.00 a month']];
+const events = [['license.created', true], ['subscription.canceled', true], ['user.registered', false]] as const;
+const commands = `git clone …/nube-auth.git
+cp .env.example .env
+docker compose up -d --build`;
+---
+
+<section id="features" class="wrap section">
+  <h2 class="section-title">What you no longer have to build</h2>
+  <ul class="tiles">
+    <li class="card wide">
+      <div class="example sign-in" aria-hidden="true">
+        <span><Icon name="google" /> Continue with Google</span>
+        <span><Icon name="github" /> Continue with GitHub</span>
+        <span><Icon name="mail" /> Send me a code</span>
+      </div>
+      <h3>Sign-in</h3>
+      <p>Google, GitHub, or a code by email. Offer the ones you want.</p>
+    </li>
+
+    <li class="card wide">
+      <div class="example" aria-hidden="true">
+        <p><span class="tile"><Icon name="laptop" /></span><span class="grow">This browser<br /><span class="muted">Chrome on macOS, India</span></span><span class="status">Active</span></p>
+        <p><span class="tile"><Icon name="phone" /></span><span class="grow">iPhone<br /><span class="muted">Safari on iOS, India</span></span><span class="end">End session</span></p>
+      </div>
+      <h3>Sessions people can see and end</h3>
+      <p>An ended session stops working on the next request.</p>
+    </li>
+
+    <li class="card">
+      <div class="example" aria-hidden="true">
+        {prices.map(([plan, price]) => <p><span class="grow"><span class="plan">{plan}</span></span>{price}</p>)}
+      </div>
+      <h3>Plans and prices</h3>
+      <p>Monthly, yearly or once. Paid to your own Stripe or Dodo account.</p>
+    </li>
+
+    <li class="card">
+      <div class="example" aria-hidden="true">
+        {events.map(([event, ok]) => <p><code class="grow">{event}</code><span class:list={['status', { 'status-bad': !ok }]}>{ok ? 'Delivered' : 'Failed'}</span></p>)}
+      </div>
+      <h3>Webhooks</h3>
+      <p>Signed events to your server, sent again when they fail.</p>
+    </li>
+
+    <li class="card">
+      <pre class="example" aria-hidden="true">{commands}</pre>
+      <h3>Run it yourself</h3>
+      <p>With Docker, or on Cloudflare Workers.</p>
+    </li>
+  </ul>
+</section>
+
+<style>
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px;
+    margin: 44px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-direction: column;
+    grid-column: span 2;
+    padding: 22px;
+  }
+
+  .wide {
+    grid-column: span 3;
+  }
+
+  h3 {
+    margin: auto 0 0;
+    padding-top: 22px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  li > p {
+    margin: 5px 0 0;
+    color: var(--nube-muted);
+    font-size: 15px;
+  }
+
+  .example {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .example p {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 0;
+  }
+
+  .example p + p {
+    border-top: 1px solid var(--nube-line);
+  }
+
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .sign-in {
+    display: grid;
+    gap: 8px;
+    max-width: 320px;
+  }
+
+  .sign-in > span,
+  .end,
+  .plan {
+    border: 1px solid var(--nube-line);
+    border-radius: 9px;
+    font-weight: 500;
+  }
+
+  .sign-in > span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 42px;
+  }
+
+  .end {
+    padding: 4px 10px;
+  }
+
+  .plan {
+    padding: 1px 9px;
+    border-radius: 99px;
+    font-size: 13px;
+  }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--nube-brand-soft);
+    color: var(--nube-on-brand-soft);
+  }
+
+  code {
+    font-size: 13px;
+  }
+
+  pre {
+    margin: 0;
+    padding: 14px 16px;
+    overflow-x: auto;
+    border: 1px solid var(--nube-line);
+    border-radius: 12px;
+    background: var(--nube-code-bg);
+    color: var(--nube-code-text);
+  }
+
+  pre.example {
+    font-size: 12px;
+    line-height: 1.75;
+  }
+
+  @media (max-width: 800px) {
+    .tiles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    li,
+    .wide {
+      grid-column: auto;
+    }
+  }
+</style>

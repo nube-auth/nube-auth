@@ -59,7 +59,8 @@ export function BillingDashboardPage() {
 
 	const isLoading = statsLoading || purchasesLoading || transactionsLoading;
 
-	const formatCurrency = (amount: number, currency: string = "USD") => {
+	const formatCurrency = (amount: number | null, currency: string | null = "USD") => {
+		if (amount === null || currency === null) return "—";
 		return new Intl.NumberFormat("en-US", {
 			style: "currency",
 			currency,
@@ -334,7 +335,7 @@ export function BillingDashboardPage() {
 												<TableCell>
 													<Chip
 														variant={
-															txn.status === "completed"
+															txn.status === "success"
 																? "success"
 																: txn.status === "pending"
 																	? "info"

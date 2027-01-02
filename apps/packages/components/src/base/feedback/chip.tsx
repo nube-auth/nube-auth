@@ -4,22 +4,22 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/cn";
 
-export const chipVariants = cva("inline-flex items-center ring font-medium", {
+export const chipVariants = cva("inline-flex items-center rounded-full ring font-medium whitespace-nowrap", {
 	variants: {
 		variant: {
 			default: "bg-chip ring-chip-border text-foreground",
-			primary: "bg-primary ring-primary text-primary-foreground",
-			success: "bg-success/15 ring-success/40 text-success",
-			warning: "bg-warning/15 ring-warning/40 text-warning",
-			info: "bg-info/15 ring-info/40 text-info",
-			danger: "bg-danger/22 ring-danger/50 text-danger dark:text-danger-foreground",
+			primary: "bg-(--info-bg) ring-transparent text-(--info-text)",
+			success: "bg-(--success-bg) ring-transparent text-success",
+			warning: "bg-(--warning-bg) ring-transparent text-warning",
+			info: "bg-(--info-bg) ring-transparent text-(--info-text)",
+			danger: "bg-(--danger-bg) ring-transparent text-danger",
 			outline: "ring-chip-border text-foreground",
 			plain: "bg-transparent ring-transparent text-foreground",
 		},
 		size: {
-			sm: "text-sm px-1.5 h-5 rounded-sm [&_svg:not([class*=size-])]:size-3.5 gap-1",
-			md: "px-2 h-6.5 rounded-sm [&_svg:not([class*=size-])]:size-4 gap-2",
-			lg: "px-2.5 h-7.5 rounded-sm [&_svg:not([class*=size-])]:size-4.5 gap-3",
+			sm: "text-[13px] px-2 h-5.5 [&_svg:not([class*=size-])]:size-3.5 gap-1",
+			md: "text-sm px-2.5 h-6.5 [&_svg:not([class*=size-])]:size-4 gap-2",
+			lg: "px-3 h-7.5 [&_svg:not([class*=size-])]:size-4.5 gap-3",
 		},
 		pill: {
 			true: "rounded-full",

@@ -196,7 +196,7 @@ one the provider uses. Correct the secret, then send the event again from the pr
 
 ## Playground
 
-**Playground** tries out a payment against your own project, app, user and plan with test keys. It works only where the installation has `ENABLE_PAYMENT_PLAYGROUND=true`.
+**Playground** tries out a payment against your own project, app, user and plan with test keys. It is in the menu only where the installation has `ENABLE_PAYMENT_PLAYGROUND=true`.
 
 ## Next Steps
 

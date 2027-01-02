@@ -14,7 +14,43 @@
 	--vp-c-brand-3: #4f46e5;
 	--vp-c-brand-soft: rgba(99, 102, 241, 0.14);
 	
-	/* Background colors - Dark mode default */
+	--vp-c-bg: #f8fafc;
+	--vp-c-bg-alt: #ffffff;
+	--vp-c-bg-elv: #ffffff;
+	--vp-c-bg-soft: #f1f5f9;
+	
+	--vp-c-text-1: #1e293b;
+	--vp-c-text-2: #475569;
+	--vp-c-text-3: #64748b;
+	
+	--vp-c-border: #e2e8f0;
+	--vp-c-divider: #e2e8f0;
+	--vp-c-gutter: #f1f5f9;
+	
+	--vp-code-block-bg: #f8fafc;
+	--vp-code-bg: #f1f5f9;
+	
+	/* Button colors */
+	--vp-button-brand-bg: linear-gradient(135deg, #6366f1, #4f46e5);
+	--vp-button-brand-hover-bg: linear-gradient(135deg, #4f46e5, #4338ca);
+	--vp-button-brand-text: #ffffff;
+	
+	/* Fonts - Match Nube Auth dashboards */
+	--vp-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--vp-font-family-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
+	
+	/* Custom block (callout) colors */
+	--vp-custom-block-tip-bg: rgba(99, 102, 241, 0.1);
+	--vp-custom-block-tip-border: #6366f1;
+	--vp-custom-block-warning-bg: rgba(251, 146, 60, 0.1);
+	--vp-custom-block-warning-border: #fb923c;
+	--vp-custom-block-danger-bg: rgba(239, 68, 68, 0.1);
+	--vp-custom-block-danger-border: #ef4444;
+}
+
+/* Dark mode: VitePress adds .dark, and no class at all for light */
+.dark {
+	/* Background colors */
 	--vp-c-bg: #0F1624;
 	--vp-c-bg-alt: #1a2332;
 	--vp-c-bg-elv: #1e293b;
@@ -40,42 +76,6 @@
 	--vp-code-block-bg: rgba(0, 0, 0, 0.2);
 	--vp-code-bg: rgba(255, 255, 255, 0.06);
 	--vp-code-tab-divider: rgba(255, 255, 255, 0.06);
-	
-	/* Button colors */
-	--vp-button-brand-bg: linear-gradient(135deg, #6366f1, #4f46e5);
-	--vp-button-brand-hover-bg: linear-gradient(135deg, #4f46e5, #4338ca);
-	--vp-button-brand-text: #ffffff;
-	
-	/* Fonts - Match Nube Auth dashboards */
-	--vp-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-	--vp-font-family-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
-	
-	/* Custom block (callout) colors */
-	--vp-custom-block-tip-bg: rgba(99, 102, 241, 0.1);
-	--vp-custom-block-tip-border: #6366f1;
-	--vp-custom-block-warning-bg: rgba(251, 146, 60, 0.1);
-	--vp-custom-block-warning-border: #fb923c;
-	--vp-custom-block-danger-bg: rgba(239, 68, 68, 0.1);
-	--vp-custom-block-danger-border: #ef4444;
-}
-
-/* Light mode overrides */
-.light:root {
-	--vp-c-bg: #f8fafc;
-	--vp-c-bg-alt: #ffffff;
-	--vp-c-bg-elv: #ffffff;
-	--vp-c-bg-soft: #f1f5f9;
-	
-	--vp-c-text-1: #1e293b;
-	--vp-c-text-2: #475569;
-	--vp-c-text-3: #64748b;
-	
-	--vp-c-border: #e2e8f0;
-	--vp-c-divider: #e2e8f0;
-	--vp-c-gutter: #f1f5f9;
-	
-	--vp-code-block-bg: #f8fafc;
-	--vp-code-bg: #f1f5f9;
 }
 
 /* ==========================================================================
@@ -119,7 +119,7 @@
 /* Sidebar - Active state with gradient */
 .VPSidebarItem.is-active > .item > .link {
 	background: linear-gradient(135deg, #6366f1, #4f46e5);
-	color: white;
+	--vp-c-brand-1: white; /* VitePress colours the text inside with this */
 	border-radius: 8px;
 	font-weight: 600;
 }
@@ -136,12 +136,12 @@
 /* Nav bar - Add backdrop blur and better styling */
 .VPNav {
 	backdrop-filter: blur(10px);
-	background: rgba(15, 22, 36, 0.8);
+	background: rgba(248, 250, 252, 0.8);
 	border-bottom: 1px solid var(--vp-c-border);
 }
 
-.light .VPNav {
-	background: rgba(248, 250, 252, 0.8);
+.dark .VPNav {
+	background: rgba(15, 22, 36, 0.8);
 }
 
 /* Logo with Beta badge */

@@ -2,49 +2,21 @@
 import config from '../config';
 ---
 
-<section class="closing">
-  <div class="wrap row">
-    <div>
-      <h2 class="display display-2">Create your first project</h2>
-      <p>NubeAuth is free while it is in beta. All you need is a Google account.</p>
-    </div>
-    <a href={config.adminLoginUrl} class="btn">Open the admin console</a>
-  </div>
+<section class="closing centered">
+  <h2 class="section-title">Create your first app</h2>
+  <p class="lede">Free in beta. All you need is a Google account.</p>
+  <a href={config.adminLoginUrl} class="btn btn-solid">Open the admin</a>
 </section>
 
 <style>
   .closing {
-    padding-block: clamp(56px, 7vw, 96px);
-    background: var(--plate);
-    color: var(--plate-ink);
+    margin-top: clamp(80px, 9vw, 120px);
+    padding: clamp(54px, 7vw, 76px) var(--gutter);
+    border-top: 1px solid var(--nube-line);
+    background: radial-gradient(620px 300px at 50% 100%, var(--glow), transparent 70%);
   }
 
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 32px;
-  }
-
-  p {
-    margin: 14px 0 0;
-    color: var(--plate-dim);
-    font-size: 19px;
-  }
-
-  .btn {
-    border-color: var(--plate-ink);
-    background: var(--plate-ink);
-    color: #191650;
-  }
-
-  .btn:hover {
-    border-color: #fff;
-    background: #fff;
-  }
-
-  .btn:focus-visible {
-    outline-color: #a5a9ff;
+  .lede {
+    margin-bottom: 26px;
   }
 </style>

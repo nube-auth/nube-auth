@@ -1,8 +1,8 @@
 ---
-import '@fontsource-variable/archivo/wdth.css';
-import '@fontsource-variable/martian-mono/index.css';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import '../styles/global.css';
-import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import Footer from '../components/Footer.astro';
 import Nav from '../components/Nav.astro';
 
@@ -13,7 +13,7 @@ interface Props {
 
 const {
   title,
-  description = 'NubeAuth handles sign-in, sessions and licenses for the apps you ship. Your app asks who a user is and what they paid for, and gets one answer.',
+  description = 'Nube Auth handles sign-in, sessions and licenses for the apps you ship. Your app asks who a user is and what they paid for, and gets one answer.',
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
@@ -31,8 +31,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261016" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261016" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261016" />
-    <meta name="theme-color" content="#ebf0f3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#13113a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#e5ebfb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111935" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -42,7 +42,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:image:width" content="512" />
     <meta property="og:image:height" content="512" />
 
-    <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
 
     <!-- Before first paint, so a saved theme never flashes the other one.
          With nothing saved, tokens.css follows the system setting. -->
@@ -68,8 +68,9 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     top: -60px;
     z-index: 20;
     padding: 10px 14px;
-    background: var(--ink);
-    color: var(--paper);
+    border-radius: 10px;
+    background: var(--nube-brand);
+    color: var(--nube-brand-foreground);
   }
 
   .skip:focus {

@@ -92,6 +92,8 @@ export interface AdminUser {
 	email?: string;
 	name?: string;
 	primary_email?: string;
+	/** Whether this API has the payment test page (ENABLE_PAYMENT_PLAYGROUND). */
+	paymentPlayground?: boolean;
 }
 
 export function useMe() {
@@ -780,8 +782,9 @@ interface BillingPurchase {
 	user_id: string;
 	provider: "stripe" | "dodo";
 	provider_purchase_id: string;
-	amount: number;
-	currency: string;
+	/** Null, like the currency, until the purchase is paid. */
+	amount: number | null;
+	currency: string | null;
 	status: string;
 	created_at: string;
 	updated_at: string;
@@ -793,7 +796,7 @@ interface BillingTransaction {
 	id: string;
 	purchase_id: string;
 	type: "purchase" | "renewal" | "refund" | "chargeback" | "manual_adjustment";
-	status: "pending" | "completed" | "failed";
+	status: "pending" | "success" | "failed" | "disputed";
 	amount: number;
 	currency: string;
 	provider: "stripe" | "dodo";

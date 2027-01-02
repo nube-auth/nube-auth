@@ -1,0 +1,64 @@
+---
+import { Image } from 'astro:assets';
+import dark from '../assets/admin-dark.webp';
+import light from '../assets/admin-light.webp';
+
+const alt =
+  'The admin overview of one app: users, licenses in use, open sessions, money paid so far, new users per week, and what needs attention.';
+const shared = { widths: [900, 1400, 2100], sizes: '(max-width: 800px) 860px, 1084px', quality: 85 };
+---
+
+<section id="product" class="wrap section centered">
+  <h2 class="section-title">See your whole app in one place</h2>
+  <p class="lede">Who joined, who pays, and what needs your attention today.</p>
+  <div class="shot">
+    <Image src={light} alt={alt} class="light" {...shared} />
+    <Image src={dark} alt={alt} class="dark-only" {...shared} />
+  </div>
+</section>
+
+<style>
+  .shot {
+    margin-top: 44px;
+    overflow: hidden;
+    border: 1px solid var(--nube-line);
+    border-radius: var(--radius);
+    box-shadow: 0 50px 100px -40px var(--glow-strong);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .dark-only {
+    display: none;
+  }
+
+  :global([data-theme="dark"]) .dark-only {
+    display: block;
+  }
+
+  :global([data-theme="dark"]) .light {
+    display: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .dark-only {
+      display: block;
+    }
+
+    :global(:root:not([data-theme="light"])) .light {
+      display: none;
+    }
+  }
+
+  /* On a phone the whole picture would be too small to read, so show its left part. */
+  @media (max-width: 800px) {
+    img {
+      width: 860px;
+      max-width: none;
+    }
+  }
+</style>

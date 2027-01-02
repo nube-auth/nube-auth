@@ -1,4 +1,4 @@
-import { ConsoleLanding, IconType, Spinner } from "@nube-auth/components";
+import { ConsoleLanding, Spinner } from "@nube-auth/components";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import config from "../config";
@@ -30,15 +30,9 @@ function AdminLanding({ sessionCheckFailed }: { sessionCheckFailed: boolean }) {
 
 	return (
 		<ConsoleLanding
-			title="Admin Console"
-			subtitle="Manage authentication projects, apps, users, and billing — all in one place."
-			icon={IconType.Dashboard}
+			title="Sign in to the admin"
+			subtitle="Manage your apps, users and payments."
 			envTag={config.envTag}
-			features={[
-				{ icon: IconType.Layers, label: "Projects & Apps" },
-				{ icon: IconType.Users, label: "User Management" },
-				{ icon: IconType.CreditCard, label: "Billing & Licenses" },
-			]}
 			errorMessage={errorMessage}
 			busy={isRedirecting}
 			onSignIn={handleSignIn}

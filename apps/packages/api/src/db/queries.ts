@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { atomic, type Db as DbClient, idList, inIds } from "#runtime/db.ts";
 import {
 	app_users,
@@ -1488,6 +1488,18 @@ export const subscriptionQueries = {
 			.orderBy(desc(subscriptions.created_at));
 	},
 
+	/** Every subscription the user has in any app, newest first, with the app and the plan it pays for. */
+	async findAllByUser(db: DbClient, userId: number) {
+		return db
+			.select({ sub: subscriptions, app: apps, planName: plans.name })
+			.from(subscriptions)
+			.innerJoin(apps, eq(apps.id, subscriptions.app_id))
+			.innerJoin(licenses, eq(licenses.id, subscriptions.license_id))
+			.innerJoin(plans, eq(plans.id, licenses.plan_id))
+			.where(eq(subscriptions.user_id, userId))
+			.orderBy(desc(subscriptions.created_at));
+	},
+
 	async findActiveByUserAndApp(db: DbClient, userId: number, appId: number) {
 		const results = await db
 			.select()
@@ -1898,17 +1910,29 @@ function webhookLogsInProjects(projectIds: number[]) {
 	)`;
 }
 
+/** Purchases with what was paid: the payment that completed each one, or its latest renewal. Null if never paid. */
+function selectPurchases(db: DbClient) {
+	return db
+		.select({
+			...getTableColumns(purchases),
+			amount_cents: payment_transactions.amount_cents,
+			currency: payment_transactions.currency,
+		})
+		.from(purchases)
+		.leftJoin(payment_transactions, eq(payment_transactions.id, purchases.payment_transaction_id));
+}
+
 /**
  * Purchase queries
  */
 export const purchaseQueries = {
 	async findByPublicId(db: DbClient, publicId: string) {
-		const results = await db.select().from(purchases).where(eq(purchases.public_id, publicId));
+		const results = await selectPurchases(db).where(eq(purchases.public_id, publicId));
 		return results[0];
 	},
 
 	async findByInternalId_(db: DbClient, id: number) {
-		const results = await db.select().from(purchases).where(eq(purchases.id, id));
+		const results = await selectPurchases(db).where(eq(purchases.id, id));
 		return results[0];
 	},
 
@@ -1939,7 +1963,7 @@ export const purchaseQueries = {
 		const offset = filters.offset ?? 0;
 
 		const [items, countResult] = await Promise.all([
-			db.select().from(purchases).where(where).orderBy(desc(purchases.created_at)).limit(limit).offset(offset),
+			selectPurchases(db).where(where).orderBy(desc(purchases.created_at)).limit(limit).offset(offset),
 			db.select({ count: sql<number>`count(*)` }).from(purchases).where(where),
 		]);
 
@@ -2373,6 +2397,21 @@ export const appUserQueries = {
 			.from(app_users)
 			.where(eq(app_users.app_id, appId));
 		return Number(result[0]?.count ?? 0);
+	},
+
+	/** The apps that have this user, most recently used first. */
+	async findAppsByUser(db: DbClient, userId: number) {
+		return db
+			.select({
+				id: apps.public_id,
+				name: apps.name,
+				createdAt: app_users.created_at,
+				lastSeenAt: app_users.last_seen_at,
+			})
+			.from(app_users)
+			.innerJoin(apps, eq(apps.id, app_users.app_id))
+			.where(and(eq(app_users.user_id, userId), isNull(apps.deleted_at)))
+			.orderBy(desc(app_users.last_seen_at));
 	},
 
 	async findByAppId(db: DbClient, appId: number) {

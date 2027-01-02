@@ -20,7 +20,7 @@ import { sessionStore } from "../src/platform/app-sessions.ts";
 import { cancelSubscription, resumeSubscription } from "../src/utils/subscription-actions.ts";
 import { next } from "./admin-helpers.ts";
 import { checkoutEvent, deliverStripeEvent, fakeStripe, setup, sign } from "./billing-helpers.ts";
-import { bearer, client } from "./gateway-helpers.ts";
+import { bearer, client, userCookie } from "./gateway-helpers.ts";
 import { db, uniqueEmail } from "./helpers.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -537,5 +537,76 @@ describe("the emails a customer gets", () => {
 		await deliverStripeEvent(s.configId, ended(s));
 		await deliverStripeEvent(s.configId, ended(s));
 		expect(await emailsTo(s)).toEqual(["subscription-started", "subscription-cancelled"]);
+	});
+});
+
+describe("the user dashboard", () => {
+	/** A signed-in session of this user, for the dashboard or for an app. */
+	async function signedIn(userPublicId: string, userId: number, appId = "user-dashboard") {
+		const token = `me-token-${next()}`;
+		const csrf = `csrf-${next()}`;
+		const coreSessionId = `SES0${String(next()).padStart(15, "0")}`;
+		await db()
+			.insert(sessions)
+			.values({ public_id: coreSessionId, user_id: userId, expires_at: inDays(1) });
+		await sessionStore.setAppSession(token, userPublicId, appId, 3600, { coreSessionId, csrfToken: csrf }, {});
+		const cookie = `${userCookie(token)}; nube_csrf_token=${csrf}`;
+		return { headers: appId === "user-dashboard" ? { cookie } : bearer(token), csrf };
+	}
+	const allowed = ({ method, path }: { method: string; path: string }) =>
+		method === "POST" && path.startsWith("/v1/subscriptions/")
+			? { body: { id: "sub_x", object: "subscription", status: "active" } }
+			: undefined;
+
+	it("lists, cancels and resumes the user's own subscriptions", async () => {
+		const { s } = await subscribed(inDays(20), allowed);
+		const me = await signedIn(s.customer.public_id, s.customer.id);
+		const http = client();
+		const list = async () =>
+			(
+				(await (await http.get("/v1/me/subscriptions", me.headers)).json()) as {
+					subscriptions: Array<Record<string, unknown> & { id: string }>;
+				}
+			).subscriptions;
+		const act = (id: string, action: string, csrf = me.csrf) =>
+			http.post(
+				`/v1/me/subscriptions/${id}/${action}`,
+				{},
+				{ ...me.headers, ...(csrf ? { "x-nube-csrf-token": csrf } : {}) },
+			);
+
+		const [sub] = await list();
+		expect(sub).toMatchObject({ status: "active", canCancel: true, canResume: false, interval: "month" });
+		expect((await act(sub!.id, "cancel", "")).status).toBe(403);
+		expect((await act(sub!.id, "cancel")).status).toBe(200);
+		expect((await list())[0]).toMatchObject({ status: "canceled", canCancel: false, canResume: true });
+		expect((await act(sub!.id, "resume")).status).toBe(200);
+		expect((await list())[0]).toMatchObject({ status: "active", canCancel: true });
+
+		const connections = await http.get("/v1/me/connections", me.headers);
+		expect(connections.status).toBe(200);
+		expect(await connections.json()).toMatchObject({ signIn: expect.any(Array), apps: expect.any(Array) });
+	});
+
+	it("shows nobody else's, and nothing at all to an app's session", async () => {
+		const { s } = await subscribed(inDays(20), allowed);
+		const id = (await subscriptionOf(s))!.public_id;
+		const other = await monthly();
+		const stranger = await signedIn(other.customer.public_id, other.customer.id);
+		const http = client();
+		expect(await (await http.get("/v1/me/subscriptions", stranger.headers)).json()).toEqual({ subscriptions: [] });
+		const cancel = await http.post(
+			`/v1/me/subscriptions/${id}/cancel`,
+			{},
+			{ ...stranger.headers, "x-nube-csrf-token": stranger.csrf },
+		);
+		expect(cancel.status).toBe(404);
+
+		const app = await signedIn(s.customer.public_id, s.customer.id, s.appId);
+		for (const path of ["subscriptions", "connections"]) {
+			expect((await http.get(`/v1/me/${path}`, app.headers)).status).toBe(403);
+		}
+		expect((await http.post(`/v1/me/subscriptions/${id}/cancel`, {}, app.headers)).status).toBe(403);
+		expect((await subscriptionOf(s))!.status).toBe("active");
 	});
 });
