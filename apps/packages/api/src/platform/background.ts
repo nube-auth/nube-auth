@@ -5,6 +5,8 @@ import { enqueueNow } from "#runtime/jobs.ts";
 export interface EnqueueEmailOptions {
 	to: string;
 	templateSlug: string;
+	/** The app this email is sent for: its name goes in the sender. */
+	sentFor?: string;
 	subject?: string;
 	variables?: Record<string, unknown>;
 	/** A second email with the same key is not sent. */
@@ -18,6 +20,7 @@ export async function enqueueEmail(options: EnqueueEmailOptions): Promise<void> 
 		payload: {
 			to: options.to,
 			templateSlug: options.templateSlug,
+			...(options.sentFor ? { sentFor: options.sentFor } : {}),
 			...(options.subject ? { subject: options.subject } : {}),
 			variables: options.variables ?? {},
 		},

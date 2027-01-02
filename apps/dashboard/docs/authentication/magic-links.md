@@ -72,7 +72,7 @@ EMAIL_FROM=hello@example.com
 EMAIL_CODE_TTL_SECONDS=600
 ```
 
-Nube Auth sends `POST {EMAIL_API_BASE_URL}/v1/send` with the key as a Bearer token, and `from`, `to`, `templateSlug` and `variables` in the body. If `EMAIL_FROM` has a name, as in `Acme <hello@example.com>`, the name is sent as `fromName`. Without `EMAIL_API_BASE_URL`, no email is sent.
+Nube Auth sends `POST {EMAIL_API_BASE_URL}/v1/send` with the key as a Bearer token, and `from`, `to`, `templateSlug` and `variables` in the body. If `EMAIL_FROM` has a name, as in `Acme <hello@example.com>`, the name is sent as `fromName`. Emails sent for an app name it first, as in `Your App via Acme`. Without `EMAIL_API_BASE_URL`, no email is sent.
 
 The email API holds the templates, and needs all of these:
 

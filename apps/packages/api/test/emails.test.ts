@@ -46,6 +46,12 @@ describe("the emails", () => {
 		expect(Boolean(email.variables["actionUrl"])).toBe(Boolean(email.variables["actionLabel"]));
 	});
 
+	it("names the app as the sender only when it is sent for one", () => {
+		const own = all.filter((email) => !email.sentFor).map((email) => email.templateSlug);
+		expect(own).toEqual(["welcome", "team-invite", "oauth-linked"]);
+		for (const email of all) if (email.sentFor) expect(email.sentFor).toBe("Acme");
+	});
+
 	it("uses every template it lists", () => {
 		expect([...new Set(all.map((email) => email.templateSlug))].sort()).toEqual(Object.keys(SUBJECTS).sort());
 	});
