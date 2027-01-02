@@ -44,7 +44,6 @@ export interface Environment {
 	// Payment provider keys (optional - for testing/integration)
 	STRIPE_SECRET_KEY?: string | undefined;
 	STRIPE_PUBLISHABLE_KEY?: string | undefined;
-	LEMONSQUEEZY_API_KEY?: string | undefined;
 	DODO_API_KEY?: string | undefined;
 	ENABLE_PAYMENT_PLAYGROUND: boolean;
 }
@@ -162,7 +161,6 @@ function getEnvironment(): Environment {
 		// Payment provider keys (optional)
 		STRIPE_SECRET_KEY: process.env["STRIPE_SECRET_KEY"],
 		STRIPE_PUBLISHABLE_KEY: process.env["STRIPE_PUBLISHABLE_KEY"],
-		LEMONSQUEEZY_API_KEY: process.env["LEMONSQUEEZY_API_KEY"],
 		DODO_API_KEY: process.env["DODO_API_KEY"],
 		ENABLE_PAYMENT_PLAYGROUND: process.env["ENABLE_PAYMENT_PLAYGROUND"] === "true" || nodeEnv === "development",
 	};

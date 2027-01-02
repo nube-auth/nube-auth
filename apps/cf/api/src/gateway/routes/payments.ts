@@ -42,9 +42,6 @@ function buildWebhookForwardHeaders(c: Context): Record<string, string> {
 		"webhook-signature",
 		"webhook-timestamp", // Dodo / Standard Webhooks
 		"stripe-signature",
-		"x-signature",
-		"x-webhook-signature",
-		"paddle-signature",
 	];
 	for (const header of signatureHeaders) {
 		const value = c.req.header(header);

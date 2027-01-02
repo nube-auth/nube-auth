@@ -30,15 +30,6 @@ providerRoutes.get("/providers", async (c: Context) => {
 				},
 			},
 			{
-				name: "lemonsqueezy",
-				status: "available",
-				testMode: false,
-				webhookUrl: `${env.API_BASE_URL || "http://localhost:3003"}/v1/payment/webhooks/lemonsqueezy`,
-				credentials: {
-					hasApiKey: !!env.LEMONSQUEEZY_API_KEY,
-				},
-			},
-			{
 				name: "dodo",
 				status: "available",
 				testMode: false,

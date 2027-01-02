@@ -334,7 +334,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - ✅ **API**: Stable and versioned (v1)
 - ✅ **Admin Dashboard**: Full-featured UI with real-time data
 - ✅ **User Dashboard**: Account and license management
-- ✅ **Payments**: Stripe, LemonSqueezy, and DodoPay integrated
+- ✅ **Payments**: Stripe and Dodo integrated
 - ✅ **Workers**: Background job processing fully operational
 
 ## 🙏 Acknowledgments

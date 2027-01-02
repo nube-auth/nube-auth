@@ -221,7 +221,7 @@ export const prices = sqliteTable(
 		metadata: json("metadata").notNull().default({}),
 		trial_enabled: bool("trial_enabled").notNull().default(false),
 		trial_days: integer("trial_days"),
-		/** 'stripe' | 'lemonsqueezy' | 'dodo' */
+		/** 'stripe' | 'dodo' */
 		external_provider: text("external_provider"),
 		external_price_id: text("external_price_id"),
 		is_active: bool("is_active").notNull().default(true),
@@ -414,7 +414,7 @@ export const payment_provider_configs = sqliteTable(
 			.references(() => projects.id),
 		/** Optional display name, so a project can hold several configs for one provider and environment. */
 		name: text("name"),
-		/** 'stripe' | 'lemonsqueezy' | 'dodo' */
+		/** 'stripe' | 'dodo' */
 		provider: text("provider").notNull(),
 		/** 'test' | 'production' */
 		environment: text("environment").notNull(),
@@ -455,7 +455,7 @@ export const purchases = sqliteTable(
 			.notNull()
 			.references(() => payment_provider_configs.id),
 		promotion_code_id: integer("promotion_code_id"),
-		/** Stripe checkout session id, Lemon Squeezy checkout id, and so on. */
+		/** The provider's checkout session id. */
 		provider_session_id: text("provider_session_id").notNull(),
 		/** 'pending' | 'completed' | 'expired' | 'abandoned' | 'failed' */
 		status: text("status").notNull().default("pending"),
@@ -587,7 +587,7 @@ export const price_provider_refs = sqliteTable(
 			.references(() => payment_provider_configs.id),
 		provider: text("provider").notNull(),
 		external_price_id: text("external_price_id").notNull(),
-		/** Stripe product id; NULL for Lemon Squeezy and Dodo. */
+		/** Stripe product id; NULL for Dodo. */
 		external_product_id: text("external_product_id"),
 		is_active: bool("is_active").notNull().default(true),
 		created_at: createdAt(),
@@ -737,7 +737,7 @@ export const webhook_logs = sqliteTable(
 	{
 		id: id(),
 		public_id: publicId(),
-		/** 'stripe' | 'lemonsqueezy' | 'dodo' */
+		/** 'stripe' | 'dodo' */
 		provider: text("provider").notNull(),
 		event_type: text("event_type").notNull(),
 		/** The provider's event id, used for de-duplication. */

@@ -2,7 +2,7 @@
  * Plan Sync Worker (v2)
  *
  * Syncs plan prices to all configured payment providers:
- * 1. Creates product in provider (Stripe, LemonSqueezy, etc.)
+ * 1. Creates product in provider (Stripe or Dodo)
  * 2. Creates provider prices for each active price
  * 3. Stores external refs on the price record
  * 4. Throws when any provider fails, so the jobs table retries the job

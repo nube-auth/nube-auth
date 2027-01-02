@@ -58,9 +58,6 @@ export async function refundBlocker(db: Database, purchase: typeof purchases.$in
 	if (purchase.status !== "completed") return "Only completed purchases can be refunded";
 	const refundable = await refundableOf(db, purchase);
 	if (!refundable) return "No successful payment found for this purchase";
-	if (refundable.payment.provider === "lemonsqueezy") {
-		return "Lemon Squeezy refunds are made in the Lemon Squeezy dashboard";
-	}
 	if (refundable.remaining <= 0) return "This purchase has already been refunded";
 	return null;
 }

@@ -141,7 +141,7 @@ export interface License {
 	app_id: number;
 	plan: "free" | "trial" | "pro" | "team" | "enterprise";
 	status: "active" | "expired" | "canceled" | "suspended";
-	source: "manual" | "promo" | "stripe" | "lemonsqueezy" | "internal";
+	source: "manual" | "promo" | "stripe" | "internal";
 	valid_from: number; // epoch seconds
 	valid_until: number | null; // null = lifetime
 	entitlements: string | null; // JSON object

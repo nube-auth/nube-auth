@@ -869,7 +869,7 @@ interface BillingPurchase {
 	id: string;
 	app_id: string;
 	user_id: string;
-	provider: "stripe" | "dodo" | "lemonsqueezy";
+	provider: "stripe" | "dodo";
 	provider_purchase_id: string;
 	amount: number;
 	currency: string;
@@ -887,7 +887,7 @@ interface BillingTransaction {
 	status: "pending" | "completed" | "failed";
 	amount: number;
 	currency: string;
-	provider: "stripe" | "dodo" | "lemonsqueezy";
+	provider: "stripe" | "dodo";
 	created_at: string;
 	updated_at: string;
 	purchase?: BillingPurchase;
@@ -1048,7 +1048,7 @@ export function useProviderHealth(providerId: string) {
 
 interface WebhookLog {
 	id: string;
-	provider: "stripe" | "dodo" | "lemonsqueezy";
+	provider: "stripe" | "dodo";
 	event_type: string;
 	event_id: string;
 	status: "not_started" | "picked" | "processing" | "completed" | "failed" | "signature_failed" | "skipped";
@@ -1140,7 +1140,7 @@ export function useRetryWebhook() {
 
 interface Refund {
 	id: string;
-	provider: "stripe" | "dodo" | "lemonsqueezy";
+	provider: "stripe" | "dodo";
 	purchase_id: string;
 	amount: number;
 	currency: string;

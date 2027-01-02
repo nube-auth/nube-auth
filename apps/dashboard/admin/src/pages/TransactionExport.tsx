@@ -412,7 +412,7 @@ export function TransactionExportPage() {
 								</Text>
 							</TableCell>
 							<TableCell>
-								<Chip variant={txn.provider === "lemonsqueezy" ? "success" : "info"} size="sm" pill>
+								<Chip variant="info" size="sm" pill>
 									{providerLabel(txn.provider)}
 								</Chip>
 							</TableCell>

@@ -30,7 +30,7 @@ The Admin Dashboard is your control center for managing all aspects of Nube Auth
 - **User Management** - View and manage users across all your apps
 - **License Administration** - Create plans, grant licenses, track usage
 - **Team Collaboration** - Invite team members with role-based access
-- **Payment Integration** - Configure Stripe, LemonSqueezy, and more
+- **Payment Integration** - Configure Stripe and Dodo
 - **Webhooks** - Monitor and debug webhook events
 - **Analytics** - Track users, revenue, and engagement
 

@@ -45,7 +45,7 @@ function getUserIdHeader(c: Context): string | null {
 }
 
 // Available payment providers
-const AVAILABLE_PROVIDERS = ["stripe", "lemonsqueezy", "dodo"] as const;
+const AVAILABLE_PROVIDERS = ["stripe", "dodo"] as const;
 type PaymentProvider = (typeof AVAILABLE_PROVIDERS)[number];
 
 const PAYMENT_ENVIRONMENTS = ["test", "production"] as const;
@@ -260,7 +260,7 @@ providersRouter.post("/:projectId/configs", async (c: Context) => {
 
 	try {
 		const CreateSchema = z.object({
-			provider: z.enum(["stripe", "lemonsqueezy", "dodo"]),
+			provider: z.enum(["stripe", "dodo"]),
 			environment: z.enum(["test", "production"]),
 			name: z.string().max(100).optional(),
 			credentials: z.record(z.string(), z.string()),

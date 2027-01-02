@@ -8,7 +8,7 @@ import { createLogger } from "../../platform/logger.ts";
 const log = createLogger("webhook-simulator");
 
 interface MockWebhookOptions {
-	provider: "stripe" | "lemonsqueezy" | "dodo";
+	provider: "stripe" | "dodo";
 	eventType: string;
 	amount?: number;
 	userId?: string;
@@ -134,115 +134,6 @@ function generateStripeWebhook(options: MockWebhookOptions): any {
 }
 
 /**
- * Generate mock LemonSqueezy webhook payload
- */
-function generateLemonSqueezyWebhook(options: MockWebhookOptions): any {
-	const { eventType, amount = 2900, metadata = {} } = options;
-
-	switch (eventType) {
-		case "payment.succeeded":
-		case "order_created":
-			return {
-				meta: {
-					event_name: "order_created",
-					webhook_id: `mock_${Date.now()}`,
-					test_mode: true,
-				},
-				data: {
-					id: `order_mock_${Date.now()}`,
-					type: "orders",
-					attributes: {
-						total: amount,
-						total_usd: amount,
-						status: "paid",
-						user_email: "test@nube-auth.internal",
-						created_at: new Date().toISOString(),
-						updated_at: new Date().toISOString(),
-					},
-					meta: metadata,
-				},
-			};
-
-		case "subscription_created":
-			return {
-				meta: {
-					event_name: "subscription_created",
-					webhook_id: `mock_${Date.now()}`,
-					test_mode: true,
-				},
-				data: {
-					id: `sub_mock_${Date.now()}`,
-					type: "subscriptions",
-					attributes: {
-						status: "active",
-						user_email: "test@nube-auth.internal",
-						created_at: new Date().toISOString(),
-						updated_at: new Date().toISOString(),
-					},
-					meta: metadata,
-				},
-			};
-
-		case "subscription.canceled":
-		case "subscription_cancelled":
-			return {
-				meta: {
-					event_name: "subscription_cancelled",
-					webhook_id: `mock_${Date.now()}`,
-					test_mode: true,
-				},
-				data: {
-					id: `sub_mock_${Date.now()}`,
-					type: "subscriptions",
-					attributes: {
-						status: "cancelled",
-						ends_at: new Date().toISOString(),
-					},
-					meta: metadata,
-				},
-			};
-
-		case "payment.failed":
-		case "subscription_payment_failed":
-			return {
-				meta: {
-					event_name: "subscription_payment_failed",
-					webhook_id: `mock_${Date.now()}`,
-					test_mode: true,
-				},
-				data: {
-					id: `sub_mock_${Date.now()}`,
-					type: "subscriptions",
-					attributes: {
-						status: "past_due",
-					},
-					meta: metadata,
-				},
-			};
-
-		case "subscription_payment_refunded":
-			return {
-				meta: {
-					event_name: "subscription_payment_refunded",
-					webhook_id: `mock_${Date.now()}`,
-					test_mode: true,
-				},
-				data: {
-					id: `sub_mock_${Date.now()}`,
-					type: "subscriptions",
-					attributes: {
-						status: "refunded",
-					},
-					meta: metadata,
-				},
-			};
-
-		default:
-			throw new Error(`Unsupported LemonSqueezy event type: ${eventType}`);
-	}
-}
-
-/**
  * Generate mock Dodo webhook payload
  */
 function generateDodoWebhook(options: MockWebhookOptions): any {
@@ -334,8 +225,6 @@ export function generateMockWebhook(options: MockWebhookOptions): any {
 	switch (options.provider) {
 		case "stripe":
 			return generateStripeWebhook(options);
-		case "lemonsqueezy":
-			return generateLemonSqueezyWebhook(options);
 		case "dodo":
 			return generateDodoWebhook(options);
 		default:
@@ -355,12 +244,6 @@ export function normalizeEventType(provider: string, eventType: string): string 
 			"subscription.canceled": "customer.subscription.deleted",
 			"subscription.updated": "customer.subscription.updated",
 			refund: "charge.refunded",
-		},
-		lemonsqueezy: {
-			"payment.succeeded": "order_created",
-			"payment.failed": "subscription_payment_failed",
-			"subscription.canceled": "subscription_cancelled",
-			refund: "subscription_payment_refunded",
 		},
 		dodo: {
 			// Dodo uses generic names, so just pass through

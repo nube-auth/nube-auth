@@ -2,7 +2,6 @@
 const PROVIDERS: Record<string, string> = {
 	stripe: "Stripe",
 	dodo: "Dodo",
-	lemonsqueezy: "Lemon Squeezy",
 };
 
 export const providerOptions = Object.entries(PROVIDERS).map(([value, label]) => ({ value, label }));

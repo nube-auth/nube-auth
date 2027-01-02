@@ -64,7 +64,7 @@ simulateRoutes.post("/simulate-webhook", testRateLimit, async (c: Context) => {
 		}
 
 		// Normalize event type for provider
-		const provider = session.provider as "stripe" | "lemonsqueezy" | "dodo";
+		const provider = session.provider as "stripe" | "dodo";
 		const normalizedEventType = normalizeEventType(provider, eventType);
 
 		// Find the provider config for this test session

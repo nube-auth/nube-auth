@@ -48,8 +48,7 @@ export async function validateTestModeCredentials(provider: string, mode: string
 		return apiKey?.startsWith("sk_test_") || false;
 	}
 
-	// Lemon Squeezy and Dodo do not expose a reliable test-key prefix.
-	// Playground calls in those providers are limited to simulate mode.
+	// Dodo does not expose a reliable test-key prefix, so the playground only simulates it.
 	return false;
 }
 

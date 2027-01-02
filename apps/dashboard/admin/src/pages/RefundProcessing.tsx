@@ -97,9 +97,8 @@ export function RefundProcessingPage() {
 	};
 
 	const handleProviderBadge = (provider: string) => {
-		const variant = provider === "lemonsqueezy" ? "success" : "info";
 		return (
-			<Chip variant={variant} size="sm">
+			<Chip variant="info" size="sm">
 				{providerLabel(provider)}
 			</Chip>
 		);

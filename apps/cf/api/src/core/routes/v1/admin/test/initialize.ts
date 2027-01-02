@@ -45,7 +45,7 @@ initializeRoutes.post("/initialize", testRateLimit, async (c: Context) => {
 			userId,
 			planId,
 		} = body as {
-			provider?: "stripe" | "lemonsqueezy" | "dodo";
+			provider?: "stripe" | "dodo";
 			mode?: "simulate" | "live";
 			projectId?: string;
 			appId?: string;
@@ -54,8 +54,8 @@ initializeRoutes.post("/initialize", testRateLimit, async (c: Context) => {
 		};
 
 		// Validate provider
-		if (!provider || !["stripe", "lemonsqueezy", "dodo"].includes(provider)) {
-			return c.json({ error: "Invalid provider. Must be stripe, lemonsqueezy, or dodo" }, 400);
+		if (!provider || !["stripe", "dodo"].includes(provider)) {
+			return c.json({ error: "Invalid provider. Must be stripe or dodo" }, 400);
 		}
 
 		if (!projectId) {

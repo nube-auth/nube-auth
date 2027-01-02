@@ -63,7 +63,7 @@ export default function PaymentTestingPlayground() {
 	const [planId, setPlanId] = useState("");
 
 	// Provider configuration
-	const [provider, setProvider] = useState<"stripe" | "lemonsqueezy" | "dodo">("stripe");
+	const [provider, setProvider] = useState<"stripe" | "dodo">("stripe");
 	const [mode, setMode] = useState<"simulate" | "live">("simulate");
 
 	// Session state
@@ -368,10 +368,9 @@ export default function PaymentTestingPlayground() {
 									<label className="block text-sm font-medium text-text-primary mb-1">Provider</label>
 									<Select
 										value={provider}
-										onChange={(value) => setProvider(value as "stripe" | "lemonsqueezy" | "dodo")}
+										onChange={(value) => setProvider(value as "stripe" | "dodo")}
 										options={[
 											{ value: "stripe", label: "Stripe" },
-											{ value: "lemonsqueezy", label: "LemonSqueezy" },
 											{ value: "dodo", label: "Dodo Payments" },
 										]}
 										disabled={!!session}

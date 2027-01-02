@@ -445,14 +445,12 @@ apps/dashboard/admin/src/
 // ❌ WRONG - Native select
 <select>
   <option value="stripe">Stripe</option>
-  <option value="lemonsqueezy">LemonSqueezy</option>
 </select>
 
 // ✅ CORRECT - Custom dropdown component
 <Dropdown
   options={[
     { value: 'stripe', label: 'Stripe' },
-    { value: 'lemonsqueezy', label: 'LemonSqueezy' },
   ]}
   value={selectedProvider}
   onChange={setSelectedProvider}

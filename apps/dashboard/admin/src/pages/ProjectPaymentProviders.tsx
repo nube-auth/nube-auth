@@ -41,13 +41,8 @@ import {
 	useUpdatePaymentProvider,
 } from "../hooks/api";
 
-type Provider = "lemonsqueezy" | "dodo" | "stripe";
+type Provider = "dodo" | "stripe";
 type Environment = "test" | "production";
-
-interface LemonSqueezyConfig {
-	storeId: string;
-	apiKey: string;
-}
 
 interface DodoConfig {
 	apiKey: string;
@@ -61,7 +56,7 @@ interface StripeConfig {
 	webhookSecret: string;
 }
 
-type ProviderConfig = LemonSqueezyConfig | DodoConfig | StripeConfig;
+type ProviderConfig = DodoConfig | StripeConfig;
 
 interface PaymentProviderItem {
 	id: string;
@@ -222,8 +217,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const getEmptyConfig = (provider: Provider): ProviderConfig => {
 		switch (provider) {
-			case "lemonsqueezy":
-				return { storeId: "", apiKey: "" };
 			case "dodo":
 				return { apiKey: "", webhookSecret: "", publicKey: "" };
 			case "stripe":
@@ -235,10 +228,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const validateConfig = (provider: Provider, config: ProviderConfig): boolean => {
 		switch (provider) {
-			case "lemonsqueezy": {
-				const c = config as LemonSqueezyConfig;
-				return !!(c.storeId && c.apiKey);
-			}
 			case "dodo": {
 				const c = config as DodoConfig;
 				// Step-2 edit: provider exists but has no webhook secret — only webhookSecret required
@@ -260,35 +249,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const renderConfigFields = () => {
 		switch (formData.provider) {
-			case "lemonsqueezy": {
-				const config = formData.config as LemonSqueezyConfig;
-				return (
-					<>
-						<div className="space-y-1.5">
-							<Label>Store ID</Label>
-							<Input
-								type="text"
-								value={config.storeId || ""}
-								onChange={(e) =>
-									setFormData({ ...formData, config: { ...config, storeId: e.target.value } })
-								}
-								required
-							/>
-						</div>
-						<div className="space-y-1.5">
-							<Label>API Key</Label>
-							<Input
-								type="password"
-								value={config.apiKey || ""}
-								onChange={(e) =>
-									setFormData({ ...formData, config: { ...config, apiKey: e.target.value } })
-								}
-								required
-							/>
-						</div>
-					</>
-				);
-			}
 			case "dodo": {
 				const cfg = formData.config as DodoConfig;
 				// Step-2 edit: provider exists but has no webhook secret yet — only ask for the secret
@@ -478,7 +438,6 @@ export default function ProjectPaymentProvidersPage() {
 										disabled={!!editingProvider}
 										options={[
 											{ value: "stripe", label: "Stripe" },
-											{ value: "lemonsqueezy", label: "Lemon Squeezy" },
 											{ value: "dodo", label: "Dodo Payments" },
 										]}
 									/>

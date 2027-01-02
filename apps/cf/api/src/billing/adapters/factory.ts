@@ -4,9 +4,8 @@
  */
 
 import { DodoAdapter } from "./dodo.js";
-import { LemonSqueezyAdapter } from "./lemonsqueezy.js";
 import { StripeAdapter } from "./stripe.js";
-import type { DodoCredentials, LemonSqueezyCredentials, PaymentProviderAdapter, StripeCredentials } from "./types.js";
+import type { DodoCredentials, PaymentProviderAdapter, StripeCredentials } from "./types.js";
 
 /**
  * Create a payment provider adapter with the given credentials.
@@ -22,10 +21,6 @@ export function createProviderAdapter(provider: string, credentials: unknown): P
 	switch (provider) {
 		case "stripe":
 			return new StripeAdapter(credentials as StripeCredentials);
-
-		case "lemonsqueezy":
-		case "lemon_squeezy":
-			return new LemonSqueezyAdapter(credentials as LemonSqueezyCredentials);
 
 		case "dodo": {
 			const dodoCredentials = credentials as DodoCredentials;

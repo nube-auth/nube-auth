@@ -8,7 +8,7 @@
 import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { lemonSqueezyEventId, scopedEventId, WebhookLoggingService } from "../../../../billing/index.ts";
+import { scopedEventId, WebhookLoggingService } from "../../../../billing/index.ts";
 import { enqueueWebhookProcessing } from "../../../../platform/background.ts";
 import { createLogger } from "../../../../platform/logger.ts";
 import { getClientIp } from "../../../middleware/client-info.ts";
@@ -23,9 +23,6 @@ const STORED_WEBHOOK_HEADERS = [
 	"webhook-id",
 	"webhook-signature",
 	"webhook-timestamp",
-	"x-signature",
-	"x-webhook-signature",
-	"paddle-signature",
 ];
 
 export const webhookRoutes = new Hono();
@@ -50,12 +47,7 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 				"webhook-timestamp": c.req.header("webhook-timestamp") ?? "",
 			});
 		} else {
-			signature =
-				c.req.header("stripe-signature") || // Stripe
-				c.req.header("x-signature") || // LemonSqueezy
-				c.req.header("x-webhook-signature") || // Generic
-				c.req.header("paddle-signature") || // Paddle
-				"";
+			signature = c.req.header("stripe-signature") ?? "";
 		}
 
 		if (!signature || signature === '{"webhook-id":"","webhook-signature":"","webhook-timestamp":""}') {
@@ -84,24 +76,21 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 		}
 
 		// Validate provider
-		const validProviders = ["stripe", "lemon_squeezy", "lemon-squeezy", "lemonsqueezy", "dodo", "paddle"];
+		const validProviders = ["stripe", "dodo"];
 		if (!validProviders.includes(provider)) {
 			log.warn({ provider }, "Invalid provider in webhook");
 			return c.json({ error: "Invalid provider" }, 400);
 		}
 
-		// The name payment_provider_configs uses, so the config lookup finds it.
-		const normalizedProvider = provider.startsWith("lemon") ? "lemonsqueezy" : provider;
-
 		// Extract the provider's canonical event ID at ingress so the unique
 		// (provider, event_id) constraint in webhook_logs can deduplicate replays.
 		// For Dodo, the Standard Webhooks spec uses the webhook-id header as the canonical ID.
 		const dodoEventId = provider === "dodo" ? c.req.header("webhook-id") : null;
-		const eventId = dodoEventId || extractEventId(provider, parsedBody, rawBody);
+		const eventId = dodoEventId || extractEventId(provider, parsedBody);
 
 		// Store every incoming webhook first for full ingress audit trail.
 		const webhookLogId = await WebhookLoggingService.createWebhookLog({
-			provider: normalizedProvider,
+			provider,
 			eventType,
 			...(eventId ? { eventId: scopedEventId(eventId, providerConfigPublicId) } : {}),
 			requestBody: parsedBody,
@@ -117,7 +106,7 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 
 		// Enqueue webhook processing (async)
 		await enqueueWebhookProcessing(
-			normalizedProvider,
+			provider,
 			rawBody,
 			signature,
 			ipAddress,
@@ -128,7 +117,7 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 
 		log.info(
 			{
-				provider: normalizedProvider,
+				provider,
 				ipAddress,
 				webhookLogId,
 				...(providerConfigPublicId ? { providerConfigPublicId } : {}),
@@ -175,15 +164,8 @@ function extractEventType(provider: string, payload: unknown): string {
 
 	const body = payload as Record<string, unknown>;
 
-	if (provider === "dodo" || provider === "stripe" || provider === "paddle") {
+	if (provider === "dodo" || provider === "stripe") {
 		if (typeof body["type"] === "string") return body["type"];
-	}
-
-	if (provider === "lemon_squeezy" || provider === "lemon-squeezy" || provider === "lemonsqueezy") {
-		if (typeof body["meta"] === "object" && body["meta"] != null) {
-			const meta = body["meta"] as Record<string, unknown>;
-			if (typeof meta["event_name"] === "string") return meta["event_name"];
-		}
 	}
 
 	return `${provider}.incoming`;
@@ -194,7 +176,7 @@ function extractEventType(provider: string, payload: unknown): string {
  * Used at ingress to populate webhook_logs.event_id so the unique
  * (provider, event_id) constraint can prevent duplicate processing.
  */
-function extractEventId(provider: string, payload: unknown, rawBody: string): string | null {
+function extractEventId(provider: string, payload: unknown): string | null {
 	if (!payload || typeof payload !== "object") return null;
 	const body = payload as Record<string, unknown>;
 
@@ -207,10 +189,6 @@ function extractEventId(provider: string, payload: unknown, rawBody: string): st
 	// fall back to body id if available
 	if (provider === "dodo") {
 		if (typeof body["id"] === "string") return body["id"];
-	}
-
-	if (provider === "lemon_squeezy" || provider === "lemon-squeezy" || provider === "lemonsqueezy") {
-		return lemonSqueezyEventId(rawBody);
 	}
 
 	return null;

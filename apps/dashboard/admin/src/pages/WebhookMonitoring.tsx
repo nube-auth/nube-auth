@@ -69,7 +69,6 @@ export function WebhookMonitoringPage() {
 		const variants: Record<string, "success" | "info" | "default"> = {
 			dodo: "info",
 			stripe: "info",
-			lemonsqueezy: "success",
 		};
 		return (
 			<Chip variant={variants[provider] || "default"} size="sm">

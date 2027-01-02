@@ -417,7 +417,7 @@ macOS app
   ├─ open browser: /v1/auth/start?price_id=...&promo_code=...
   │     → OAuth provider (Apple/Google)
   │     → Gateway creates checkout with coupon pre-applied
-  │     → Payment provider (Stripe/Dodo/LemonSqueezy)
+  │     → Payment provider (Stripe/Dodo)
   │
   └─ deep-link callback: myapp://callback
         ?code=...&upgraded=true  → exchange code, activate license ✅

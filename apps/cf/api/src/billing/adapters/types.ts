@@ -19,7 +19,7 @@ export interface CreateCheckoutParams {
 	 * Resolved provider coupon to apply at checkout.
 	 * Populated by checkout.ts after looking up promotion_provider_refs.
 	 * - Stripe: objectType 'coupon' → discounts:[{coupon:id}]; 'promotion_code' → discounts:[{promotion_code:id}]
-	 * - LemonSqueezy / Dodo: id is passed as discount_code (provider's internal code string)
+	 * - Dodo: id is passed as discount_code (provider's internal code string)
 	 */
 	providerCoupon?: {
 		id: string;
@@ -89,7 +89,7 @@ export interface CreatePriceParams {
 	interval: "month" | "year" | "one_time";
 	/**
 	 * Human-readable label shown in the provider dashboard alongside the price.
-	 * Used as Stripe price `nickname`, LemonSqueezy variant `name`, and Dodo product `name`.
+	 * Used as Stripe price `nickname`, and Dodo product `name`.
 	 * Pattern: "[Plan] — [Interval] ([CURRENCY] [Amount])"  e.g. "Pro — Monthly (USD 9.99)"
 	 */
 	label?: string;
@@ -119,12 +119,11 @@ export interface CreateCouponParams {
 	currency?: string;
 	maxRedemptions?: number;
 	expiresAt?: Date;
-	/** Traceability metadata (supported by Stripe; ignored by LS/Dodo) */
+	/** Traceability metadata (supported by Stripe; ignored by Dodo) */
 	metadata?: Record<string, string>;
 	/**
 	 * Restrict this coupon to specific provider-native product/price IDs.
 	 * - Stripe:       Stripe Product IDs  (e.g. "prod_xxx") → applies_to.products
-	 * - LemonSqueezy: Variant IDs         (e.g. "123456")   → relationships.variants
 	 * - Dodo:         Dodo Product IDs    (= external_price_id) → restricted_to
 	 * If omitted or empty, the coupon applies to all products (global).
 	 */
@@ -135,8 +134,7 @@ export interface CreateCouponResult {
 	/**
 	 * ID/code stored in promotion_provider_refs.provider_coupon_id.
 	 * - Stripe: coupon ID (e.g. "EkCW1234")
-	 * - LemonSqueezy: discount code string (e.g. "NUBE-PROMO0abc")
-	 * - Dodo: discount code string
+	 * - Dodo: discount code string (e.g. "NUBE-PROMO0abc")
 	 */
 	couponId: string;
 	objectType: "coupon" | "promotion_code" | "discount";
@@ -186,16 +184,10 @@ export interface StripeCredentials {
 	webhookSecret: string;
 }
 
-export interface LemonSqueezyCredentials {
-	apiKey: string;
-	webhookSecret: string;
-	storeId: string;
-}
-
 export interface DodoCredentials {
 	apiKey: string;
 	webhookSecret: string;
 	environment: "test_mode" | "live_mode";
 }
 
-export type PaymentProviderCredentials = StripeCredentials | LemonSqueezyCredentials | DodoCredentials;
+export type PaymentProviderCredentials = StripeCredentials | DodoCredentials;
