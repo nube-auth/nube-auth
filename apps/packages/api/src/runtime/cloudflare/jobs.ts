@@ -11,7 +11,7 @@ import {
 	payloadWhenDead,
 } from "../../platform/jobs.ts";
 import { type Db, getDb } from "./db.ts";
-import { jobs, webhook_logs } from "./schema.ts";
+import { jobs } from "./schema.ts";
 
 export type JobRow = typeof jobs.$inferSelect;
 /** How long a claimed job stays reserved before another runner may take it over. */
@@ -29,40 +29,16 @@ export async function enqueueNow(job: NewJob): Promise<void> {
 
 /** Returns a statement, so callers can put it in the same batch as the change that causes the job. */
 export function enqueue(db: Db, job: NewJob, now = Date.now()) {
-	const statement = db.insert(jobs).values({
-		type: job.type,
-		payload: job.payload,
-		run_at: new Date(job.runAt ?? now),
-		max_attempts: job.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
-		idempotency_key: job.idempotencyKey ?? null,
-	});
-	const redelivery = job.webhookRedelivery;
-	if (!redelivery) return statement.onConflictDoNothing().returning({ id: jobs.id });
-
-	// D1 applies the status and signature guards atomically with the update.
-	return statement
-		.onConflictDoUpdate({
-			target: jobs.idempotency_key,
-			set: {
-				payload: job.payload,
-				status: "pending",
-				attempts: 0,
-				run_at: new Date(job.runAt ?? now),
-				locked_until: null,
-				last_error: null,
-				updated_at: new Date(now),
-			},
-			setWhere: and(
-				eq(jobs.type, "billing.webhook"),
-				eq(jobs.status, "dead"),
-				sql`json_extract(${jobs.payload}, '$.signature') IS NOT ${redelivery.signature}`,
-				sql`NOT EXISTS (
-					SELECT 1 FROM ${webhook_logs}
-					WHERE ${webhook_logs.id} = ${redelivery.logId}
-					  AND ${webhook_logs.status} = 'completed'
-				)`,
-			),
+	return db
+		.insert(jobs)
+		.values({
+			type: job.type,
+			payload: job.payload,
+			run_at: new Date(job.runAt ?? now),
+			max_attempts: job.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+			idempotency_key: job.idempotencyKey ?? null,
 		})
+		.onConflictDoNothing()
 		.returning({ id: jobs.id });
 }
 

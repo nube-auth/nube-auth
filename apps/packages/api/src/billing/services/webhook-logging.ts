@@ -1,45 +1,33 @@
 /**
- * Webhook Logging Service
- *
- * Logs webhook events for debugging, idempotency, and audit trail.
+ * The log of incoming payment events, which is also what their jobs run from. A job carries only the
+ * log's id, so an event can be run again at any time without the provider's signature: that was
+ * checked when the event came in.
  */
 
-import { id, serializeError } from "@nube-auth/shared";
-import { and, eq, getDb, inArray, webhook_logs } from "../../db/index.ts";
-import { createLogger } from "../../platform/logger.ts";
+import { id } from "@nube-auth/shared";
+import { enqueueNow } from "#runtime/jobs.ts";
+import { and, type Database, eq, getDb, inArray, sql, webhook_logs } from "../../db/index.ts";
 
-const log = createLogger("webhook-logging");
+type WebhookLog = typeof webhook_logs.$inferSelect;
+type Status = "not_started" | "picked" | "processing" | "completed" | "failed" | "signature_failed" | "skipped";
 
-interface CreateWebhookLogParams {
+export interface IncomingWebhook {
 	provider: string;
+	/** Internal id of the payment account that sent it. */
+	providerConfigId: number;
 	eventType: string;
-	eventId?: string;
-	requestBody: unknown;
-	requestHeaders?: Record<string, string>;
-	signature?: string;
-	ipAddress?: string;
-	metadata?: Record<string, unknown>;
-}
-
-interface MarkCompletedParams {
-	paymentTransactionId?: number;
-	licenseId?: number;
-	responseStatus?: number;
-	responseBody?: unknown;
-}
-
-interface MarkProcessingStartedParams {
-	eventType?: string;
-	metadata?: Record<string, unknown>;
+	body: unknown;
+	headers: Record<string, string>;
+	signature: string;
+	ipAddress: string;
 }
 
 /**
  * The value kept in webhook_logs.event_id. (provider, event_id) is unique, and event IDs are only
- * unique within one payment account, so an event sent to an account's own URL carries that
- * account's config ID.
+ * unique within one payment account, so it starts with that account's config ID.
  */
-export function scopedEventId(eventId: string, providerConfigPublicId?: string | null): string {
-	return providerConfigPublicId ? `${providerConfigPublicId}:${eventId}` : eventId;
+export function scopedEventId(eventId: string, providerConfigPublicId: string): string {
+	return `${providerConfigPublicId}:${eventId}`;
 }
 
 /** The provider's own event ID, without the config it was scoped to. */
@@ -47,233 +35,100 @@ export function providerEventId(stored: string | null): string | null {
 	return stored?.replace(/^CFG[^:]*:/, "") ?? null;
 }
 
-export class WebhookLoggingService {
-	private static async getProcessingDurationMs(webhookLogId: number, completedAt: Date): Promise<number | null> {
-		const db = getDb();
-		const existing = await db.query.webhook_logs.findFirst({
-			where: and(eq(webhook_logs.id, webhookLogId)),
-			columns: { processing_started_at: true },
+/** Whether the event's signature was good. Only then may it ever be processed. */
+export const isVerified = (log: Pick<WebhookLog, "metadata">): boolean =>
+	(log.metadata as { stage?: string } | null)?.stage === "verified";
+
+const columns = (webhook: IncomingWebhook) => ({
+	provider: webhook.provider,
+	provider_config_id: webhook.providerConfigId,
+	event_type: webhook.eventType,
+	request_body: webhook.body,
+	request_headers: webhook.headers,
+	signature: webhook.signature,
+	ip_address: webhook.ipAddress,
+});
+
+const again = (notes: string) => ({
+	status: "not_started",
+	retry_count: sql`${webhook_logs.retry_count} + 1`,
+	last_retry_at: new Date(),
+	processing_started_at: null,
+	processing_completed_at: null,
+	processing_duration_ms: null,
+	error_message: null,
+	error_stack: null,
+	notes,
+	updated_at: new Date(),
+});
+
+const queueEntry = { id: webhook_logs.id, retry_count: webhook_logs.retry_count };
+
+/** One job per round of tries: a second call for the same round is ignored. */
+async function queue(log: { id: number; retry_count: number }): Promise<void> {
+	await enqueueNow({
+		type: "billing.webhook",
+		payload: { webhookLogId: log.id },
+		maxAttempts: 3,
+		idempotencyKey: `webhook-log:${log.id}:${log.retry_count}`,
+	});
+}
+
+/** Saves an event whose signature is good, and queues it. An event already handled is left alone. */
+export async function receiveWebhook(webhook: IncomingWebhook, eventId: string): Promise<void> {
+	const db = getDb();
+	const values = { ...columns(webhook), metadata: { stage: "verified" } };
+	const sameEvent = and(eq(webhook_logs.provider, webhook.provider), eq(webhook_logs.event_id, eventId));
+
+	const [added] = await db
+		.insert(webhook_logs)
+		.values({ public_id: id.webhookLog(), event_id: eventId, ...values })
+		.onConflictDoNothing({ target: [webhook_logs.provider, webhook_logs.event_id] })
+		.returning(queueEntry);
+	if (added) return queue(added);
+
+	// The provider sent it again. That is how a payment whose processing failed gets repaired.
+	const [retried] = await db
+		.update(webhook_logs)
+		.set({ ...values, ...again("Sent again by the provider") })
+		.where(and(sameEvent, inArray(webhook_logs.status, ["failed", "signature_failed"])))
+		.returning(queueEntry);
+	if (retried) return queue(retried);
+
+	// Saved earlier, but perhaps never queued.
+	const [waiting] = await db
+		.select(queueEntry)
+		.from(webhook_logs)
+		.where(and(sameEvent, eq(webhook_logs.status, "not_started")));
+	if (waiting) await queue(waiting);
+}
+
+/** Notes an event that did not pass the signature check, so a wrong signing secret can be noticed. */
+export async function logRejectedWebhook(webhook: Omit<IncomingWebhook, "body">): Promise<void> {
+	await getDb()
+		.insert(webhook_logs)
+		.values({
+			public_id: id.webhookLog(),
+			// Anyone can send one of these, so neither its content nor its event ID is kept.
+			...columns({ ...webhook, body: {} }),
+			status: "signature_failed",
+			error_message: "The signature does not match this account's webhook signing secret",
 		});
+}
 
-		const startedAt = existing?.processing_started_at;
-		if (!startedAt) return null;
-
-		return Math.max(0, completedAt.getTime() - startedAt.getTime());
-	}
-
-	static async createWebhookLog(params: CreateWebhookLogParams): Promise<number> {
-		try {
-			const db = getDb();
-			const [record] = await db
-				.insert(webhook_logs)
-				.values({
-					public_id: id.webhookLog(),
-					provider: params.provider,
-					event_type: params.eventType,
-					event_id: params.eventId ?? null,
-					request_body: params.requestBody,
-					request_headers: params.requestHeaders ?? null,
-					signature: params.signature ?? null,
-					ip_address: params.ipAddress ?? null,
-					status: "not_started",
-					metadata: params.metadata ?? null,
-				})
-				.onConflictDoNothing({
-					target: [webhook_logs.provider, webhook_logs.event_id],
-				})
-				.returning({ id: webhook_logs.id });
-
-			if (record?.id) return record.id;
-
-			if (params.eventId) {
-				const existing = await db.query.webhook_logs.findFirst({
-					where: and(eq(webhook_logs.provider, params.provider), eq(webhook_logs.event_id, params.eventId)),
-					columns: { id: true },
-				});
-				if (existing?.id) return existing.id;
-			}
-
-			return 0;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to create webhook log");
-			return 0;
-		}
-	}
-
-	/** Whether this payment account's event was already handled, whichever webhook URL it came to. */
-	static async isEventProcessed(provider: string, eventId: string, configPublicId: string): Promise<boolean> {
-		if (!eventId) return false;
-
-		try {
-			const scoped = scopedEventId(eventId, configPublicId);
-			const handled = await getDb()
-				.select({ event_id: webhook_logs.event_id, metadata: webhook_logs.metadata })
-				.from(webhook_logs)
-				.where(
-					and(
-						eq(webhook_logs.provider, provider),
-						inArray(webhook_logs.event_id, [eventId, scoped]),
-						eq(webhook_logs.status, "completed"),
-					),
-				);
-			return handled.some(
-				(row) =>
-					row.event_id === scoped ||
-					(row.metadata as { providerConfigId?: string } | null)?.providerConfigId === configPublicId,
-			);
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to check event idempotency");
-			return false;
-		}
-	}
-
-	static async markPicked(webhookLogId: number): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			await db
-				.update(webhook_logs)
-				.set({
-					status: "picked",
-					updated_at: now,
-				})
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark webhook as picked");
-			return false;
-		}
-	}
-
-	static async markProcessingStarted(webhookLogId: number, params?: MarkProcessingStartedParams): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			const updateData: Record<string, unknown> = {
-				status: "processing",
-				processing_started_at: now,
-				updated_at: now,
-			};
-
-			if (params?.eventType) updateData["event_type"] = params.eventType;
-			if (params?.metadata) updateData["metadata"] = params.metadata;
-
-			await db
-				.update(webhook_logs)
-				.set(updateData as any)
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark processing started");
-			return false;
-		}
-	}
-
-	static async markProcessingCompleted(webhookLogId: number, params?: MarkCompletedParams): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			const processingDurationMs = await WebhookLoggingService.getProcessingDurationMs(webhookLogId, now);
-			await db
-				.update(webhook_logs)
-				.set({
-					status: "completed",
-					processing_completed_at: now,
-					processing_duration_ms: processingDurationMs,
-					payment_transaction_id: params?.paymentTransactionId ?? null,
-					license_id: params?.licenseId ?? null,
-					response_status: params?.responseStatus ?? null,
-					response_body: params?.responseBody ?? null,
-					updated_at: now,
-				})
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark processing completed");
-			return false;
-		}
-	}
-
-	static async markProcessingFailed(
-		webhookLogId: number,
-		errorMessage: string,
-		errorStack?: string,
-	): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			const processingDurationMs = await WebhookLoggingService.getProcessingDurationMs(webhookLogId, now);
-			await db
-				.update(webhook_logs)
-				.set({
-					status: "failed",
-					processing_completed_at: now,
-					processing_duration_ms: processingDurationMs,
-					error_message: errorMessage,
-					error_stack: errorStack ?? null,
-					updated_at: now,
-				})
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark processing failed");
-			return false;
-		}
-	}
-
-	static async markSignatureFailed(webhookLogId: number, errorMessage: string): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			const processingDurationMs = await WebhookLoggingService.getProcessingDurationMs(webhookLogId, now);
-			await db
-				.update(webhook_logs)
-				.set({
-					status: "signature_failed",
-					processing_completed_at: now,
-					processing_duration_ms: processingDurationMs,
-					error_message: errorMessage,
-					updated_at: now,
-				})
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark signature failed");
-			return false;
-		}
-	}
-
-	static async markSkipped(webhookLogId: number, note: string): Promise<boolean> {
-		if (!webhookLogId) return true;
-
-		try {
-			const db = getDb();
-			const now = new Date();
-			const processingDurationMs = await WebhookLoggingService.getProcessingDurationMs(webhookLogId, now);
-			await db
-				.update(webhook_logs)
-				.set({
-					status: "skipped",
-					processing_completed_at: now,
-					processing_duration_ms: processingDurationMs,
-					notes: note,
-					updated_at: now,
-				})
-				.where(eq(webhook_logs.id, webhookLogId));
-			return true;
-		} catch (error) {
-			log.error({ err: serializeError(error as Error) }, "Failed to mark webhook skipped");
-			return false;
-		}
-	}
+/** Runs a saved event again. False when it is not in one of these states, or was never verified. */
+export async function requeueWebhook(
+	db: Database,
+	log: Pick<WebhookLog, "id" | "metadata">,
+	from: Status[],
+	notes: string,
+): Promise<boolean> {
+	if (!isVerified(log)) return false;
+	const [claimed] = await db
+		.update(webhook_logs)
+		.set(again(notes))
+		.where(and(eq(webhook_logs.id, log.id), inArray(webhook_logs.status, from)))
+		.returning(queueEntry);
+	if (claimed) await queue(claimed);
+	return claimed !== undefined;
 }

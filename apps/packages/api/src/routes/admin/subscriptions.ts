@@ -1,4 +1,4 @@
-import { createId, idPatterns, serializeError } from "@nube-auth/shared";
+import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,7 +6,6 @@ import {
 	appQueries,
 	getDb,
 	inArray,
-	licenseHistoryQueries,
 	licenseQueries,
 	licenses,
 	planQueries,
@@ -19,6 +18,7 @@ import {
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { requiredParam } from "../../utils/route-param.ts";
+import { cancelSubscription, resumeSubscription } from "../../utils/subscription-actions.ts";
 
 const log = createLogger("admin-subscription-routes");
 
@@ -122,8 +122,6 @@ subscriptionsRouter.get("/:subId", async (c: Context) => {
 		const appId = requiredParam(c, "appId");
 		const subId = requiredParam(c, "subId");
 
-		if (!idPatterns.subscription.test(subId)) return c.json({ error: "Invalid subscriptionId" }, 400);
-
 		const db = getDb();
 		const app = await appQueries.findByPublicId(db, appId);
 		if (!app) return c.json({ error: "App not found" }, 404);
@@ -144,11 +142,11 @@ subscriptionsRouter.get("/:subId", async (c: Context) => {
 });
 
 // ---------------------------------------------------------------------------
-// PATCH /:subId — Admin cancel / pause subscription
+// PATCH /:subId — cancel at once, or undo a cancellation that has not taken effect yet
 // ---------------------------------------------------------------------------
 
 const AdminUpdateSubSchema = z.object({
-	action: z.enum(["cancel", "pause", "resume"]),
+	action: z.enum(["cancel", "resume"]),
 	note: z.string().max(500).optional(),
 });
 
@@ -156,13 +154,10 @@ subscriptionsRouter.patch("/:subId", async (c: Context) => {
 	try {
 		const appId = requiredParam(c, "appId");
 		const subId = requiredParam(c, "subId");
-		const body = await c.req.json();
-		const validated = AdminUpdateSubSchema.parse(body);
+		const { action, note } = AdminUpdateSubSchema.parse(await c.req.json());
 
-		if (!idPatterns.subscription.test(subId)) return c.json({ error: "Invalid subscriptionId" }, 400);
-
-		const adminUserId = c.get("auth")?.userId;
-		if (!adminUserId) return c.json({ error: "Unauthorized" }, 401);
+		const admin = c.get("auth")?.user;
+		if (!admin) return c.json({ error: "Unauthorized" }, 401);
 
 		const db = getDb();
 		const app = await appQueries.findByPublicId(db, appId);
@@ -170,63 +165,15 @@ subscriptionsRouter.patch("/:subId", async (c: Context) => {
 
 		const sub = await subscriptionQueries.findByPublicId(db, subId);
 		if (!sub || sub.app_id !== app.id) return c.json({ error: "Subscription not found" }, 404);
+		const user = await userQueries.findByInternalId_(db, sub.user_id);
+		if (!user) return c.json({ error: "User not found" }, 404);
 
-		const now = new Date();
-		const updateData: Record<string, unknown> = {};
-
-		switch (validated.action) {
-			case "cancel":
-				updateData["status"] = "canceled";
-				updateData["canceled_at"] = now;
-				updateData["cancel_at_period_end"] = false; // admin cancel is immediate
-				updateData["ended_at"] = now;
-				break;
-			case "pause":
-				updateData["status"] = "paused";
-				break;
-			case "resume":
-				if (sub.status !== "paused" && sub.status !== "canceled")
-					return c.json({ error: "Can only resume paused or canceled subscriptions" }, 400);
-				updateData["status"] = "active";
-				updateData["canceled_at"] = null;
-				updateData["cancel_at_period_end"] = false;
-				break;
-		}
-
-		const updated = await subscriptionQueries.update(db, sub.id, updateData);
-
-		// Write license history if subscription has a linked license
-		if (sub.license_id) {
-			const adminUser = c.get("auth")?.user;
-			await licenseHistoryQueries.create(db, {
-				public_id: createId("licenseHistory"),
-				license_id: sub.license_id,
-				change_type: "status_changed",
-				old_value: { subscription_status: sub.status },
-				new_value: { subscription_status: updateData["status"], action: validated.action },
-				reason: "admin_manual",
-				changed_by_user_id: adminUser?.id ?? null,
-				changed_by_system: false,
-				notes: validated.note ?? null,
-			});
-
-			// If admin cancel, also transition license to free plan
-			if (validated.action === "cancel") {
-				const freePlan = await planQueries.findByAppAndSlug(db, app.id, "free");
-				if (freePlan) {
-					await licenseQueries.transitionToFreePlan(db, sub.license_id, freePlan.id);
-				}
-			}
-		}
-
-		log.info({ subId, action: validated.action, appId }, "Subscription updated by admin");
-
-		return c.json({
-			subscriptionId: updated.public_id,
-			status: updated.status,
-			canceledAt: updated.canceled_at ? new Date(updated.canceled_at).toISOString() : null,
-			updatedAt: new Date(updated.updated_at).toISOString(),
-		});
+		const params = { app, user, sub, actor: "admin" as const, adminId: admin.id };
+		const result =
+			action === "cancel"
+				? await cancelSubscription(db, { ...params, reason: note })
+				: await resumeSubscription(db, params);
+		return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
 	} catch (error) {
 		if (error instanceof z.ZodError) return c.json({ error: "Invalid request", details: error.issues }, 400);
 		log.error({ err: serializeError(error as Error) }, "Admin subscription update error");

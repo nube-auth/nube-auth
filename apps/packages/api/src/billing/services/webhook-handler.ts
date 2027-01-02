@@ -1,220 +1,109 @@
 /**
- * Webhook Handler Service
- *
- * Processes payment provider webhooks and creates database records.
- * Iterates through all active provider configs for the given provider
- * and attempts verification with each until one succeeds.
+ * Incoming payment events: checking who sent one, and processing it later from the log.
  */
 
 import { serializeError } from "@nube-auth/shared";
-import { getDb, paymentProviderConfigQueries, readSealedSecret } from "../../db/index.ts";
+import type { payment_provider_configs } from "#runtime/schema.ts";
+import { getDb, paymentProviderConfigQueries, webhookLogQueries } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { createProviderAdapter } from "../adapters/index.ts";
-import { decryptProviderCredentials } from "../encryption.ts";
-import { WebhookLoggingService } from "./webhook-logging.ts";
+import type { PaymentProviderAdapter, WebhookEvent } from "../adapters/types.ts";
+import { adapterForConfig, webhookSettings } from "./provider-adapter-for-config.ts";
+import { isVerified } from "./webhook-logging.ts";
 import { processWebhookEvent } from "./webhook-processor.ts";
 
 const log = createLogger("webhook-handler");
 
-interface WebhookProcessingParams {
-	provider: string;
-	rawBody: string;
-	signature: string;
-	providerConfigId?: number;
-	/** public_id of the specific payment_provider_config (CFG0...) — takes priority over providerConfigId */
-	providerConfigPublicId?: string;
-	ipAddress?: string;
-	webhookLogId?: number;
-}
+type ProviderConfig = typeof payment_provider_configs.$inferSelect;
 
-/**
- * Process webhook from payment provider.
- * If providerConfigId is provided and valid, use that specific config.
- * Otherwise, iterate through all active configs for the provider
- * and try verification with each one.
- */
-export async function processWebhook(params: WebhookProcessingParams): Promise<boolean> {
+function webhookAdapter(config: ProviderConfig): PaymentProviderAdapter {
 	try {
-		const db = getDb();
-		const webhookLogId = params.webhookLogId;
-
-		// Collect candidate configs to try
-		let configs: Awaited<ReturnType<typeof paymentProviderConfigQueries.findActiveByProvider>>;
-
-		if (params.providerConfigPublicId) {
-			// Specific config requested by public_id (from scoped webhook URL)
-			const config = await paymentProviderConfigQueries.findByPublicId(db, params.providerConfigPublicId);
-			configs = config ? [config] : [];
-		} else if (params.providerConfigId != null && params.providerConfigId > 0) {
-			// Specific config requested by internal id (legacy path)
-			const config = await paymentProviderConfigQueries.findByInternalId_(db, params.providerConfigId);
-			configs = config ? [config] : [];
-		} else {
-			// Find all active configs for this provider
-			configs = await paymentProviderConfigQueries.findActiveByProvider(db, params.provider);
-		}
-
-		if (configs.length === 0) {
-			log.error({ provider: params.provider }, "No active provider configurations found");
-			await WebhookLoggingService.markProcessingFailed(
-				webhookLogId ?? 0,
-				"No active provider configurations found",
-			);
-			return false;
-		}
-
-		// Try each config until one successfully verifies the webhook
-		for (const providerConfig of configs) {
-			let decryptedCredentials: unknown;
-			try {
-				decryptedCredentials = decryptProviderCredentials(providerConfig);
-			} catch (error) {
-				if (providerConfig.provider === "dodo" && providerConfig.webhook_secret_enc) {
-					// Dodo verification uses webhook secret only; allow verification to proceed
-					// even if encrypted API credentials are stale/corrupted.
-					decryptedCredentials = {
-						apiKey: "webhook-verification-only",
-						webhookSecret: readSealedSecret(providerConfig.webhook_secret_enc),
-						environment: providerConfig.environment === "production" ? "live_mode" : "test_mode",
-					};
-					log.warn(
-						{ configId: providerConfig.public_id },
-						"Failed to decrypt credentials, using Dodo webhook secret fallback",
-					);
-				} else {
-					log.warn(
-						{ err: serializeError(error as Error), configId: providerConfig.public_id },
-						"Failed to decrypt credentials, skipping config",
-					);
-					continue;
-				}
-			}
-
-			// The signing secret is stored in its own column, not with the API credentials, so every
-			// adapter gets it from there.
-			const webhookSecret = readSealedSecret(providerConfig.webhook_secret_enc);
-			if (webhookSecret) (decryptedCredentials as any).webhookSecret = webhookSecret;
-
-			// Add environment field for Dodo
-			if (providerConfig.provider === "dodo" && providerConfig.environment) {
-				(decryptedCredentials as any).environment =
-					providerConfig.environment === "production" ? "live_mode" : "test_mode";
-			}
-
-			const adapter = createProviderAdapter(providerConfig.provider, decryptedCredentials);
-
-			// Attempt webhook verification
-			let event;
-			try {
-				event = await adapter.verifyWebhook(params.signature, params.rawBody);
-			} catch {
-				// Verification failed for this config — try next one
-				continue;
-			}
-
-			if (!event) {
-				continue;
-			}
-
-			log.info(
-				{ eventType: event.type, eventId: event.id, configId: providerConfig.public_id },
-				"Webhook verified",
-			);
-
-			await WebhookLoggingService.markProcessingStarted(webhookLogId ?? 0, {
-				eventType: event.type,
-				metadata: {
-					stage: "verified",
-					providerConfigId: providerConfig.public_id,
-				},
-			});
-
-			// Idempotency check — skip if already processed
-			if (event.id) {
-				const alreadyProcessed = await WebhookLoggingService.isEventProcessed(
-					params.provider,
-					event.id,
-					providerConfig.public_id,
-				);
-				if (alreadyProcessed) {
-					log.info(
-						{ eventId: event.id, provider: params.provider },
-						"Webhook event already processed, skipping",
-					);
-					await WebhookLoggingService.markSkipped(webhookLogId ?? 0, `Duplicate event skipped: ${event.id}`);
-					return true;
-				}
-			}
-
-			// Extract payment details
-			const paymentDetails = await adapter.extractPaymentDetails(event);
-			if (!paymentDetails) {
-				log.debug({ eventType: event.type }, "No payment details to extract");
-				await WebhookLoggingService.markSkipped(
-					webhookLogId ?? 0,
-					`No payment details extracted for event type: ${event.type}`,
-				);
-				return true; // Not an error, just not a payment event
-			}
-
-			try {
-				// Process webhook event
-				await processWebhookEvent({
-					paymentDetails,
-					providerConfigId: providerConfig.id,
-					provider: providerConfig.provider,
-					eventType: event.type,
-				});
-
-				await WebhookLoggingService.markProcessingCompleted(webhookLogId ?? 0);
-			} catch (error) {
-				await WebhookLoggingService.markProcessingFailed(
-					webhookLogId ?? 0,
-					(error as Error).message,
-					(error as Error).stack,
-				);
-				throw error;
-			}
-
-			log.info(
-				{
-					eventType: event.type,
-					transactionId: paymentDetails.transactionId,
-					status: paymentDetails.status,
-				},
-				"Webhook event processed successfully",
-			);
-
-			return true;
-		}
-
-		// None of the configs verified the webhook
-		log.warn(
-			{ provider: params.provider, configCount: configs.length },
-			"Webhook verification failed for all provider configs",
-		);
-		await WebhookLoggingService.markSignatureFailed(
-			webhookLogId ?? 0,
-			"Webhook verification failed for all provider configs",
-		);
-		return false;
+		return adapterForConfig(config);
 	} catch (error) {
-		log.error({ err: serializeError(error as Error) }, "Webhook processing failed");
-		await WebhookLoggingService.markProcessingFailed(
-			params.webhookLogId ?? 0,
-			(error as Error).message,
-			(error as Error).stack,
-		);
-		return false;
+		// Dodo's events hold everything we need, so they work even when the API key cannot be opened.
+		if (config.provider !== "dodo") throw error;
+		log.warn({ configId: config.public_id }, "Credentials cannot be opened, using only the signing secret");
+		return createProviderAdapter("dodo", { apiKey: "webhooks-only", ...webhookSettings(config) });
 	}
 }
 
 /**
- * Legacy class for backward compatibility
+ * The event, and the payment account that signed it. No event when no account did. With a config id
+ * only that account is tried; without one, every active account of the provider.
  */
-export class WebhookHandler {
-	static async process(params: WebhookProcessingParams): Promise<{ success: boolean }> {
-		const success = await processWebhook(params);
-		return { success };
+export async function verifyWebhook(params: {
+	provider: string;
+	rawBody: string;
+	signature: string;
+	configPublicId?: string | undefined;
+}): Promise<{ event: WebhookEvent | null; config: ProviderConfig | undefined }> {
+	const db = getDb();
+	const named = params.configPublicId
+		? await paymentProviderConfigQueries.findByPublicId(db, params.configPublicId)
+		: undefined;
+	const configs = params.configPublicId
+		? named
+			? [named]
+			: []
+		: await paymentProviderConfigQueries.findActiveByProvider(db, params.provider);
+
+	for (const config of configs) {
+		if (config.provider !== params.provider) continue;
+		try {
+			const event = await webhookAdapter(config).verifyWebhook(params.signature, params.rawBody);
+			if (event) return { event, config };
+		} catch (error) {
+			log.warn({ err: serializeError(error as Error), configId: config.public_id }, "Could not check a webhook");
+		}
+	}
+	return { event: null, config: named };
+}
+
+/** Job "billing.webhook". Throws when it should be tried again. */
+export async function processWebhook(webhookLogId: number): Promise<void> {
+	const db = getDb();
+	const entry = await webhookLogQueries.findByInternalId_(db, webhookLogId);
+	if (!entry || !isVerified(entry) || entry.provider_config_id === null) {
+		throw new Error("No verified webhook with this id");
+	}
+	if (entry.status === "completed" || entry.status === "skipped") return;
+
+	const started = new Date();
+	await webhookLogQueries.update(db, entry.id, { status: "processing", processing_started_at: started });
+	const finish = async (outcome: Parameters<typeof webhookLogQueries.update>[2]) => {
+		const now = new Date();
+		await webhookLogQueries.update(db, entry.id, {
+			...outcome,
+			processing_completed_at: now,
+			processing_duration_ms: now.getTime() - started.getTime(),
+		});
+	};
+
+	try {
+		const config = await paymentProviderConfigQueries.findByInternalId_(db, entry.provider_config_id);
+		if (!config) throw new Error("The payment account no longer exists");
+
+		const { data } = entry.request_body as { data: unknown };
+		const paymentDetails = await webhookAdapter(config).extractPaymentDetails({
+			id: entry.event_id ?? "",
+			type: entry.event_type,
+			data: config.provider === "stripe" ? (data as { object: unknown }).object : data,
+		});
+		if (!paymentDetails) {
+			await finish({ status: "skipped", notes: `Nothing to do for event type: ${entry.event_type}` });
+			return;
+		}
+
+		await processWebhookEvent({
+			paymentDetails,
+			providerConfigId: config.id,
+			provider: config.provider,
+			eventType: entry.event_type,
+		});
+		await finish({ status: "completed", error_message: null, error_stack: null });
+	} catch (error) {
+		const { message, stack } = error as Error;
+		await finish({ status: "failed", error_message: message, error_stack: stack ?? null });
+		throw error;
 	}
 }

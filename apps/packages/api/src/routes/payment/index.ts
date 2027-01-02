@@ -57,7 +57,7 @@ paymentRoutes.post("/checkout", (c) =>
 	}),
 );
 
-const GuestSchema = CheckoutSchema.omit({ appId: true, quantity: true }).extend({
+const GuestSchema = CheckoutSchema.omit({ appId: true }).extend({
 	email: z.string().email(),
 	name: z.string().min(1).max(255),
 });
@@ -87,7 +87,7 @@ paymentRoutes.post("/checkout-guest", serviceTokenMiddleware, (c) =>
 
 		return startCheckout({
 			payer: { id: user.id, public_id: user.public_id, email },
-			request: { ...rest, appId, quantity: 1, metadata: { ...rest.metadata, source: "guest_checkout" } },
+			request: { ...rest, appId, metadata: { ...rest.metadata, source: "guest_checkout" } },
 		});
 	}),
 );

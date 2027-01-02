@@ -1,0 +1,440 @@
+// What a payment does to a license: renewals, trials, late payments, failures and cancellations.
+
+import { and, eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+	licenses,
+	payment_provider_configs,
+	plans,
+	price_provider_refs,
+	prices,
+	subscriptions,
+	users,
+	webhook_logs,
+} from "#runtime/schema.ts";
+import { queued, runDueJobs } from "#test/harness.ts";
+import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
+import { next } from "./admin-helpers.ts";
+import { checkoutEvent, deliverStripeEvent, fakeStripe, setup, sign } from "./billing-helpers.ts";
+import { client } from "./gateway-helpers.ts";
+import { db, uniqueEmail } from "./helpers.ts";
+
+afterEach(() => vi.restoreAllMocks());
+
+const DAY = 86_400_000;
+const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
+/** Whole seconds, which is what Stripe sends. */
+const inDays = (days: number) => new Date(seconds(new Date(Date.now() + days * DAY)) * 1000);
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+/** An app with a monthly price, and a customer who can subscribe to it. */
+async function monthly() {
+	const s = await setup();
+	await db().update(prices).set({ billing_type: "recurring", interval: "month" }).where(eq(prices.id, s.price.id));
+	const [customer] = await db()
+		.insert(users)
+		.values({ public_id: `USR0${String(next()).padStart(9, "0")}`, primary_email: uniqueEmail("customer") })
+		.returning();
+	return { ...s, customer: customer!, subscriptionId: `sub_${next()}` };
+}
+type Monthly = Awaited<ReturnType<typeof monthly>>;
+
+const session = (s: Monthly, periodEnd: Date, extra: Record<string, unknown> = {}) => ({
+	id: "cs_sub",
+	object: "checkout.session",
+	amount_total: 900,
+	currency: "usd",
+	payment_status: "paid",
+	payment_intent: `pi_${next()}`,
+	customer: "cus_1",
+	customer_email: s.customer.primary_email,
+	metadata: metadataOf(s),
+	subscription: {
+		id: s.subscriptionId,
+		object: "subscription",
+		status: "active",
+		items: { data: [{ current_period_end: seconds(periodEnd) }] },
+	},
+	...extra,
+});
+const metadataOf = (s: Setup & { customer: { public_id: string } }) => ({
+	appId: s.appId,
+	userId: s.customer.public_id,
+	planId: s.planId,
+	priceId: s.price.public_id,
+});
+
+const invoice = (s: Monthly, type: "payment_succeeded" | "payment_failed", periodEnd = inDays(31)) => ({
+	id: `evt_${next()}`,
+	type: `invoice.${type}`,
+	data: {
+		object: {
+			id: `in_${next()}`,
+			object: "invoice",
+			billing_reason: "subscription_cycle",
+			amount_paid: type === "payment_succeeded" ? 900 : 0,
+			amount_due: 900,
+			currency: "usd",
+			status: type === "payment_succeeded" ? "paid" : "open",
+			customer: "cus_1",
+			customer_email: s.customer.primary_email,
+			payment_intent: `pi_${next()}`,
+			subscription: s.subscriptionId,
+			lines: { data: [{ period: { end: seconds(periodEnd) } }] },
+			metadata: {},
+		},
+	},
+});
+const ended = (s: Monthly) => ({
+	id: `evt_${next()}`,
+	type: "customer.subscription.deleted",
+	data: { object: { id: s.subscriptionId, customer: "cus_1", items: { data: [] }, metadata: {} } },
+});
+const bought = () => JSON.parse(checkoutEvent(`evt_${next()}`, "cs_sub"));
+
+const licenseOf = async (s: Monthly) =>
+	(
+		await db()
+			.select()
+			.from(licenses)
+			.where(and(eq(licenses.app_id, s.appRow.id), eq(licenses.user_id, s.customer.id)))
+	)[0];
+const subscriptionOf = async (s: Monthly) =>
+	(await db().select().from(subscriptions).where(eq(subscriptions.provider_subscription_id, s.subscriptionId)))[0];
+
+/** A paid, running subscription. */
+async function subscribed(periodEnd = inDays(31), answer?: Parameters<typeof fakeStripe>[1]) {
+	const s = await monthly();
+	const calls = fakeStripe(() => session(s, periodEnd), answer);
+	expect(await deliverStripeEvent(s.configId, bought())).toBe("completed");
+	return { s, calls };
+}
+async function freePlan(s: Monthly) {
+	const response = await s.admin.write("POST", `/v1/admin/apps/${s.appId}/plans`, { name: "Free", slug: "free" });
+	expect(response.status).toBe(201);
+	const [plan] = await db()
+		.select()
+		.from(plans)
+		.where(and(eq(plans.app_id, s.appRow.id), eq(plans.slug, "free")));
+	return plan!;
+}
+
+describe("how long a payment lasts", () => {
+	it("until the day the provider says, and a day longer so a renewal can arrive", async () => {
+		const first = inDays(28);
+		const { s } = await subscribed(first);
+		expect((await licenseOf(s))!.valid_until).toEqual(new Date(first.getTime() + DAY));
+		expect(await subscriptionOf(s)).toMatchObject({ status: "active", billing_period_end: first });
+		expect((await subscriptionOf(s))!.public_id).toMatch(/^SUB0/);
+
+		const second = inDays(59);
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded", second))).toBe("completed");
+		expect((await licenseOf(s))!.valid_until).toEqual(new Date(second.getTime() + DAY));
+
+		// An older invoice that arrives late takes nothing away.
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded", first))).toBe("completed");
+		expect((await licenseOf(s))!.valid_until).toEqual(new Date(second.getTime() + DAY));
+	});
+
+	it("a free trial gives a license, and its first real payment goes on from there", async () => {
+		const s = await monthly();
+		const trialEnd = inDays(14);
+		fakeStripe(() =>
+			session(s, trialEnd, {
+				amount_total: 0,
+				payment_status: "no_payment_required",
+				payment_intent: null,
+				subscription: {
+					id: s.subscriptionId,
+					status: "trialing",
+					trial_end: seconds(trialEnd),
+					items: { data: [{ current_period_end: seconds(trialEnd) }] },
+				},
+			}),
+		);
+		expect(await deliverStripeEvent(s.configId, bought())).toBe("completed");
+		expect(await licenseOf(s)).toMatchObject({
+			status: "active",
+			valid_until: new Date(trialEnd.getTime() + DAY),
+		});
+		expect(await subscriptionOf(s)).toMatchObject({ status: "trialing", trial_end: trialEnd });
+
+		const paidUntil = inDays(45);
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded", paidUntil))).toBe("completed");
+		expect(await subscriptionOf(s)).toMatchObject({ status: "active", billing_period_end: paidUntil });
+		expect((await licenseOf(s))!.valid_until).toEqual(new Date(paidUntil.getTime() + DAY));
+	});
+
+	it("a bank payment gives the license when the money arrives, not before", async () => {
+		const s = await monthly();
+		let paymentStatus = "unpaid";
+		fakeStripe(() => session(s, inDays(31), { payment_status: paymentStatus }));
+		expect(await deliverStripeEvent(s.configId, bought())).toBe("completed");
+		expect(await licenseOf(s)).toBeUndefined();
+
+		paymentStatus = "paid";
+		const settled = { ...bought(), type: "checkout.session.async_payment_succeeded" };
+		expect(await deliverStripeEvent(s.configId, settled)).toBe("completed");
+		expect((await licenseOf(s))!.status).toBe("active");
+	});
+});
+
+describe("when a payment fails", () => {
+	it("a first payment leaves the plan the customer already has alone", async () => {
+		const s = await monthly();
+		fakeStripe(() => ({}));
+		const free = await freePlan(s);
+		await db()
+			.insert(licenses)
+			.values({
+				public_id: `LIC0${String(next()).padStart(9, "0")}`,
+				user_id: s.customer.id,
+				app_id: s.appRow.id,
+				plan_id: free.id,
+			});
+		const declined = invoice(s, "payment_failed");
+		Object.assign(declined.data.object, { metadata: metadataOf(s), billing_reason: "subscription_create" });
+		expect(await deliverStripeEvent(s.configId, declined)).toBe("completed");
+		expect(await licenseOf(s)).toMatchObject({ status: "active", plan_id: free.id, valid_until: null });
+	});
+
+	it("a renewal gets seven days from the first failure, however often it is tried", async () => {
+		const { s } = await subscribed(inDays(0));
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_failed"))).toBe("completed");
+		const graced = (await licenseOf(s))!;
+		expect(graced.status).toBe("active");
+		expect(Math.abs(graced.valid_until!.getTime() - (Date.now() + 7 * DAY))).toBeLessThan(60_000);
+		expect((await subscriptionOf(s))!.status).toBe("past_due");
+
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_failed"))).toBe("completed");
+		expect((await licenseOf(s))!.valid_until).toEqual(graced.valid_until);
+
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded"))).toBe("completed");
+		expect(await subscriptionOf(s)).toMatchObject({ status: "active", grace_period_end: null });
+	});
+});
+
+describe("when a subscription ends", () => {
+	it("time already paid for is kept", async () => {
+		const paidUntil = inDays(20);
+		const { s } = await subscribed(paidUntil);
+		expect(await deliverStripeEvent(s.configId, ended(s))).toBe("completed");
+		expect(await licenseOf(s)).toMatchObject({ status: "active", valid_until: paidUntil });
+		expect((await subscriptionOf(s))!.status).toBe("canceled");
+	});
+
+	it("an admin ends it at the provider first, and the free plan that follows stays", async () => {
+		let refuse = true;
+		const { s, calls } = await subscribed(inDays(20), ({ method, path }) =>
+			method === "DELETE" && path.startsWith("/v1/subscriptions/")
+				? refuse
+					? { status: 400, body: { error: { message: "no" } } }
+					: { body: { id: "sub_x", object: "subscription", status: "canceled" } }
+				: undefined,
+		);
+		const free = await freePlan(s);
+		const { public_id } = (await subscriptionOf(s))!;
+		const cancel = () =>
+			s.admin.write("PATCH", `/v1/admin/apps/${s.appId}/subscriptions/${public_id}`, { action: "cancel" });
+
+		expect((await cancel()).status).toBe(502);
+		expect((await subscriptionOf(s))!.status).toBe("active");
+
+		refuse = false;
+		expect((await cancel()).status).toBe(200);
+		expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(
+			Array(2).fill(`/v1/subscriptions/${s.subscriptionId}`),
+		);
+		expect(await licenseOf(s)).toMatchObject({ status: "active", plan_id: free.id, valid_until: null });
+
+		// Stripe reports the end we caused.
+		expect(await deliverStripeEvent(s.configId, ended(s))).toBe("completed");
+		expect(await licenseOf(s)).toMatchObject({ status: "active", plan_id: free.id });
+		expect((await cancel()).status).toBe(400);
+	});
+
+	it("removing a user or revoking a license stops the charges too", async () => {
+		const answer: Parameters<typeof fakeStripe>[1] = ({ method }) =>
+			method === "DELETE" ? { body: { id: "sub_x", object: "subscription", status: "canceled" } } : undefined;
+		const canceled = (calls: ReturnType<typeof fakeStripe>) => calls.filter((c) => c.method === "DELETE").length;
+
+		const removed = await subscribed(inDays(20), answer);
+		const { s } = removed;
+		const url = `/v1/admin/projects/${s.projectId}/apps/${s.appId}/users/${s.customer.public_id}`;
+		const response = await s.admin.write("POST", url);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ cleanup: { endedSubscriptions: 1, licensesRemoved: 1 } });
+		expect(canceled(removed.calls)).toBe(1);
+
+		vi.restoreAllMocks();
+		const revoked = await subscribed(inDays(20), answer);
+		const license = (await licenseOf(revoked.s))!;
+		const path = `/v1/admin/apps/${revoked.s.appId}/licenses/${license.public_id}`;
+		expect((await revoked.s.admin.write("DELETE", path)).status).toBe(200);
+		expect(canceled(revoked.calls)).toBe(1);
+	});
+});
+
+describe("payment events that go wrong", () => {
+	/** Stripe's client tries a failed call three times itself, which takes a few seconds. */
+	const becomes = (configId: string, eventId: string, status: string) =>
+		vi.waitFor(
+			async () => {
+				const [log] = await db()
+					.select()
+					.from(webhook_logs)
+					.where(eq(webhook_logs.event_id, `${configId}:${eventId}`));
+				expect(log!.status).toBe(status);
+			},
+			{ timeout: 8000, interval: 25 },
+		);
+
+	it("a sale survives Stripe being down: retried, shown to the admin, rescued or resent", async () => {
+		const s = await monthly();
+		let down = true;
+		fakeStripe(
+			() => session(s, inDays(31)),
+			({ path }) =>
+				down && path.startsWith("/v1/checkout/sessions/")
+					? { status: 500, body: { error: { message: "down" } } }
+					: undefined,
+		);
+		const event = bought();
+		expect(await deliverStripeEvent(s.configId, event)).toBe("failed");
+		expect(await licenseOf(s)).toBeUndefined();
+
+		const list = async (who: Setup["admin"]) => {
+			const response = await who.read("/v1/admin/billing/webhooks");
+			return ((await response.json()) as { webhooks: { id: string; event_id: string; status: string }[] })
+				.webhooks;
+		};
+		const shown = (await list(s.admin)).find((w) => w.event_id === event.id)!;
+		expect(shown.status).toBe("failed");
+		const stranger = await setup();
+		expect((await list(stranger.admin)).map((w) => w.id)).not.toContain(shown.id);
+		const retry = (who: Setup["admin"]) => who.write("POST", `/v1/admin/billing/webhooks/${shown.id}/retry`);
+		expect((await retry(stranger.admin)).status).toBe(404);
+
+		// Still down: the admin's retry fails as well. The rescue picks it up later.
+		expect((await retry(s.admin)).status).toBe(200);
+		await becomes(s.configId, event.id, "failed");
+		down = false;
+		await db()
+			.update(webhook_logs)
+			.set({ updated_at: new Date(Date.now() - 3_600_000) })
+			.where(eq(webhook_logs.event_id, `${s.configId}:${event.id}`));
+		await rescueWebhookLogs();
+		await becomes(s.configId, event.id, "completed");
+		expect((await licenseOf(s))!.status).toBe("active");
+		expect((await retry(s.admin)).status).toBe(400);
+	}, 20_000);
+
+	it("an event the provider sends again is processed if it failed before, and only then", async () => {
+		const s = await monthly();
+		let down = true;
+		const calls = fakeStripe(
+			() => session(s, inDays(31)),
+			({ path }) =>
+				down && path.startsWith("/v1/checkout/sessions/")
+					? { status: 500, body: { error: { message: "down" } } }
+					: undefined,
+		);
+		const event = bought();
+		expect(await deliverStripeEvent(s.configId, event)).toBe("failed");
+		down = false;
+		await deliverStripeEvent(s.configId, event);
+		await becomes(s.configId, event.id, "completed");
+		const asked = calls.length;
+		await deliverStripeEvent(s.configId, event);
+		await runDueJobs();
+		expect(calls).toHaveLength(asked);
+	}, 20_000);
+
+	it("an event with a wrong signature is refused, noted, and can never be run", async () => {
+		const s = await setup();
+		fakeStripe(() => ({}));
+		const body = checkoutEvent(`evt_forged_${next()}`, "cs_forged");
+		const response = await client().send(`/v1/payment/webhooks/stripe/${s.configId}`, {
+			method: "POST",
+			headers: { "content-type": "application/json", "stripe-signature": await sign(body, "whsec_wrong") },
+			body,
+		});
+		expect(response.status).toBe(400);
+		const [config] = await db()
+			.select()
+			.from(payment_provider_configs)
+			.where(eq(payment_provider_configs.public_id, s.configId));
+		const [log] = await db().select().from(webhook_logs).where(eq(webhook_logs.provider_config_id, config!.id));
+		expect(log).toMatchObject({ status: "signature_failed", event_id: null, request_body: {} });
+
+		expect((await s.admin.write("POST", `/v1/admin/billing/webhooks/${log!.public_id}/retry`)).status).toBe(400);
+		await db()
+			.update(webhook_logs)
+			.set({ status: "failed", updated_at: new Date(0) })
+			.where(eq(webhook_logs.id, log!.id));
+		await rescueWebhookLogs();
+		expect(await queued("billing.webhook", `webhook-log:${log!.id}:1`)).toEqual([]);
+	});
+});
+
+describe("checkout", () => {
+	it("uses one account's key with that account's own price", async () => {
+		const s = await setup();
+		const calls = fakeStripe(() => ({}));
+		const added = await s.admin.write("POST", `/v1/admin/providers/${s.projectId}/configs`, {
+			provider: "stripe",
+			environment: "production",
+			name: "Live",
+			credentials: { secretKey: "sk_live_second" },
+			webhookSecret: "whsec_live",
+		});
+		expect(added.status).toBe(201);
+		const configs = await db()
+			.select()
+			.from(payment_provider_configs)
+			.where(eq(payment_provider_configs.project_id, s.appRow.project_id));
+		await db()
+			.insert(price_provider_refs)
+			.values(
+				configs.map((config) => ({
+					public_id: `PPR0${String(next()).padStart(9, "0")}`,
+					price_id: s.price.id,
+					provider_config_id: config.id,
+					provider: "stripe",
+					external_price_id: `price_${config.environment}`,
+				})),
+			)
+			.onConflictDoUpdate({
+				target: [price_provider_refs.price_id, price_provider_refs.provider_config_id],
+				set: { external_price_id: "price_test" },
+			});
+
+		const used = async (isDefault: string) => {
+			for (const config of configs) {
+				await db()
+					.update(payment_provider_configs)
+					.set({ is_default: config.environment === isDefault })
+					.where(eq(payment_provider_configs.id, config.id));
+			}
+			calls.length = 0;
+			const { startCheckout } = await import("../src/routes/payment/checkout.ts");
+			const result = await startCheckout({
+				payer: { id: s.admin.user.id, public_id: s.admin.user.public_id, email: s.admin.email },
+				request: {
+					appId: s.appId,
+					priceId: s.price.public_id,
+					successUrl: "https://app.test/ok",
+					cancelUrl: "https://app.test/no",
+				},
+			});
+			expect(result).toMatchObject({ ok: true });
+			const call = calls.find((c) => c.path === "/v1/checkout/sessions")!;
+			return [call.key, new URLSearchParams(call.body).get("line_items[0][price]")];
+		};
+		expect(await used("test")).toEqual(["sk_test_billing", "price_test"]);
+		expect(await used("production")).toEqual(["sk_live_second", "price_production"]);
+		// With no default, a real customer should not end up in the test account.
+		expect(await used("none")).toEqual(["sk_live_second", "price_production"]);
+	});
+});

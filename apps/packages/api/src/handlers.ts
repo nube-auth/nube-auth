@@ -1,7 +1,6 @@
-import { processWebhook, WebhookLoggingService } from "./billing/index.ts";
+import { processWebhook } from "./billing/index.ts";
 import { syncPlanToProviders } from "./billing/jobs/sync-plan.ts";
 import { sendTemplateEmail, type TemplateEmail } from "./email.ts";
-import type { ProcessWebhookJobData } from "./platform/background.ts";
 import type { JobHandlers } from "./platform/jobs.ts";
 import { deliverWebhook, fanOutWebhookEvent } from "./platform/outbound-webhooks.ts";
 
@@ -24,18 +23,7 @@ export const handlers: JobHandlers = {
 		return { planId, synced: result.synced.map((s) => s.provider) };
 	},
 	"billing.webhook": async (job) => {
-		const data = job.payload as unknown as ProcessWebhookJobData;
-		if (data.webhookLogId != null) await WebhookLoggingService.markPicked(data.webhookLogId);
-		const ok = await processWebhook({
-			provider: data.provider,
-			rawBody: data.rawBody,
-			signature: data.signature,
-			ipAddress: data.ipAddress,
-			...(data.webhookLogId != null ? { webhookLogId: data.webhookLogId } : {}),
-			...(data.providerConfigPublicId ? { providerConfigPublicId: data.providerConfigPublicId } : {}),
-		});
-		// processWebhook has already written the outcome to the webhook log.
-		if (!ok) throw new Error("Webhook processing returned false");
-		return { provider: data.provider, webhookLogId: data.webhookLogId ?? null };
+		await processWebhook(Number(job.payload["webhookLogId"]));
+		return undefined;
 	},
 };

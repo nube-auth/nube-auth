@@ -1,13 +1,32 @@
-/**
- * Build the payment adapter for a stored provider configuration, so a subscription can be
- * changed at the provider that bills it.
- */
+/** The payment adapter for a stored provider configuration. */
 
+import type { payment_provider_configs } from "#runtime/schema.ts";
 import type { Database } from "../../db/index.ts";
 import { paymentProviderConfigQueries, readSealedSecret } from "../../db/index.ts";
 import { createProviderAdapter } from "../adapters/factory.ts";
 import type { PaymentProviderAdapter } from "../adapters/types.ts";
 import { decryptProviderCredentials } from "../encryption.ts";
+
+type ProviderConfig = typeof payment_provider_configs.$inferSelect;
+
+/** Throws when the stored credentials cannot be opened. */
+export function adapterForConfig(config: ProviderConfig): PaymentProviderAdapter {
+	return createProviderAdapter(config.provider, {
+		...decryptProviderCredentials(config),
+		...webhookSettings(config),
+	});
+}
+
+/** The signing secret is in its own column, not with the API credentials. */
+export function webhookSettings(config: ProviderConfig) {
+	const webhookSecret = readSealedSecret(config.webhook_secret_enc);
+	return {
+		...(webhookSecret ? { webhookSecret } : {}),
+		...(config.provider === "dodo"
+			? { environment: config.environment === "production" ? "live_mode" : "test_mode" }
+			: {}),
+	};
+}
 
 export async function adapterForProviderConfig(
 	db: Database,
@@ -15,11 +34,5 @@ export async function adapterForProviderConfig(
 ): Promise<PaymentProviderAdapter> {
 	const config = await paymentProviderConfigQueries.findByInternalId_(db, providerConfigId);
 	if (!config) throw new Error(`Payment provider configuration ${providerConfigId} not found`);
-
-	const credentials: Record<string, unknown> = decryptProviderCredentials(config);
-	if (config.provider === "dodo") {
-		credentials["environment"] = config.environment === "production" ? "live_mode" : "test_mode";
-		credentials["webhookSecret"] = readSealedSecret(config.webhook_secret_enc);
-	}
-	return createProviderAdapter(config.provider, credentials);
+	return adapterForConfig(config);
 }

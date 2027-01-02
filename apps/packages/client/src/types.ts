@@ -653,7 +653,7 @@ export interface CreateCheckoutOptions {
 	 * finds or creates the customer itself.
 	 */
 	customerId?: string;
-	/** Number of units to purchase. Defaults to 1. */
+	/** @deprecated Ignored. A checkout sells one license. */
 	quantity?: number;
 	/**
 	 * Nube Auth promo code string (e.g. "LAUNCH50").

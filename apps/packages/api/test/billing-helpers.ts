@@ -21,6 +21,8 @@ interface StripeCall {
 	method: string;
 	path: string;
 	body: string;
+	/** The API key it was made with. */
+	key: string | null;
 }
 
 /**
@@ -37,7 +39,8 @@ export function fakeStripe(
 		const url = new URL(input instanceof Request ? input.url : String(input));
 		if (url.hostname !== "api.stripe.com") return realFetch(input, init);
 		const method = (init?.method ?? "GET").toUpperCase();
-		const call = { method, path: url.pathname, body: String(init?.body ?? "") };
+		const key = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? null;
+		const call = { method, path: url.pathname, body: String(init?.body ?? ""), key };
 		calls.push(call);
 		const answered = answer(call);
 		if (answered) {

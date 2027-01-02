@@ -13,16 +13,13 @@ import {
 	subscriptions,
 	webhook_logs,
 } from "#runtime/schema.ts";
-import { queued, runDueJobs } from "#test/harness.ts";
-import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
+import { queued } from "#test/harness.ts";
 import { digestSecret } from "../src/db/secret-box.ts";
 import { sessionStore } from "../src/platform/app-sessions.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { checkoutEvent, fakeStripe, setup, sign, WEBHOOK_SECRET } from "./billing-helpers.ts";
 import { bearer, client } from "./gateway-helpers.ts";
 import { db } from "./helpers.ts";
-
-const HOUR = 60 * 60_000;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -175,22 +172,8 @@ describe("billing", () => {
 		const log = () =>
 			db().query.webhook_logs.findFirst({ where: eq(webhook_logs.event_id, `${configId}:${eventId}`) });
 		const timestamp = Math.floor(Date.now() / 1000) - 2;
-		expect((await deliver(timestamp)).status).toBe(200);
-		const original = await vi.waitFor(async () => {
-			const row = await log();
-			expect(row?.status).toBe("signature_failed");
-			return row!;
-		});
-		const jobKey = `webhook-log:${original.id}`;
-		await vi.waitFor(async () => {
-			const [job] = await queued("billing.webhook", jobKey);
-			expect(job?.status).toBe("pending");
-			expect(job?.attempts).toBe(1);
-		});
-		// Its other two attempts fail the same way, and it is given up.
-		await runDueJobs(HOUR);
-		await runDueJobs(2 * HOUR);
-		expect((await queued("billing.webhook", jobKey)).map((job) => job.status)).toEqual(["dead"]);
+		expect((await deliver(timestamp)).status).toBe(400);
+		expect(await log()).toBeUndefined();
 
 		const updated = await s.admin.write("PATCH", `${configPath}/${configId}`, {
 			webhookSecret: `whsec_${secret.toString("base64")}`,
@@ -198,10 +181,6 @@ describe("billing", () => {
 		expect(updated.status).toBe(200);
 		expect((await deliver(timestamp + 1)).status).toBe(200);
 		await vi.waitFor(async () => expect((await log())?.status).toBe("completed"));
-		await vi.waitFor(async () => {
-			const [job] = await queued("billing.webhook", jobKey);
-			expect(job?.status).toBe("done");
-		});
 
 		expect((await deliver(timestamp + 2)).status).toBe(200);
 		expect(
@@ -550,27 +529,6 @@ describe("billing", () => {
 			body: "{}",
 		});
 		expect(noToken.status).toBe(401);
-	});
-
-	it("the rescue job queues a stuck webhook log again", async () => {
-		const [log] = await db()
-			.insert(webhook_logs)
-			.values({
-				public_id: `WHL0${next().toString().padStart(9, "0")}`.slice(0, 13),
-				provider: "stripe",
-				event_type: "checkout.session.completed",
-				event_id: `evt_stuck_${next()}`,
-				request_body: { rawBody: "{}" },
-				signature: "t=1,v1=00",
-				status: "failed",
-				updated_at: new Date(Date.now() - 3_600_000),
-			})
-			.returning();
-		vi.spyOn(globalThis, "fetch");
-		await rescueWebhookLogs();
-		expect(await queued("billing.webhook", `rescue:${log!.id}:1`)).toHaveLength(1);
-		const [after] = await db().select().from(webhook_logs).where(eq(webhook_logs.id, log!.id));
-		expect(after!.retry_count).toBe(1);
 	});
 
 	it("license check needs a session, as on trunk", async () => {

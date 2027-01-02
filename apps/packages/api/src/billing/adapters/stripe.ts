@@ -36,6 +36,14 @@ type InvoicePayload = Stripe.Invoice & { payment_intent?: StripeRef; subscriptio
 const invoiceSubscriptionId = (invoice: InvoicePayload): string | undefined =>
 	refId(invoice.subscription ?? invoice.parent?.subscription_details?.subscription);
 
+const fromSeconds = (seconds: number) => new Date(seconds * 1000);
+
+/** The end of the time an invoice pays for. */
+function invoicePeriodEnd(invoice: InvoicePayload): Date | undefined {
+	const ends = (invoice.lines?.data ?? []).map((line) => line.period.end);
+	return ends.length > 0 ? fromSeconds(Math.max(...ends)) : undefined;
+}
+
 export class StripeAdapter implements PaymentProviderAdapter {
 	private stripe: Stripe;
 	private webhookSecret: string;
@@ -61,7 +69,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				line_items: [
 					{
 						price: params.productId, // Stripe Price ID
-						quantity: params.quantity || 1,
+						quantity: 1,
 					},
 				],
 				success_url: params.successUrl,
@@ -89,10 +97,13 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				sessionParams.discounts = [{ promotion_code: params.promoCode }];
 			}
 
-			// Add trial period for subscriptions
-			if (params.mode === "subscription" && params.trialPeriodDays) {
+			if (params.mode === "subscription") {
+				// Renewal invoices carry the subscription's metadata, not the checkout's. They are not this
+				// purchase, so they don't get its id.
+				const { purchaseId: _, ...metadata } = params.metadata ?? {};
 				sessionParams.subscription_data = {
-					trial_period_days: params.trialPeriodDays,
+					metadata,
+					...(params.trialPeriodDays ? { trial_period_days: params.trialPeriodDays } : {}),
 				};
 			}
 
@@ -148,7 +159,6 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				id: event.id,
 				type: event.type,
 				data: event.data.object,
-				rawBody,
 			};
 		} catch (error) {
 			this.log.error({ err: serializeError(error as Error) }, "Webhook signature verification failed");
@@ -178,12 +188,17 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	}
 
 	/**
-	 * Extract payment details from webhook event
+	 * Extract payment details from webhook event. Null means the event is not about a payment; if
+	 * Stripe cannot be asked for the details, this throws, so the event is tried again.
 	 */
 	async extractPaymentDetails(event: WebhookEvent): Promise<PaymentDetails | null> {
 		try {
-			// Handle checkout.session.completed
-			if (event.type === "checkout.session.completed") {
+			// A bank payment settles days after the checkout, with an event of its own.
+			if (
+				event.type === "checkout.session.completed" ||
+				event.type === "checkout.session.async_payment_succeeded" ||
+				event.type === "checkout.session.async_payment_failed"
+			) {
 				const session = event.data as Stripe.Checkout.Session;
 
 				// Retrieve full session with line items
@@ -201,7 +216,13 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					transactionId: paymentIntentId,
 					amount: fullSession.amount_total || 0, // Minor units (cents/paise/etc.) — do NOT divide
 					currency: fullSession.currency || "usd",
-					status: fullSession.payment_status === "paid" ? "succeeded" : "pending",
+					// "no_payment_required" is a free trial, or a coupon that covers everything.
+					status:
+						event.type === "checkout.session.async_payment_failed"
+							? "failed"
+							: fullSession.payment_status === "unpaid"
+								? "pending"
+								: "succeeded",
 					customerId: fullSession.customer as string,
 					customerEmail: fullSession.customer_email || "",
 				};
@@ -213,6 +234,12 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				// Expanded above, so this is the whole subscription rather than its ID.
 				const subscriptionId = refId(fullSession.subscription);
 				if (subscriptionId) result.subscriptionId = subscriptionId;
+				if (fullSession.subscription && typeof fullSession.subscription === "object") {
+					const { status, trial_end, items } = fullSession.subscription;
+					const periodEnd = items?.data[0]?.current_period_end;
+					if (periodEnd) result.periodEnd = fromSeconds(periodEnd);
+					if (status === "trialing" && trial_end) result.trialEnd = fromSeconds(trial_end);
+				}
 
 				this.log.info(
 					{
@@ -243,9 +270,12 @@ export class StripeAdapter implements PaymentProviderAdapter {
 					customerEmail: invoice.customer_email || "",
 				};
 
-				if (invoice.metadata) {
-					result.metadata = invoice.metadata as Record<string, string>;
-				}
+				result.metadata = {
+					...invoice.parent?.subscription_details?.metadata,
+					...(invoice.metadata as Record<string, string> | null),
+				};
+				const periodEnd = invoicePeriodEnd(invoice);
+				if (periodEnd) result.periodEnd = periodEnd;
 
 				const subscriptionId = invoiceSubscriptionId(invoice);
 				if (subscriptionId) result.subscriptionId = subscriptionId;
@@ -397,7 +427,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				},
 				"Failed to extract payment details",
 			);
-			return null;
+			throw error;
 		}
 	}
 
@@ -416,6 +446,8 @@ export class StripeAdapter implements PaymentProviderAdapter {
 				this.log.info({ subscriptionId }, "Subscription set to cancel at period end");
 			}
 		} catch (error) {
+			// It ended at Stripe already, so there is nothing left to charge for.
+			if (immediate && error instanceof Stripe.errors.StripeError && error.statusCode === 404) return;
 			this.log.error(
 				{
 					err: serializeError(error as Error),

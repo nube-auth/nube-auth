@@ -926,6 +926,8 @@ export const webhook_logs = pgTable(
 
 		// Provider identification
 		provider: varchar("provider", { length: 50 }).notNull(), // 'stripe' | 'dodo'
+		/** The payment account that sent it. */
+		provider_config_id: integer("provider_config_id").references(() => payment_provider_configs.id),
 		event_type: varchar("event_type", { length: 100 }).notNull(), // e.g., 'checkout.session.completed'
 		event_id: varchar("event_id", { length: 255 }), // Provider's event ID (for deduplication)
 
@@ -974,6 +976,7 @@ export const webhook_logs = pgTable(
 		index("webhook_logs_received_at_idx").on(table.received_at),
 		index("webhook_logs_payment_transaction_id_idx").on(table.payment_transaction_id),
 		index("webhook_logs_license_id_idx").on(table.license_id),
+		index("webhook_logs_provider_config_id_idx").on(table.provider_config_id),
 		// Optional: unique constraint on (provider, event_id) if providers guarantee unique event IDs
 		unique("webhook_logs_provider_event_unique").on(table.provider, table.event_id),
 	],

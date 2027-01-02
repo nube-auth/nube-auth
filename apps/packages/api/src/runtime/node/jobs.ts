@@ -1,8 +1,7 @@
 // Background jobs on Node: BullMQ queues in Redis, one per job type, run by the worker process
 // (apps/services/api/src/worker.ts). runtime/cloudflare/jobs.ts exports the same enqueueNow.
 
-import { type Job as BullJob, Queue, Worker } from "bullmq";
-import { eq } from "drizzle-orm";
+import { Queue, Worker } from "bullmq";
 import {
 	backoffMs,
 	DEFAULT_MAX_ATTEMPTS,
@@ -12,9 +11,7 @@ import {
 	type NewJob,
 	payloadWhenDead,
 } from "../../platform/jobs.ts";
-import { getDb } from "./db.ts";
 import { connect, getRedis } from "./redis.ts";
-import { webhook_logs } from "./schema.ts";
 
 /** Jobs of one type run side by side up to this number, so a slow endpoint does not hold up the rest. */
 const CONCURRENCY = 10;
@@ -44,28 +41,11 @@ const jobId = (key: string) => key.replaceAll(":", "_");
 /** Queues a job for the worker. A job whose idempotency key is taken is ignored. */
 export async function enqueueNow(job: NewJob): Promise<void> {
 	const queue = queueFor(job.type);
-	if (job.webhookRedelivery && job.idempotencyKey) {
-		await dropDeadWebhook(queue, jobId(job.idempotencyKey), job.webhookRedelivery);
-	}
 	await queue.add(job.type, job.payload, {
 		attempts: job.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
 		...(job.runAt ? { delay: Math.max(0, job.runAt - Date.now()) } : {}),
 		...(job.idempotencyKey ? { jobId: jobId(job.idempotencyKey) } : {}),
 	});
-}
-
-/**
- * A provider that signs and sends an event again gets a new try, if the last one failed for good and
- * the event was not handled some other way. Two such deliveries at once still add one job.
- */
-async function dropDeadWebhook(queue: Queue, id: string, redelivery: { logId: number; signature: string }) {
-	const old = (await queue.getJob(id)) as BullJob | undefined;
-	if (!old || old.data.signature === redelivery.signature || !(await old.isFailed())) return;
-	const [log] = await getDb()
-		.select({ status: webhook_logs.status })
-		.from(webhook_logs)
-		.where(eq(webhook_logs.id, redelivery.logId));
-	if (log?.status !== "completed") await old.remove();
 }
 
 /** Runs the jobs of every type until `close`, which waits for the ones already running. */

@@ -15,6 +15,13 @@
 			"when": 1796921056561,
 			"tag": "0001_rate_limits",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1798875935848,
+			"tag": "0002_webhook_account",
+			"breakpoints": true
 		}
 	]
 }

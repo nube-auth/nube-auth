@@ -77,8 +77,7 @@ export function WebhookMonitoringPage() {
 		);
 	};
 
-	const canRetryWebhook = (status: string) =>
-		status === "failed" || status === "signature_failed" || status === "skipped";
+	const canRetryWebhook = (status: string) => status === "failed";
 
 	if (activeTab === "detail" && selectedWebhook && detailQuery.data) {
 		const webhook = detailQuery.data;

@@ -220,7 +220,6 @@ async function finishInApp(c: Context, signIn: SignInState, appId: string, signe
 				request: {
 					appId,
 					priceId: signIn.priceId,
-					quantity: 1,
 					successUrl: withParams(signIn.returnTo, { code: exchangeCode, upgraded: "true" }),
 					cancelUrl: withParams(signIn.returnTo, { error: "payment_cancelled" }),
 					metadata: { source: "oauth_checkout" },

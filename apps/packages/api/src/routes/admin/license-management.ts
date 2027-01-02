@@ -15,12 +15,14 @@ import {
 	plans,
 	priceQueries,
 	prices,
+	subscriptionQueries,
 	userQueries,
 	users,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import { requiredParam } from "../../utils/route-param.ts";
+import { endSubscriptions } from "../../utils/subscription-actions.ts";
 
 const log = createLogger("admin-license-routes");
 
@@ -507,6 +509,20 @@ licenseManagementRouter.delete("/:licenseId", async (c: Context) => {
 
 		const license = await licenseQueries.findByPublicId(db, licenseId);
 		if (!license || license.app_id !== app.id) return c.json({ error: "License not found" }, 404);
+
+		// A renewal would bring the license back, and the customer would go on paying for it.
+		const owner = await userQueries.findByInternalId_(db, license.user_id);
+		const admin = c.get("auth")?.user;
+		if (owner && admin) {
+			const stopped = await endSubscriptions(db, {
+				app,
+				user: owner,
+				subs: await subscriptionQueries.findByLicenseId(db, license.id),
+				adminId: admin.id,
+				reason: "License revoked",
+			});
+			if (!stopped.ok) return c.json({ error: stopped.error }, stopped.status);
+		}
 
 		// Try to transition to free plan; fall back to soft delete
 		const freePlan = await planQueries.findByAppAndSlug(db, app.id, "free");

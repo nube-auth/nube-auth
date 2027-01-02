@@ -10,10 +10,12 @@ import {
 	planQueries,
 	projectMemberQueries,
 	projectQueries,
+	subscriptionQueries,
 	userQueries,
 } from "../../../db/index.ts";
 import { getClientIp } from "../../../platform/client-info.ts";
 import { requiredParam } from "../../../utils/route-param.ts";
+import { endSubscriptions } from "../../../utils/subscription-actions.ts";
 
 import { log } from "./shared.ts";
 
@@ -150,11 +152,21 @@ userRoutes.post("/:projectId/apps/:appId/users/:userId", async (c: Context) => {
 			return c.json({ error: "Forbidden" }, 403);
 		}
 
+		// First at the payment provider. If it refuses, the user stays, so nobody is charged for nothing.
+		const stopped = await endSubscriptions(db, {
+			app,
+			user: targetUser,
+			subs: await subscriptionQueries.findAllByUserAndApp(db, targetUser.id, app.id),
+			adminId: requester.id,
+			reason: "User removed from the app",
+		});
+		if (!stopped.ok) return c.json({ error: stopped.error }, stopped.status);
+
 		// Sessions, subscriptions, every license and its activations, and the membership go in one batch.
 		const removal = await appUserQueries.removeUserFromApp(db, app.id, targetUser.id);
 		const result = {
 			revokedSessions: removal.revokedSessions,
-			endedSubscriptions: removal.endedSubscriptions,
+			endedSubscriptions: stopped.ended,
 			deactivatedActivations: removal.deactivatedActivations,
 			licenseRemoved: removal.licensesRemoved > 0,
 			licensesRemoved: removal.licensesRemoved,

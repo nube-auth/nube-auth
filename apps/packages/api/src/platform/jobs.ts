@@ -20,8 +20,6 @@ export interface NewJob {
 	maxAttempts?: number;
 	/** A second enqueue with the same key is ignored. */
 	idempotencyKey?: string;
-	/** A provider redelivery can revive a dead webhook with newly signed data. */
-	webhookRedelivery?: { logId: number; signature: string };
 }
 
 export const DEFAULT_MAX_ATTEMPTS = 8;

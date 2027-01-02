@@ -1882,16 +1882,9 @@ function purchaseIdsInApps(appIds: number[]) {
 	return sql`${payment_transactions.purchase_id} IN (SELECT id FROM purchases WHERE app_id IN (${idList(appIds)}))`;
 }
 
-function webhookLogsInApps(appIds: number[]) {
-	return sql`(
-		${webhook_logs.payment_transaction_id} IN (
-			SELECT pt.id FROM payment_transactions pt
-			INNER JOIN purchases p ON p.id = pt.purchase_id
-			WHERE p.app_id IN (${idList(appIds)})
-		)
-		OR ${webhook_logs.license_id} IN (
-			SELECT id FROM licenses WHERE app_id IN (${idList(appIds)})
-		)
+function webhookLogsInProjects(projectIds: number[]) {
+	return sql`${webhook_logs.provider_config_id} IN (
+		SELECT id FROM payment_provider_configs WHERE project_id IN (${idList(projectIds)})
 	)`;
 }
 
@@ -2248,16 +2241,16 @@ export const webhookLogQueries = {
 			provider?: string | undefined;
 			status?: string | undefined;
 			eventType?: string | undefined;
-			appIds?: number[] | undefined;
+			projectIds?: number[] | undefined;
 			startDate?: Date | undefined;
 			endDate?: Date | undefined;
 			limit?: number | undefined;
 			offset?: number | undefined;
 		} = {},
 	) {
-		if (filters.appIds && filters.appIds.length === 0) return { items: [], total: 0 };
+		if (filters.projectIds && filters.projectIds.length === 0) return { items: [], total: 0 };
 		const conditions = [];
-		if (filters.appIds) conditions.push(webhookLogsInApps(filters.appIds));
+		if (filters.projectIds) conditions.push(webhookLogsInProjects(filters.projectIds));
 		if (filters.provider) conditions.push(eq(webhook_logs.provider, filters.provider));
 		if (filters.status) conditions.push(eq(webhook_logs.status, filters.status));
 		if (filters.eventType) conditions.push(eq(webhook_logs.event_type, filters.eventType));
@@ -2296,15 +2289,15 @@ export const webhookLogQueries = {
 	},
 
 	/** Count webhooks by status */
-	async countByStatus(db: DbClient, appIds?: number[]) {
-		if (appIds && appIds.length === 0) return [];
+	async countByStatus(db: DbClient, projectIds?: number[]) {
+		if (projectIds && projectIds.length === 0) return [];
 		return db
 			.select({
 				status: webhook_logs.status,
 				count: sql<number>`count(*)`,
 			})
 			.from(webhook_logs)
-			.where(appIds ? webhookLogsInApps(appIds) : undefined)
+			.where(projectIds ? webhookLogsInProjects(projectIds) : undefined)
 			.groupBy(webhook_logs.status);
 	},
 

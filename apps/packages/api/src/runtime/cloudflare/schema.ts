@@ -738,6 +738,8 @@ export const webhook_logs = sqliteTable(
 		public_id: publicId(),
 		/** 'stripe' | 'dodo' */
 		provider: text("provider").notNull(),
+		/** The payment account that sent it. */
+		provider_config_id: integer("provider_config_id").references(() => payment_provider_configs.id),
 		event_type: text("event_type").notNull(),
 		/** The provider's event id, used for de-duplication. */
 		event_id: text("event_id"),
@@ -771,6 +773,7 @@ export const webhook_logs = sqliteTable(
 		index("webhook_logs_received_at_idx").on(t.received_at),
 		index("webhook_logs_payment_transaction_id_idx").on(t.payment_transaction_id),
 		index("webhook_logs_license_id_idx").on(t.license_id),
+		index("webhook_logs_provider_config_id_idx").on(t.provider_config_id),
 		unique("webhook_logs_provider_event_unique").on(t.provider, t.event_id),
 	],
 );

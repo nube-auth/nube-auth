@@ -5,7 +5,16 @@
  */
 
 import { serializeError } from "@nube-auth/shared";
-import { and, eq, getDb, payment_transactions, purchaseQueries, purchases, subscriptions } from "../../db/index.ts";
+import {
+	and,
+	eq,
+	getDb,
+	licenseQueries,
+	payment_transactions,
+	purchaseQueries,
+	purchases,
+	subscriptions,
+} from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import type { PaymentDetails } from "../adapters/types.ts";
@@ -13,6 +22,9 @@ import { licenseManager } from "./license-manager.ts";
 import { createPurchaseRecords } from "./purchases.ts";
 
 const log = createLogger("webhook-processor");
+
+/** How long a customer keeps access after a renewal first fails. */
+const PAYMENT_GRACE_MS = 7 * 24 * 60 * 60_000;
 
 interface ProcessWebhookParams {
 	paymentDetails: PaymentDetails;
@@ -124,58 +136,56 @@ async function handleSubscriptionCancellation(
 	const db = getDb();
 
 	try {
-		// Find license by subscription ID
-		const license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "", providerConfigId);
-
-		if (!license) {
-			log.warn(
-				{
-					subscriptionId: paymentDetails.subscriptionId,
-					provider,
-				},
-				"License not found for subscription cancellation",
-			);
+		const subscription = await findSubscription(paymentDetails.subscriptionId, providerConfigId);
+		if (!subscription) {
+			log.warn({ subscriptionId: paymentDetails.subscriptionId, provider }, "Canceled subscription is not known");
 			return;
 		}
+		// We ended it ourselves, and its license has moved on since (to the free plan, say).
+		if (subscription.ended_at) return;
 
-		// The provider says the subscription has ended: record it on the subscription too.
-		if (paymentDetails.subscriptionId) {
-			const now = new Date();
-			await db
-				.update(subscriptions)
-				.set({ status: "canceled", canceled_at: now, ended_at: now, updated_at: now })
-				.where(
-					and(
-						eq(subscriptions.provider_config_id, providerConfigId),
-						eq(subscriptions.provider_subscription_id, paymentDetails.subscriptionId),
-					),
-				);
+		const now = new Date();
+		const paidUntil =
+			subscription.billing_period_end && subscription.billing_period_end > now
+				? subscription.billing_period_end
+				: null;
+		await db
+			.update(subscriptions)
+			.set({
+				status: "canceled",
+				canceled_at: subscription.canceled_at ?? now,
+				ended_at: now,
+				cancel_at_period_end: false,
+				updated_at: now,
+			})
+			.where(eq(subscriptions.id, subscription.id));
+
+		const license = await licenseQueries.findByInternalId_(db, subscription.license_id);
+		if (!license) return;
+		if (paidUntil && license.status === "active") {
+			// Access that is already paid for is not cut short: the license runs out on that date.
+			await licenseManager.transitionLicenseState({
+				licenseId: license.id,
+				newStatus: "active",
+				changeType: "canceled",
+				validUntil: paidUntil,
+				reason: "Subscription canceled, paid time left",
+			});
+		} else {
+			await licenseManager.endPaidAccess(license.id, { reason: "subscription_ended" });
 		}
 
-		// Cancel the license. Its valid_until is kept, so access already paid for is not cut short.
-		await licenseManager.cancelLicense(license.id, "Subscription canceled by customer", {
-			subscriptionId: paymentDetails.subscriptionId,
-			provider,
-			canceledAt: new Date().toISOString(),
-		});
-
-		log.info(
-			{
-				licenseId: license.public_id,
-				subscriptionId: paymentDetails.subscriptionId,
-			},
-			"License canceled due to subscription cancellation",
-		);
+		log.info({ licenseId: license.public_id, subscriptionId: subscription.public_id }, "Subscription ended");
 
 		try {
 			await fireWebhookEvent(db, license.app_id, "subscription.canceled", {
 				subscriptionId: paymentDetails.subscriptionId || null,
 				licenseId: license.public_id,
 				userId: await userPublicIdOf(license.user_id),
-				accessUntil: license.valid_until ? new Date(license.valid_until).toISOString() : null,
+				accessUntil: (paidUntil ?? now).toISOString(),
 				status: "canceled",
 				provider,
-				canceledAt: new Date().toISOString(),
+				canceledAt: now.toISOString(),
 				reason: "provider_webhook",
 			});
 		} catch (webhookEventError) {
@@ -239,73 +249,59 @@ async function handleFailedPayment(
 		// Mark the pending purchase record as failed so the audit trail is complete
 		await markPurchaseFailed(db, paymentDetails, providerConfigId);
 
-		// Find license by subscription ID or customer email
-		let license = await findLicenseBySubscriptionId(paymentDetails.subscriptionId || "", providerConfigId);
-
-		if (!license && paymentDetails.customerEmail) {
-			// Fallback: try to find by email
-			const appId = paymentDetails.metadata?.["appId"] as string | undefined;
-			if (appId) {
-				const app = await findAppOfConfig(appId, providerConfigId);
-
-				// With multiple licenses an email can't say which one this payment was for.
-				if (app && !app.multiple_licenses) {
-					license = await licenseManager.findLicenseByEmailAndApp(paymentDetails.customerEmail, app.id);
-				}
-			}
-		}
-
-		if (!license) {
-			log.warn(
-				{
-					subscriptionId: paymentDetails.subscriptionId,
-					customerEmail: paymentDetails.customerEmail,
-					provider,
-				},
-				"License not found for failed payment",
-			);
+		// Only a renewal can put a license at risk. A first payment that fails has given nothing yet, and
+		// must not touch a plan the customer already has.
+		const subscription = await findSubscription(paymentDetails.subscriptionId, providerConfigId);
+		if (!subscription || !["active", "trialing", "past_due"].includes(subscription.status)) {
+			log.info({ subscriptionId: paymentDetails.subscriptionId, provider }, "Failed payment of no subscription");
 			return;
 		}
+		const license = await licenseQueries.findByInternalId_(db, subscription.license_id);
+		if (!license) return;
 
-		// Suspend the license (not cancel - give them a grace period)
-		const gracePeriodDays = 7; // 7-day grace period
-		const gracePeriodEnd = new Date(Date.now() + gracePeriodDays * 24 * 60 * 60 * 1000);
-
-		await licenseManager.suspendLicense(license.id, "Payment failed - grace period until cancellation", {
-			subscriptionId: paymentDetails.subscriptionId,
-			provider,
-			failedAt: new Date().toISOString(),
-			gracePeriodEnd: gracePeriodEnd.toISOString(),
-			amount: paymentDetails.amount,
-		});
+		// The provider keeps trying for a while. Access goes on for the grace period, counted from the
+		// first failure; then the license runs out by itself. A trial that never paid gets none.
+		let gracePeriodEnd = subscription.grace_period_end ?? license.valid_until ?? new Date();
+		if (subscription.status !== "past_due") {
+			const now = new Date();
+			if (subscription.status === "active") gracePeriodEnd = new Date(now.getTime() + PAYMENT_GRACE_MS);
+			await db
+				.update(subscriptions)
+				.set({ status: "past_due", grace_period_end: gracePeriodEnd, updated_at: now })
+				.where(eq(subscriptions.id, subscription.id));
+			const runsOut = license.valid_until !== null && license.valid_until < gracePeriodEnd;
+			if (runsOut && (license.status === "active" || license.status === "expired")) {
+				await licenseManager.transitionLicenseState({
+					licenseId: license.id,
+					newStatus: "active",
+					changeType: "payment_failed",
+					validUntil: gracePeriodEnd,
+					reason: "Payment failed, in the grace period",
+				});
+			}
+		}
 
 		log.info(
-			{
-				licenseId: license.public_id,
-				subscriptionId: paymentDetails.subscriptionId,
-				gracePeriodEnd,
-			},
-			"License suspended due to failed payment",
+			{ licenseId: license.public_id, subscriptionId: subscription.public_id, gracePeriodEnd },
+			"Payment of a subscription failed",
 		);
 
-		if (paymentDetails.subscriptionId) {
-			try {
-				await fireWebhookEvent(db, license.app_id, "subscription.payment_failed", {
-					subscriptionId: paymentDetails.subscriptionId,
-					licenseId: license.public_id,
-					status: "past_due",
-					provider,
-					failedAt: new Date().toISOString(),
-					gracePeriodEnd: gracePeriodEnd.toISOString(),
-					amountCents: paymentDetails.amount,
-					currency: paymentDetails.currency,
-				});
-			} catch (webhookEventError) {
-				log.error(
-					{ err: serializeError(webhookEventError as Error), subscriptionId: paymentDetails.subscriptionId },
-					"Failed to emit subscription.payment_failed outbound event",
-				);
-			}
+		try {
+			await fireWebhookEvent(db, license.app_id, "subscription.payment_failed", {
+				subscriptionId: paymentDetails.subscriptionId,
+				licenseId: license.public_id,
+				status: "past_due",
+				provider,
+				failedAt: new Date().toISOString(),
+				gracePeriodEnd: gracePeriodEnd.toISOString(),
+				amountCents: paymentDetails.amount,
+				currency: paymentDetails.currency,
+			});
+		} catch (webhookEventError) {
+			log.error(
+				{ err: serializeError(webhookEventError as Error), subscriptionId: paymentDetails.subscriptionId },
+				"Failed to emit subscription.payment_failed outbound event",
+			);
 		}
 
 		// TODO: Send email notification to user about failed payment
@@ -350,21 +346,7 @@ async function handleRefund(paymentDetails: PaymentDetails, providerConfigId: nu
 			return;
 		}
 
-		// Find license by transaction ID or customer email
-		let license = await findLicenseByTransactionId(paymentDetails.transactionId, providerConfigId);
-
-		if (!license && paymentDetails.customerEmail) {
-			// Fallback: try to find by email
-			const appId = paymentDetails.metadata?.["appId"];
-			if (appId) {
-				const app = await findAppOfConfig(appId, providerConfigId);
-
-				// With multiple licenses an email can't say which one this payment was for.
-				if (app && !app.multiple_licenses) {
-					license = await licenseManager.findLicenseByEmailAndApp(paymentDetails.customerEmail, app.id);
-				}
-			}
-		}
+		const license = await findLicenseByTransactionId(paymentDetails.transactionId, providerConfigId);
 
 		if (!license) {
 			log.warn(
@@ -449,46 +431,15 @@ async function handleRefund(paymentDetails: PaymentDetails, providerConfigId: nu
 	}
 }
 
-/**
- * Find license by subscription ID
- */
-async function findLicenseBySubscriptionId(subscriptionId: string, providerConfigId: number) {
-	if (!subscriptionId) return null;
-
-	const db = getDb();
-
-	try {
-		// The subscription records the license it pays for, so this finds the right one
-		// even when the user holds several licenses in the app.
-		const subscription = await db.query.subscriptions.findFirst({
-			where: (subscriptions, { and, eq }) =>
-				and(
-					eq(subscriptions.provider_config_id, providerConfigId),
-					eq(subscriptions.provider_subscription_id, subscriptionId),
-				),
-			columns: { license_id: true },
-		});
-
-		if (!subscription) {
-			return null;
-		}
-
-		const license = await db.query.licenses.findFirst({
-			where: (licenses, { and, eq, isNull }) =>
-				and(eq(licenses.id, subscription.license_id), isNull(licenses.deleted_at)),
-		});
-
-		return license || null;
-	} catch (error) {
-		log.error(
-			{
-				err: serializeError(error as Error),
-				subscriptionId,
-			},
-			"Failed to find license by subscription ID",
-		);
-		return null;
-	}
+/** The subscription this payment account knows by this ID. */
+async function findSubscription(subscriptionId: string | undefined, providerConfigId: number) {
+	if (!subscriptionId) return undefined;
+	return getDb().query.subscriptions.findFirst({
+		where: and(
+			eq(subscriptions.provider_config_id, providerConfigId),
+			eq(subscriptions.provider_subscription_id, subscriptionId),
+		),
+	});
 }
 
 /**
@@ -530,20 +481,6 @@ async function findLicenseByTransactionId(transactionId: string, providerConfigI
 		);
 		return null;
 	}
-}
-
-/** The app, if it belongs to the project whose payment account sent the event. */
-async function findAppOfConfig(appPublicId: string, providerConfigId: number) {
-	const db = getDb();
-	const config = await db.query.payment_provider_configs.findFirst({
-		where: (configs, { eq }) => eq(configs.id, providerConfigId),
-		columns: { project_id: true },
-	});
-	if (!config) return undefined;
-	return db.query.apps.findFirst({
-		where: (apps, { and, eq }) => and(eq(apps.public_id, appPublicId), eq(apps.project_id, config.project_id)),
-		columns: { id: true, multiple_licenses: true },
-	});
 }
 
 /** A user's public ID, for outbound events. */
