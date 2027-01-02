@@ -2,7 +2,7 @@ import { claimById, claimDue, enqueue, LEASE_MS, processDue } from "@nube-auth/a
 import { jobs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { db } from "./helpers.ts";
+import { db } from "../../../packages/api/test/helpers.ts";
 
 beforeEach(async () => {
 	await db().delete(jobs);

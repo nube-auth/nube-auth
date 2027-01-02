@@ -3,7 +3,7 @@ import { enqueue, processDue, purgeOldJobs, runNow } from "@nube-auth/api/runtim
 import { jobs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { db, mockEmailApi, uniqueEmail } from "./helpers.ts";
+import { db, mockEmailApi, uniqueEmail } from "../../../packages/api/test/helpers.ts";
 
 let restore = () => {};
 afterEach(() => restore());

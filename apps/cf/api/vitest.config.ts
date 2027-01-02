@@ -28,6 +28,11 @@ export default defineConfig(async () => {
 				},
 			}),
 		],
-		test: { setupFiles: ["./test/setup.ts"] },
+		// This Worker's own tests, and the ones both runtimes must pass.
+		test: {
+			dir: `${import.meta.dirname}/../..`,
+			include: ["cf/api/test/**/*.test.ts", "packages/api/test/**/*.test.ts"],
+			setupFiles: ["./test/setup.ts"],
+		},
 	};
 });

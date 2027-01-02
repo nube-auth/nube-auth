@@ -69,7 +69,7 @@ export function isBlockedIp(address: string): boolean {
 	}
 
 	const hextets = ipv6Hextets(raw);
-	if (!hextets || hextets.length !== 8) return true;
+	if (hextets?.length !== 8) return true;
 	const values = hextets.map((part) => Number.parseInt(part, 16));
 	if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff)) return true;
 	if (values.every((value) => value === 0)) return true;

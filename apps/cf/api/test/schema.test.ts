@@ -1,12 +1,12 @@
 import { env } from "cloudflare:test";
 import { isForeignKeyViolation, isUniqueViolation } from "@nube-auth/api/runtime/cloudflare/db.ts";
 import * as d1 from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import * as pg from "@nube-auth/api/runtime/node/schema.ts";
 import { eq as d1Eq, is } from "drizzle-orm";
 import { PgTable, getTableConfig as pgTableConfig } from "drizzle-orm/pg-core";
 import { SQLiteTable, getTableConfig as sqliteTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vite-plus/test";
-import * as pg from "../../../packages/db/src/schema.ts";
-import { db } from "./helpers.ts";
+import { db } from "../../../packages/api/test/helpers.ts";
 
 const pgTables = Object.values(pg)
 	.filter((value) => is(value, PgTable))
@@ -20,7 +20,8 @@ const d1Tables = new Map(
 		}),
 );
 
-const NEW_TABLES = ["app_sessions", "one_time_codes", "rate_limits", "jobs"];
+// On Node these two live in Redis.
+const D1_ONLY = ["rate_limits", "jobs"];
 
 function d1Table(name: string) {
 	const entry = d1Tables.get(name);
@@ -55,8 +56,8 @@ function d1Uniques(config: ReturnType<typeof sqliteTableConfig>) {
 
 describe("D1 schema matches the Postgres schema", () => {
 	it("has every table, with the same columns, nullability and defaults", () => {
-		expect(pgTables).toHaveLength(33);
-		expect(d1Tables.size).toBe(33 + NEW_TABLES.length);
+		expect(pgTables).toHaveLength(35);
+		expect(d1Tables.size).toBe(35 + D1_ONLY.length);
 		for (const pgTable of pgTables) {
 			const { config } = d1Table(pgTable.name);
 			const shape = (columns: typeof pgTable.columns | typeof config.columns) =>
@@ -94,12 +95,10 @@ describe("D1 schema matches the Postgres schema", () => {
 		}
 	});
 
-	it("keeps every unique constraint, and adds only the one-row-per-email rule", () => {
+	it("has the same unique constraints", () => {
 		for (const pgTable of pgTables) {
 			const { config } = d1Table(pgTable.name);
-			const added = d1Uniques(config).filter((u) => !pgUniques(pgTable).includes(u));
-			expect(pgUniques(pgTable).filter((u) => !d1Uniques(config).includes(u))).toEqual([]);
-			expect(added).toEqual(pgTable.name === "email_verifications" ? ["email_verifications(email)"] : []);
+			expect(d1Uniques(config).sort()).toEqual(pgUniques(pgTable).sort());
 		}
 	});
 

@@ -1,7 +1,15 @@
 import { waitUntil } from "cloudflare:workers";
 import { and, asc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { handlers as allHandlers } from "../../handlers.ts";
-import { backoffMs, DEFAULT_MAX_ATTEMPTS, type JobHandlers, type NewJob } from "../../platform/jobs.ts";
+import {
+	backoffMs,
+	DEFAULT_MAX_ATTEMPTS,
+	type JobHandlers,
+	KEEP_DEAD_MS,
+	KEEP_DONE_MS,
+	type NewJob,
+	payloadWhenDead,
+} from "../../platform/jobs.ts";
 import { type Db, getDb } from "./db.ts";
 import { jobs, webhook_logs } from "./schema.ts";
 
@@ -115,15 +123,13 @@ async function settle(
 		return;
 	}
 	const dead = job.attempts >= job.max_attempts;
+	const kept = dead ? payloadWhenDead(job.type, job.payload) : undefined;
 	const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
 	await db
 		.update(jobs)
 		.set({
 			status: dead ? "dead" : "pending",
-			// Nothing will send this email any more, so don't keep the code or link it carried.
-			...(dead && job.type === "email.send"
-				? { payload: { to: job.payload["to"], templateSlug: job.payload["templateSlug"] } }
-				: {}),
+			...(kept ? { payload: kept } : {}),
 			locked_until: null,
 			last_error: message.slice(0, 1000),
 			run_at: dead ? job.run_at : new Date(now + backoffMs(job.attempts)),
@@ -151,16 +157,13 @@ export async function runClaimed(
 	}
 }
 
-const DAY_MS = 24 * 60 * 60_000;
-
-/** Finished jobs are kept a week and failed ones a month, long enough to look into a problem. */
 export async function purgeOldJobs(db: Db, now = new Date()): Promise<number> {
 	const removed = await db
 		.delete(jobs)
 		.where(
 			or(
-				and(eq(jobs.status, "done"), lte(jobs.run_at, new Date(now.getTime() - 7 * DAY_MS))),
-				and(eq(jobs.status, "dead"), lte(jobs.run_at, new Date(now.getTime() - 30 * DAY_MS))),
+				and(eq(jobs.status, "done"), lte(jobs.run_at, new Date(now.getTime() - KEEP_DONE_MS))),
+				and(eq(jobs.status, "dead"), lte(jobs.run_at, new Date(now.getTime() - KEEP_DEAD_MS))),
 			),
 		)
 		.returning({ id: jobs.id });

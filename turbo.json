@@ -28,10 +28,6 @@
 		},
 		"format": {
 			"cache": false
-		},
-		"db:migrate": {
-			"cache": false,
-			"inputs": ["migrations/**"]
 		}
 	}
 }

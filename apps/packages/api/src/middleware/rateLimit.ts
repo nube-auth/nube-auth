@@ -3,14 +3,15 @@
 import type { Context, Next } from "hono";
 import { createMiddleware } from "hono/factory";
 import { clientIp } from "#runtime/context.ts";
-import { hitCounter, MINUTE_LIMITS, withinMinuteLimit } from "#runtime/rate-limit.ts";
+import { hitCounter, withinMinuteLimit } from "#runtime/rate-limit.ts";
 import { env } from "../config/env.ts";
+import { MINUTE_LIMITS } from "../platform/limits.ts";
 import { createLogger } from "../platform/logger.ts";
 
 const log = createLogger("rate-limit");
 
 /** The caller's address. Local runs have none. */
-const getClientIp = (c: Context): string => clientIp(c.req.raw.headers) ?? "127.0.0.1";
+const getClientIp = (c: Context): string => clientIp(c) ?? "127.0.0.1";
 
 /**
  * A backend that sent its app's secret speaks for many users from one address, so it is counted per

@@ -547,12 +547,18 @@ importers:
 
   apps/packages/api:
     dependencies:
+      '@hono/node-server':
+        specifier: ^2.2.0
+        version: 2.2.0(hono@5.0.6)
       '@nube-auth/auth':
         specifier: workspace:*
         version: link:../auth
       '@nube-auth/shared':
         specifier: workspace:*
         version: link:../shared
+      bullmq:
+        specifier: ^6.9.7
+        version: 6.9.7(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(redis@6.4.0)
       dodopayments:
         specifier: ^2.21.0
         version: 2.68.0
@@ -562,12 +568,28 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 5.0.6
+      ioredis:
+        specifier: ^6.2.0
+        version: 6.2.0(supports-color@10.2.2)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       stripe:
         specifier: ^23.4.0
         version: 23.4.0(@types/node@25.0.3)
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      vite-plus:
+        specifier: 1.12.0
+        version: 1.12.0(@astrojs/compiler-rs@0.6.0)(@types/node@25.0.3)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(typescript@7.1.2)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@25.0.3)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1))
 
   apps/packages/auth:
     dependencies:
@@ -580,50 +602,6 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
-    devDependencies:
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-
-  apps/packages/billing:
-    dependencies:
-      '@nube-auth/cache':
-        specifier: workspace:*
-        version: link:../cache
-      '@nube-auth/db':
-        specifier: workspace:*
-        version: link:../db
-      '@nube-auth/queue':
-        specifier: workspace:*
-        version: link:../queue
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../shared
-      dodopayments:
-        specifier: ^2.21.0
-        version: 2.68.0
-      stripe:
-        specifier: ^23.4.0
-        version: 23.4.0(@types/node@25.0.3)
-    devDependencies:
-      '@types/node':
-        specifier: ^25.0.3
-        version: 25.0.3
-      tsdown:
-        specifier: ^0.23.13
-        version: 0.23.13(tsrs@7.1.0)(tsx@4.23.18)(typescript@7.1.2)
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-
-  apps/packages/cache:
-    dependencies:
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../shared
-      redis:
-        specifier: ^6.4.0
-        version: 6.4.0
     devDependencies:
       typescript:
         specifier: ^7.1.2
@@ -677,56 +655,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.5
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-
-  apps/packages/db:
-    dependencies:
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../shared
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@types/pg@8.23.1)(pg@8.23.1)
-      pg:
-        specifier: ^8.13.1
-        version: 8.23.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      dotenv:
-        specifier: ^18.0.10
-        version: 18.0.10
-      drizzle-kit:
-        specifier: ^0.31.8
-        version: 0.31.11
-      tsx:
-        specifier: ^4.23.18
-        version: 4.23.18
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-
-  apps/packages/queue:
-    dependencies:
-      bullmq:
-        specifier: ^6.9.7
-        version: 6.9.7(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(redis@6.4.0)
-      ioredis:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)
-    devDependencies:
-      '@types/node':
-        specifier: ^25.0.3
-        version: 25.0.3
-      tsdown:
-        specifier: ^0.23.13
-        version: 0.23.13(tsrs@7.1.0)(tsx@4.23.18)(typescript@7.1.2)
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -803,42 +731,27 @@ importers:
         specifier: ^7.1.2
         version: 7.1.2
 
-  apps/services/core:
+  apps/services/api:
     dependencies:
       '@hono/node-server':
         specifier: ^2.2.0
         version: 2.2.0(hono@5.0.6)
-      '@nube-auth/auth':
+      '@nube-auth/api':
         specifier: workspace:*
-        version: link:../../packages/auth
-      '@nube-auth/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
-      '@nube-auth/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
-      '@nube-auth/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@nube-auth/queue':
-        specifier: workspace:*
-        version: link:../../packages/queue
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      bullmq:
-        specifier: ^6.9.7
-        version: 6.9.7(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(redis@6.4.0)
-      hono:
-        specifier: ^5.0.6
-        version: 5.0.6
-      ioredis:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)
+        version: link:../../packages/api
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
       '@types/node':
         specifier: ^25.0.3
         version: 25.0.3
+      drizzle-kit:
+        specifier: ^0.31.8
+        version: 0.31.11
+      hono:
+        specifier: 'catalog:'
+        version: 5.0.6
       tsdown:
         specifier: ^0.23.13
         version: 0.23.13(tsrs@7.1.0)(tsx@4.23.18)(typescript@7.1.2)
@@ -846,91 +759,17 @@ importers:
         specifier: ^4.23.18
         version: 4.23.18
       typescript:
-        specifier: ^7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: npm:@voidzero-dev/vite-plus-core@8.4.5000
+        version: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(typescript@7.1.2)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 1.12.0
+        version: 1.12.0(@astrojs/compiler-rs@0.6.0)(@types/node@25.0.3)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(typescript@7.1.2)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@25.0.3)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1))
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-
-  apps/services/gateway:
-    dependencies:
-      '@hono/node-server':
-        specifier: ^2.2.0
-        version: 2.2.0(hono@5.0.6)
-      '@nube-auth/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
-      '@nube-auth/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      hono:
-        specifier: ^5.0.6
-        version: 5.0.6
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: ^25.0.3
-        version: 25.0.3
-      tsdown:
-        specifier: ^0.23.13
-        version: 0.23.13(tsrs@7.1.0)(tsx@4.23.18)(typescript@7.1.2)
-      tsx:
-        specifier: ^4.23.18
-        version: 4.23.18
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-
-  apps/services/workers:
-    dependencies:
-      '@nube-auth/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
-      '@nube-auth/cache':
-        specifier: workspace:*
-        version: link:../../packages/cache
-      '@nube-auth/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@nube-auth/queue':
-        specifier: workspace:*
-        version: link:../../packages/queue
-      '@nube-auth/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      bullmq:
-        specifier: ^6.9.7
-        version: 6.9.7(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)(redis@6.4.0)
-      ioredis:
-        specifier: ^6.2.0
-        version: 6.2.0(supports-color@10.2.2)
-    devDependencies:
-      '@types/node':
-        specifier: ^25.0.3
-        version: 25.0.3
-      dotenv-cli:
-        specifier: ^11.1.0
-        version: 11.1.0
-      tsdown:
-        specifier: ^0.23.13
-        version: 0.23.13(tsrs@7.1.0)(tsx@4.23.18)(typescript@7.1.2)
-      tsx:
-        specifier: ^4.23.18
-        version: 4.23.18
-      typescript:
-        specifier: ^7.1.2
-        version: 7.1.2
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@25.0.3)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.6(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1))
+        version: 5.1.2(@types/node@25.0.3)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(typescript@7.1.2)(yaml@2.9.1))
 
 packages:
 
@@ -6305,20 +6144,25 @@ snapshots:
   '@redis/bloom@6.4.0(@redis/client@6.4.0)':
     dependencies:
       '@redis/client': 6.4.0
+    optional: true
 
-  '@redis/client@6.4.0': {}
+  '@redis/client@6.4.0':
+    optional: true
 
   '@redis/json@6.4.0(@redis/client@6.4.0)':
     dependencies:
       '@redis/client': 6.4.0
+    optional: true
 
   '@redis/search@6.4.0(@redis/client@6.4.0)':
     dependencies:
       '@redis/client': 6.4.0
+    optional: true
 
   '@redis/time-series@6.4.0(@redis/client@6.4.0)':
     dependencies:
       '@redis/client': 6.4.0
+    optional: true
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true
@@ -8203,6 +8047,7 @@ snapshots:
     transitivePeerDependencies:
       - '@node-rs/xxhash'
       - '@opentelemetry/api'
+    optional: true
 
   regex-recursion@6.0.2:
     dependencies:

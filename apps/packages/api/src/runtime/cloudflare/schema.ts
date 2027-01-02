@@ -1,7 +1,6 @@
-// D1 (SQLite) port of apps/packages/db/src/schema.ts.
+// The D1 (SQLite) tables. runtime/node/schema.ts holds the same ones for Postgres.
 //
-// Table names, column names and property keys match the Postgres schema, so ported
-// queries keep their shape. Column types map as described in ./columns.ts.
+// Table names, column names and property keys match, so queries work on both. Column types map as described in ./columns.ts.
 //
 // Differences from Postgres, on purpose:
 // - Indexes that repeat a unique constraint, or the leading columns of another index,
@@ -1030,7 +1029,7 @@ export const app_sessions = sqliteTable(
 	(t) => [index("app_sessions_user_id_idx").on(t.user_id), index("app_sessions_expires_at_idx").on(t.expires_at)],
 );
 
-export const ONE_TIME_CODE_KINDS = ["exchange", "magic_link", "oauth_state", "core_session"] as const;
+export const ONE_TIME_CODE_KINDS = ["exchange", "magic_link", "oauth_state"] as const;
 export type OneTimeCodeKind = (typeof ONE_TIME_CODE_KINDS)[number];
 
 /**

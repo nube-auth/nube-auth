@@ -6,10 +6,10 @@ import { sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
 import { licenses, sessions } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createId } from "@nube-auth/shared";
 import { expect, it, vi } from "vite-plus/test";
-import { next } from "./admin-helpers.ts";
-import { setup } from "./billing-helpers.ts";
-import { bearer, client } from "./gateway-helpers.ts";
-import { db } from "./helpers.ts";
+import { next } from "../../../packages/api/test/admin-helpers.ts";
+import { setup } from "../../../packages/api/test/billing-helpers.ts";
+import { bearer, client } from "../../../packages/api/test/gateway-helpers.ts";
+import { db } from "../../../packages/api/test/helpers.ts";
 
 it("a signed-in request makes few trips to the database", async () => {
 	const s = await setup();

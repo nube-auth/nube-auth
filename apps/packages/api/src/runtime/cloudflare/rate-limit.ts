@@ -6,6 +6,7 @@
 
 import { env } from "cloudflare:workers";
 import { lte, sql } from "drizzle-orm";
+import type { MINUTE_LIMITS } from "../../platform/limits.ts";
 import { getDb } from "./db.ts";
 import { rate_limits } from "./schema.ts";
 
@@ -33,9 +34,6 @@ export async function hitCounter(
 		.returning({ count: rate_limits.count, reset_at: rate_limits.reset_at });
 	return { count: row!.count, resetAt: row!.reset_at.getTime() };
 }
-
-/** Per-minute limits. The numbers in cloudflare.config.ts must match these. */
-export const MINUTE_LIMITS = { api: 100, public: 1000 } as const;
 
 /** Counts one request against a per-minute limit. False once the caller is over it. */
 export async function withinMinuteLimit(preset: keyof typeof MINUTE_LIMITS, key: string): Promise<boolean> {

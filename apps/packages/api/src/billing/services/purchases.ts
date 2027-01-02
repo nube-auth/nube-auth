@@ -18,7 +18,16 @@ import {
 	users,
 } from "#runtime/schema.ts";
 import type { Database } from "../../db/index.ts";
-import { and, eq, priceQueries, promotionCodeQueries, promotionQueries, purchaseQueries, sql } from "../../db/index.ts";
+import {
+	and,
+	eq,
+	isUniqueViolation,
+	priceQueries,
+	promotionCodeQueries,
+	promotionQueries,
+	purchaseQueries,
+	sql,
+} from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
 import type { PaymentDetails } from "../adapters/types.ts";
@@ -367,10 +376,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 				);
 			} catch (error) {
 				// Handle unique constraint violation (race condition with parallel webhooks)
-				if (
-					(error as any)?.code === "23505" &&
-					(error as any)?.constraint === "licenses_user_app_source_ref_unique"
-				) {
+				if (isUniqueViolation(error, "licenses")) {
 					log.info(
 						{ userId: userPublicId, appId: appPublicId, sourceRef },
 						"License already exists (created by parallel webhook), updating it",

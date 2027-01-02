@@ -22,7 +22,8 @@ export function createLogger(
 	const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
 	const isProduction = isNode ? process.env["NODE_ENV"] === "production" : false;
 	const level = options.level ?? (isProduction ? "info" : "debug");
-	const pretty = options.pretty ?? !isProduction;
+	// Readable output needs pino-pretty as a separate file, which a bundled server does not have.
+	const pretty = options.pretty ?? (isNode && process.env["NODE_ENV"] === "development");
 
 	const transport =
 		pretty && isNode

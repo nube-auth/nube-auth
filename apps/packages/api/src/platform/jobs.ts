@@ -26,6 +26,18 @@ export interface NewJob {
 
 export const DEFAULT_MAX_ATTEMPTS = 8;
 
+/** Finished jobs are kept a week and failed ones a month, long enough to look into a problem. */
+export const KEEP_DONE_MS = 7 * 24 * 60 * 60_000;
+export const KEEP_DEAD_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * What to keep of a job that will not be tried again, if not all of it. Nothing will send this email
+ * any more, so don't keep the code or link it carried.
+ */
+export function payloadWhenDead(type: string, payload: Record<string, unknown>): Record<string, unknown> | undefined {
+	return type === "email.send" ? { to: payload["to"], templateSlug: payload["templateSlug"] } : undefined;
+}
+
 /** Wait before the next attempt: 30 seconds, doubling up to an hour. */
 export function backoffMs(attempts: number): number {
 	return Math.min(30_000 * 2 ** Math.max(attempts - 1, 0), 60 * 60_000);

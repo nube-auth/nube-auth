@@ -7,10 +7,10 @@
 // is retried on its own.
 
 import { createHmac } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import { id } from "@nube-auth/shared";
 import { assertSafeOutboundUrl } from "@nube-auth/shared/outbound-url";
 import { enqueueNow } from "#runtime/jobs.ts";
+import { outboundDeps } from "#runtime/outbound.ts";
 import {
 	appQueries,
 	appWebhookQueries,
@@ -28,12 +28,6 @@ const log = createLogger("outbound-webhooks");
 const MAX_RESPONSE_BODY_BYTES = 1024;
 const REQUEST_TIMEOUT_MS = 10_000;
 const DELIVERY_ATTEMPTS = 5;
-
-/** Network access, replaceable in tests. */
-export const outboundDeps = {
-	lookup,
-	fetch: (input: string, init: RequestInit) => fetch(input, init),
-};
 
 interface OutboundEvent {
 	appId: number;
@@ -115,8 +109,7 @@ export async function deliverWebhook(job: Job): Promise<undefined> {
 	let responseBody: string | undefined;
 	let errorMessage: string | undefined;
 	try {
-		// The name could resolve differently for the fetch below. Cloudflare refuses private addresses
-		// on that request too, and global_fetch_strictly_public covers this zone's own hostnames.
+		// The name could resolve differently for the request below, so the runtime guards that one too.
 		const url = await assertSafeOutboundUrl(webhook.url, { lookup: outboundDeps.lookup });
 		const signature = createHmac("sha256", openSecret(webhook.secret_enc)).update(body).digest("hex");
 		const response = await outboundDeps.fetch(url.toString(), {
