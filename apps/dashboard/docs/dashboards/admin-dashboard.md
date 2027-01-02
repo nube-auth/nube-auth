@@ -229,7 +229,14 @@ Configure payment providers at the project level:
    - **Publishable Key** - Public key for frontend
    - **Secret Key** - Private key for backend
    - **Webhook Secret** - For webhook verification
-3. Configure webhook endpoint: `https://api.nubeauth.com/v1/webhooks/stripe`
+3. In Stripe, add the webhook endpoint shown on the provider's page in the dashboard. It ends in this
+   configuration's ID: `https://api.nubeauth.com/v1/payment/webhooks/stripe/CFG0...`
+4. Send it these events:
+   - `checkout.session.completed`
+   - `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`, for bank payments
+   - `invoice.payment_succeeded` and `invoice.payment_failed`
+   - `customer.subscription.deleted`
+   - `charge.refunded`
 
 ### App Payment Settings
 
@@ -365,14 +372,16 @@ Click a webhook to view:
 
 ### Retrying Failed Webhooks
 
-If a webhook fails (e.g., server downtime):
+A failed event is tried again by itself a few times. You can also:
 
-1. Click **"Retry"** on failed webhook
-2. Nube Auth resends event to your endpoint
-3. View new response status
+1. Click **"Retry"** on the failed webhook, or
+2. Send the event again from Stripe or Dodo
+
+An event with the status **Signature failed** was refused because the signing secret saved here is not the
+one the provider uses. Correct the secret, then send the event again from the provider.
 
 <Aside type="tip">
-  Set up webhook endpoints at: `https://api.nubeauth.com/v1/webhooks/{provider}`
+  Each payment provider's page shows its own webhook address: `https://api.nubeauth.com/v1/payment/webhooks/{provider}/{configuration ID}`
 </Aside>
 
 ## Refunds

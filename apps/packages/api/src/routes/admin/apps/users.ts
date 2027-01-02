@@ -85,6 +85,7 @@ userRoutes.get("/:projectId/apps/:appId/users", async (c: Context) => {
 				primaryEmailVerified: user.primary_email_verified,
 				plan: plan?.slug ?? null,
 				status: license ? licenseStatus(license) : "no_license",
+				licenseId: license?.public_id ?? null,
 				createdAt: Math.floor(new Date(row.created_at).getTime() / 1000),
 				lastSeenAt: Math.floor(new Date(row.last_seen_at).getTime() / 1000),
 				licenseValidUntil: license?.valid_until

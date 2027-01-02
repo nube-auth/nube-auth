@@ -261,13 +261,13 @@ export function AppSubscriptionsPage() {
 								<TableCell>
 									<div>
 										<Text className="text-xs text-muted">
-											{sub.currentPeriodStart
-												? new Date(sub.currentPeriodStart).toLocaleDateString()
+											{sub.billingPeriodStart
+												? new Date(sub.billingPeriodStart).toLocaleDateString()
 												: "—"}
 										</Text>
-										{sub.currentPeriodEnd && (
+										{sub.billingPeriodEnd && (
 											<Text className="text-xs text-muted">
-												→ {new Date(sub.currentPeriodEnd).toLocaleDateString()}
+												→ {new Date(sub.billingPeriodEnd).toLocaleDateString()}
 											</Text>
 										)}
 									</div>

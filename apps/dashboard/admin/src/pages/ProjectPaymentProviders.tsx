@@ -41,6 +41,17 @@ import {
 	useUpdatePaymentProvider,
 } from "../hooks/api";
 
+/** The Stripe events the API acts on. */
+const STRIPE_EVENTS = [
+	"checkout.session.completed",
+	"checkout.session.async_payment_succeeded",
+	"checkout.session.async_payment_failed",
+	"invoice.payment_succeeded",
+	"invoice.payment_failed",
+	"customer.subscription.deleted",
+	"charge.refunded",
+];
+
 type Provider = "dodo" | "stripe";
 type Environment = "test" | "production";
 
@@ -564,6 +575,11 @@ export default function ProjectPaymentProvidersPage() {
 										<div className="text-11px text-muted mt-2">
 											Configure this URL in your {detailProvider.provider} dashboard
 										</div>
+										{detailProvider.provider === "stripe" && (
+											<div className="text-11px text-muted mt-1">
+												Events to send: {STRIPE_EVENTS.join(", ")}
+											</div>
+										)}
 									</div>
 								</div>
 

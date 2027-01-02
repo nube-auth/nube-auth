@@ -31,70 +31,42 @@ import {
 	TableHeader,
 	Text,
 } from "@nube-auth/components";
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { InviteUserModal } from "../components/InviteUserModal";
 import { PageLoader } from "../components/PageLoader";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
-import config from "../config";
-import { useApp, useAppUsers, useProject, useRemoveAppUser, useRenewLicense } from "../hooks/api";
-import { csrfHeaders } from "../lib/csrf";
-import { pingpong } from "../lib/pingpong";
+import {
+	type AppUser,
+	useApp,
+	useAppUsers,
+	useProject,
+	useRemoveAppUser,
+	useUpdateV2License,
+	useV2Plans,
+} from "../hooks/api";
 
 export function AppUsersPage() {
 	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const queryClient = useQueryClient();
 	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
 	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
 	const { data, isLoading: usersLoading } = useAppUsers(projectId || "", appId || "");
-	const renewLicenseMutation = useRenewLicense(projectId || "", appId || "");
+	const { data: plansData } = useV2Plans(appId || "");
+	const updateLicense = useUpdateV2License(appId || "");
 	const removeAppUserMutation = useRemoveAppUser(projectId || "", appId || "");
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [filterStatus, setFilterStatus] = useState<string>("all");
-	const [showInviteModal, setShowInviteModal] = useState(false);
-	const [editingUser, setEditingUser] = useState<any>(null);
-	const [editLicensePlan, setEditLicensePlan] = useState<number | null>(null);
-	const [plans, setPlans] = useState<any[]>([]);
-	const [plansLoading, setPlansLoading] = useState(false);
-	const [editLicenseStatus, setEditLicenseStatus] = useState("");
-	const [isUpdating, setIsUpdating] = useState(false);
-	const [updateError, setUpdateError] = useState<string | null>(null);
-	const [userToRenew, setUserToRenew] = useState<{ id: string; name: string; email: string } | null>(null);
+	const [editingUser, setEditingUser] = useState<AppUser | null>(null);
+	const [editPlanId, setEditPlanId] = useState("");
+	const [editStatus, setEditStatus] = useState("active");
 	const [userToRemove, setUserToRemove] = useState<{ id: string; name: string; email: string } | null>(null);
 	const { showToast } = useToast();
 
 	const users = data?.users || [];
 
-	const fetchPlans = useCallback(async () => {
-		setPlansLoading(true);
-		try {
-			const response = await pingpong(`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/plans`, {
-				method: "GET",
-				credentials: "include",
-			});
-
-			if (!response.ok()) {
-				throw new Error("Failed to fetch plans");
-			}
-
-			setPlans(response.data?.plans || []);
-		} catch (_err) {
-			showToast("Failed to fetch plans", "error");
-		} finally {
-			setPlansLoading(false);
-		}
-	}, [projectId, appId, showToast]);
-
-	// Fetch plans when editing user
-	useEffect(() => {
-		if (editingUser && projectId && appId) {
-			fetchPlans();
-		}
-	}, [editingUser, projectId, appId, fetchPlans]);
+	const plans = plansData?.plans ?? [];
 
 	// Filter users based on search and status
 	const filteredUsers = users.filter((user) => {
@@ -107,92 +79,34 @@ export function AppUsersPage() {
 		return matchesSearch && matchesStatus;
 	});
 
-	// Handler for Suspend/Activate toggle
-	const handleSuspendToggle = async (userId: string, currentStatus: string) => {
-		const newStatus = currentStatus === "active" ? "suspended" : "active";
-
+	const handleSuspendToggle = async (licenseId: string, currentStatus: string) => {
 		try {
-			const response = await pingpong(
-				`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/users/${userId}`,
-				{
-					method: "PATCH",
-					headers: {
-						"Content-Type": "application/json",
-						...csrfHeaders(),
-					},
-					credentials: "include",
-					body: JSON.stringify({
-						license_status: newStatus,
-					}),
-				},
-			);
-
-			if (!response.ok()) {
-				throw new Error(response.data?.error || "Failed to update user status");
-			}
-
-			// Refresh users list
-			queryClient.invalidateQueries({ queryKey: ["appUsers", projectId, appId] });
+			await updateLicense.mutateAsync({
+				licenseId,
+				data: { status: currentStatus === "suspended" ? "active" : "suspended" },
+			});
 		} catch (err) {
 			showToast(err instanceof Error ? err.message : "Failed to update user status", "error");
 		}
 	};
 
-	// Handler for Edit modal save
-	const handleEditSave = async () => {
-		if (!editingUser) return;
-
-		setIsUpdating(true);
-		setUpdateError(null);
-
-		try {
-			const response = await pingpong(
-				`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/users/${editingUser.id}`,
-				{
-					method: "PATCH",
-					headers: {
-						"Content-Type": "application/json",
-						...csrfHeaders(),
-					},
-					credentials: "include",
-					body: JSON.stringify({
-						plan_id: editLicensePlan,
-						license_status: editLicenseStatus,
-					}),
-				},
-			);
-
-			if (!response.ok()) {
-				throw new Error(response.data?.error || "Failed to update user");
-			}
-
-			// Refresh users list
-			queryClient.invalidateQueries({ queryKey: ["appUsers", projectId, appId] });
-
-			// Close modal
-			setEditingUser(null);
-			setEditLicensePlan(null);
-			setEditLicenseStatus("");
-		} catch (err) {
-			setUpdateError(err instanceof Error ? err.message : "Failed to update user");
-		} finally {
-			setIsUpdating(false);
-		}
+	const openEdit = (user: AppUser) => {
+		updateLicense.reset();
+		setEditingUser(user);
+		setEditPlanId(plans.find((plan) => plan.slug === user.plan)?.planId ?? "");
+		setEditStatus(user.status === "suspended" ? "suspended" : "active");
 	};
 
-	const handleRenewLicense = async () => {
-		if (!userToRenew) return;
-
+	const handleEditSave = async () => {
+		if (!editingUser?.licenseId) return;
 		try {
-			const result = await renewLicenseMutation.mutateAsync(userToRenew.id);
-			showToast(result.message, "success");
-			setUserToRenew(null);
-		} catch (error: unknown) {
-			if (error && typeof error === "object" && "message" in error) {
-				showToast(`Failed to renew license: ${(error as { message: string }).message}`, "error");
-			} else {
-				showToast("Failed to renew license", "error");
-			}
+			await updateLicense.mutateAsync({
+				licenseId: editingUser.licenseId,
+				data: { status: editStatus, ...(editPlanId ? { planId: editPlanId } : {}) },
+			});
+			setEditingUser(null);
+		} catch {
+			// The dialog stays open and shows updateLicense.error.
 		}
 	};
 
@@ -212,7 +126,8 @@ export function AppUsersPage() {
 		}
 	};
 
-	const isAnyUserActionPending = renewLicenseMutation.isPending || removeAppUserMutation.isPending || isUpdating;
+	const isUpdating = updateLicense.isPending;
+	const isAnyUserActionPending = removeAppUserMutation.isPending || isUpdating;
 
 	if (projectLoading || appLoading) {
 		return <PageLoader />;
@@ -254,10 +169,6 @@ export function AppUsersPage() {
 			{/* Page Header */}
 			<div className="flex items-center justify-between gap-4">
 				<Text className="text-muted">Manage users and their licenses for {app.name}</Text>
-				<Button variant="primary" onClick={() => setShowInviteModal(true)}>
-					<Icon icon={IconType.UserAdd} size={16} />
-					Invite User
-				</Button>
 			</div>
 
 			{/* Filters */}
@@ -281,7 +192,8 @@ export function AppUsersPage() {
 							{ value: "all", label: "All Status" },
 							{ value: "active", label: "Active" },
 							{ value: "suspended", label: "Suspended" },
-							{ value: "trial", label: "Trial" },
+							{ value: "expired", label: "Expired" },
+							{ value: "no_license", label: "No license" },
 						]}
 					/>
 				</div>
@@ -292,13 +204,7 @@ export function AppUsersPage() {
 				<EmptyState
 					icon={IconType.UserMultiple}
 					title="No users yet"
-					description="Users will appear here after they sign up for your app. You can also invite users to get started."
-					action={
-						<Button variant="primary" onClick={() => setShowInviteModal(true)}>
-							<Icon icon={IconType.UserAdd} size={16} />
-							Invite Your First User
-						</Button>
-					}
+					description="Users will appear here after they sign in to your app."
 				/>
 			)}
 
@@ -417,48 +323,34 @@ export function AppUsersPage() {
 												}
 											/>
 											<MenuPopup align="end" size="compact">
-												<MenuItem
-													onClick={() => {
-														handleSuspendToggle(user.id, user.status);
-													}}
-													disabled={isAnyUserActionPending}
-												>
-													<Icon
-														icon={
-															user.status === "active" ? IconType.Shield : IconType.Check
-														}
-														size={14}
-													/>
-													{user.status === "active" ? "Suspend" : "Activate"}
-												</MenuItem>
-
-												{user.licenseValidUntil && (
-													<MenuItem
-														onClick={() => {
-															setUserToRenew({
-																id: user.id,
-																name: user.name || "",
-																email: user.email,
-															});
-														}}
-														disabled={isAnyUserActionPending}
-													>
-														<Icon icon={IconType.Refresh} size={14} />
-														Renew license
-													</MenuItem>
+												{user.licenseId && (
+													<>
+														<MenuItem
+															onClick={() =>
+																handleSuspendToggle(user.licenseId ?? "", user.status)
+															}
+															disabled={isAnyUserActionPending}
+														>
+															<Icon
+																icon={
+																	user.status === "suspended"
+																		? IconType.Check
+																		: IconType.Shield
+																}
+																size={14}
+															/>
+															{user.status === "suspended" ? "Activate" : "Suspend"}
+														</MenuItem>
+														<MenuItem
+															onClick={() => openEdit(user)}
+															disabled={isAnyUserActionPending}
+														>
+															<Icon icon={IconType.Edit} size={14} />
+															Edit license
+														</MenuItem>
+														<MenuSeparator />
+													</>
 												)}
-
-												<MenuItem
-													onClick={() => {
-														setEditingUser(user);
-													}}
-													disabled={isAnyUserActionPending}
-												>
-													<Icon icon={IconType.Edit} size={14} />
-													Edit
-												</MenuItem>
-
-												<MenuSeparator />
 
 												<MenuItem
 													onClick={() => {
@@ -484,18 +376,6 @@ export function AppUsersPage() {
 				</DataTable>
 			)}
 
-			{/* Invite User Modal */}
-			<InviteUserModal
-				isOpen={showInviteModal}
-				onClose={() => setShowInviteModal(false)}
-				onSuccess={() => {
-					// Invalidate the users query to refetch the list
-					queryClient.invalidateQueries({ queryKey: ["projects", projectId, "apps", appId, "users"] });
-				}}
-				projectId={projectId || ""}
-				appId={appId || ""}
-			/>
-
 			{/* Edit User Modal */}
 			{editingUser && (
 				<Dialog open={!!editingUser} onOpenChange={(open: boolean) => !open && setEditingUser(null)}>
@@ -508,10 +388,10 @@ export function AppUsersPage() {
 						</DialogHeader>
 
 						<DialogBody>
-							{updateError && (
+							{updateLicense.error && (
 								<Alert variant="danger" className="mb-4">
 									<Icon icon={IconType.AlertCircle} size={20} />
-									<span>{updateError}</span>
+									<span>{updateLicense.error.message}</span>
 								</Alert>
 							)}
 
@@ -519,27 +399,13 @@ export function AppUsersPage() {
 								<div>
 									<label className="block text-sm font-semibold text-muted mb-2">License Plan</label>
 									<Select
-										value={editLicensePlan?.toString() || ""}
-										onChange={(value) => setEditLicensePlan(Number(value))}
-										options={
-											plansLoading
-												? [{ value: "", label: "Loading plans..." }]
-												: plans.length === 0
-													? [{ value: "", label: "No plans available" }]
-													: plans.map((plan) => ({
-															value: plan.id.toString(),
-															label: `${plan.name}${
-																plan.monthlyPrice !== null && plan.monthlyPrice > 0
-																	? ` ($${(plan.monthlyPrice / 100).toFixed(2)}/mo)`
-																	: plan.yearlyPrice !== null && plan.yearlyPrice > 0
-																		? ` ($${(plan.yearlyPrice / 100).toFixed(2)}/yr)`
-																		: " (Free)"
-															}`,
-														}))
-										}
-										disabled={isUpdating || plansLoading}
+										value={editPlanId}
+										onChange={setEditPlanId}
+										placeholder="Select plan..."
+										options={plans.map((plan) => ({ value: plan.planId, label: plan.name }))}
+										disabled={isUpdating}
 										className={`w-full px-3 py-2.5 border border-border rounded-lg bg-bg-content text-text-primary text-14px ${
-											isUpdating || plansLoading ? "opacity-60" : "opacity-100"
+											isUpdating ? "opacity-60" : "opacity-100"
 										}`}
 									/>
 								</div>
@@ -547,12 +413,11 @@ export function AppUsersPage() {
 								<div>
 									<label className="block text-sm font-semibold text-muted mb-2">Status</label>
 									<Select
-										value={editLicenseStatus}
-										onChange={(value) => setEditLicenseStatus(value)}
+										value={editStatus}
+										onChange={setEditStatus}
 										options={[
 											{ value: "active", label: "Active" },
 											{ value: "suspended", label: "Suspended" },
-											{ value: "trial", label: "Trial" },
 										]}
 										disabled={isUpdating}
 										className={`w-full px-3 py-2.5 border border-border rounded-lg bg-bg-content text-text-primary text-14px ${
@@ -564,14 +429,7 @@ export function AppUsersPage() {
 						</DialogBody>
 
 						<DialogFooter>
-							<Button
-								variant="secondary"
-								onClick={() => {
-									setEditingUser(null);
-									setUpdateError(null);
-								}}
-								disabled={isUpdating}
-							>
+							<Button variant="secondary" onClick={() => setEditingUser(null)} disabled={isUpdating}>
 								Cancel
 							</Button>
 							<Button variant="primary" onClick={handleEditSave} disabled={isUpdating}>
@@ -583,23 +441,12 @@ export function AppUsersPage() {
 				</Dialog>
 			)}
 
-			{/* Renew License Confirmation Modal */}
-			<ConfirmModal
-				isOpen={!!userToRenew}
-				onClose={() => setUserToRenew(null)}
-				onConfirm={handleRenewLicense}
-				title="Renew License"
-				message={`Renew the license for ${userToRenew?.name || userToRenew?.email}? This will extend their access based on the plan duration.`}
-				confirmText="Renew License"
-				variant="info"
-			/>
-
 			<ConfirmModal
 				isOpen={!!userToRemove}
 				onClose={() => setUserToRemove(null)}
 				onConfirm={handleRemoveUser}
 				title="Remove User From App"
-				message={`Remove ${userToRemove?.name || userToRemove?.email} from this app? Their app sessions, app license, and app membership record will be removed. Their global account will remain.`}
+				message={`Remove ${userToRemove?.name || userToRemove?.email} from this app? Their app sessions, app license, and app membership record will be removed, and a running subscription is canceled at the payment provider. Their global account will remain.`}
 				confirmText="Remove User"
 				variant="danger"
 			/>

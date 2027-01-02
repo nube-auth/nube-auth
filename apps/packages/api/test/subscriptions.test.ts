@@ -430,8 +430,13 @@ describe("payment events that go wrong", () => {
 
 describe("checkout", () => {
 	it("uses one account's key with that account's own price", async () => {
-		const s = await setup();
 		const calls = fakeStripe(() => ({}));
+		const s = await setup();
+		// Setting up queued a sync of this price, which would overwrite the IDs given below.
+		await vi.waitFor(async () => {
+			const syncs = (await queued("plan.sync")).filter((job) => job.payload["planId"] === s.planId);
+			expect(syncs.map((job) => job.status)).toEqual(["done"]);
+		});
 		const added = await s.admin.write("POST", `/v1/admin/providers/${s.projectId}/configs`, {
 			provider: "stripe",
 			environment: "production",

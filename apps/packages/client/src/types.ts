@@ -218,13 +218,10 @@ export interface UpdateProfileData {
 	avatar_url?: string;
 }
 
+/** The body of a failed request. NubeAuthError carries the same message and code. */
 export interface ApiError {
-	ok: false;
-	error: {
-		code: string;
-		message: string;
-		details?: Record<string, unknown>;
-	};
+	error?: string | { code?: string; message?: string };
+	code?: string;
 }
 
 // ---------------------------------------------------------------------------

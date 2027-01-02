@@ -50,6 +50,24 @@ export class NubeAuthClient {
 		return this.appId;
 	}
 
+	/** The API answers `{ error: "text", code? }`, a few routes `{ error: { message, code } }`. */
+	private readError(response: { status: number; statusText: string; json: () => unknown }): {
+		message: string;
+		code: string;
+	} {
+		let body: ApiError = {};
+		try {
+			body = (response.json() ?? {}) as ApiError;
+		} catch {
+			// Not JSON, so not from the API itself: a proxy's error page, for example.
+		}
+		const detail = typeof body.error === "object" ? body.error : { message: body.error, code: body.code };
+		return {
+			message: detail.message || `HTTP ${response.status}: ${response.statusText}`,
+			code: detail.code || `HTTP_${response.status}`,
+		};
+	}
+
 	private async request<T>(path: string, options?: RequestInit): Promise<T> {
 		const url = `${this.baseUrl}${path}`;
 
@@ -83,24 +101,13 @@ export class NubeAuthClient {
 		});
 
 		if (!response.ok()) {
-			let error: ApiError;
-			try {
-				error = response.json();
-			} catch {
-				error = {
-					ok: false,
-					error: {
-						code: "UNKNOWN_ERROR",
-						message: `HTTP ${response.status}: ${response.statusText}`,
-					},
-				};
-			}
+			const body = this.readError(response);
 			// Notify the caller that auth has expired before throwing,
 			// so they can trigger re-authentication without wrapping every call.
 			if (response.status === 401 && this.onSessionExpired) {
 				this.onSessionExpired();
 			}
-			throw new NubeAuthError(error.error.message, error.error.code, response.status);
+			throw new NubeAuthError(body.message, body.code, response.status);
 		}
 
 		return response.json();

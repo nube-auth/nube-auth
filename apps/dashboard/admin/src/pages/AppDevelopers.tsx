@@ -637,17 +637,17 @@ def protected_route():
 								For server-to-server communication, use your Service Token:
 							</Text>
 							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`// Get user by email (admin operation)
-const response = await fetch('${config.gatewayUrl}/v1/users/by-email', {
+								<code className="text-foreground">{`// Find or create a user of your app by email
+const response = await fetch('${config.gatewayUrl}/v1/s2s/users/provision', {
   method: 'POST',
   headers: {
-    'Authorization': \`Bearer \${process.env.NUBE_AUTH_SERVICE_TOKEN}\`,
+    'X-Nube-Service-Token': process.env.NUBE_AUTH_SERVICE_TOKEN,
     'Content-Type': 'application/json'
   },
   body: JSON.stringify({ email: 'user@example.com' })
 });
 
-const user = await response.json();`}</code>
+const { data } = await response.json(); // data.userId`}</code>
 							</pre>
 							<div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-md text-sm text-muted">
 								<strong className="text-amber-500">Important:</strong> Never expose your Service Token

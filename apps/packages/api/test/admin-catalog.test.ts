@@ -114,7 +114,11 @@ describe("admin catalog routes", () => {
 		expect(listed.status).toBe(200);
 		expect(((await listed.json()) as { total: number }).total).toBe(105);
 		const people = await admin.read(`/v1/admin/projects/${projectId}/apps/${appId}/users`);
-		expect(((await people.json()) as { users: unknown[] }).users).toHaveLength(105);
+		const shown = ((await people.json()) as { users: { licenseId: string }[] }).users;
+		expect(shown).toHaveLength(105);
+		// The Users page changes a license by this id.
+		const path = `${base}/licenses/${shown[0]!.licenseId}`;
+		expect((await admin.write("PATCH", path, { status: "suspended" })).status).toBe(200);
 		const backend = await client().get(`/v1/app/${appId}/users?limit=500`, bearer(APP_SECRET));
 		expect(((await backend.json()) as { users: unknown[] }).users).toHaveLength(105);
 	});
