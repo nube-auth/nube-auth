@@ -13,7 +13,7 @@ description: The Nube Auth admin and user dashboards
 
 You sign in to both dashboards with Google.
 
-- **Admin Dashboard** - ends after 2 hours, or after 15 minutes without use
+- **Admin Dashboard** - ends after 2 hours, or after 60 minutes without use
 - **User Dashboard** - lasts up to 365 days
 
 ## Roles

@@ -83,6 +83,7 @@ The email API holds the templates, and needs all of these:
 | `welcome` | To a new user: one for their account, and one for the app they signed up to |
 | `team-invite` | When someone is invited to a project |
 | `oauth-linked` | When an account can be opened with Google or GitHub for the first time |
+| `notification` | When two-factor codes are turned on or off |
 | `subscription-started` | When a subscription or a trial starts |
 | `order-confirm` | After a one-time purchase |
 | `payment-failed` | The first time a renewal fails |

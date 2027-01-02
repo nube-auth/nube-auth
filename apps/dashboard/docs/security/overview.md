@@ -17,7 +17,7 @@ description: How Nube Auth protects sign-in, sessions and stored secrets
 - Session tokens are 32 random bytes. Only their SHA-256 hash is stored.
 - Ending a session takes effect on the next request.
 - Each app has a session length, from 1 to 365 days. Using a session extends it.
-- Admin dashboard sessions end after 2 hours, or after 15 minutes without use.
+- Admin dashboard sessions end after 2 hours, or after 60 minutes without use. The dashboard says so two minutes before.
 - The dashboards use signed cookies that are `HttpOnly` and `SameSite=Lax`.
 
 ## Admin API
@@ -25,6 +25,18 @@ description: How Nube Auth protects sign-in, sessions and stored secrets
 The admin API accepts only an admin dashboard session, not an app's session token. Every request that changes something also needs the session's CSRF token in the `X-Nube-CSRF-Token` header.
 
 Project members have read-only access. Owners and admins can make changes.
+
+### Two-Factor Codes
+
+Some requests need a code from an authenticator app first. They are the ones that show or replace an API key, replace a webhook signing secret, make a refund, change a payment provider, or add a redirect URI. See [how to turn the codes on](/dashboards/admin-dashboard#two-factor-codes).
+
+- A code holds for 10 minutes, for that session only.
+- Each code works once. After five tries you wait up to five minutes.
+- The key is encrypted in the database. Of the recovery codes only a SHA-256 hash is stored.
+
+## Customer Details
+
+Nube Auth keeps the events that Stripe and Dodo send. Their content can name customers, so only owners and admins see it, and it is deleted after 90 days. The line with the event's type, date and status stays.
 
 ## Rate Limits
 
@@ -42,6 +54,7 @@ These are encrypted in the database with AES-256-GCM:
 - Payment provider credentials and webhook secrets
 - App client secrets and service tokens
 - Signing secrets of your webhook endpoints
+- Keys of authenticator apps
 
 If you host Nube Auth yourself, the key is `PAYMENT_CONFIGS_KEY`. Make one with:
 

@@ -75,7 +75,7 @@ All in seconds.
 | `CORE_SESSION_TTL_SECONDS` | `31536000` | How long a sign-in with Google or GitHub lasts at first |
 | `SESSION_REFRESH_THRESHOLD_SECONDS` | `2592000` | How old the last extension must be before a sign-in is extended again |
 | `ADMIN_SESSION_TTL_SECONDS` | `7200` | Admin dashboard: longest session |
-| `ADMIN_INACTIVITY_TIMEOUT_SECONDS` | `900` | Admin dashboard: longest time without use |
+| `ADMIN_INACTIVITY_TIMEOUT_SECONDS` | `3600` | Admin dashboard: longest time without use |
 | `EMAIL_CODE_TTL_SECONDS` | `600` | Emailed codes and magic links |
 | `OAUTH_STATE_TTL_SECONDS` | `600` | Time to finish a sign-in at Google or GitHub |
 
@@ -90,3 +90,11 @@ Real payment keys are entered in the admin dashboard, per project. These are onl
 | `ENABLE_PAYMENT_PLAYGROUND` | `true` turns the test page on. It is always on in development |
 | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | Stripe test keys |
 | `DODO_API_KEY` | Dodo test key |
+
+## Lost Two-Factor Codes
+
+Someone who has lost their authenticator app and their recovery codes can set up new ones after you remove the old ones from the database. Make sure first that it is really them who asks.
+
+```sql
+DELETE FROM two_factor WHERE user_id = (SELECT id FROM users WHERE primary_email = 'them@example.com');
+```
