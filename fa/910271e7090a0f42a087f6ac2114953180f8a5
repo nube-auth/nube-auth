@@ -1,0 +1,33 @@
+apps/packages/api/src/routes/admin/billing.ts
+  s_fcf37881406049::t_bfd8215ff2355e 36,52-53
+apps/packages/api/test/refunds.test.ts
+  s_fcf37881406049::t_6633e48d394b37 93-102,106-114
+  s_fcf37881406049::t_4cecf10bbd3a2e 103-105
+apps/dashboard/admin/src/pages/TransactionExport.tsx
+  s_fcf37881406049::t_dd2b81b79f191a 394,403
+apps/dashboard/admin/src/hooks/api.ts
+  s_fcf37881406049::t_bfd8215ff2355e 783-785,797
+apps/packages/api/src/db/queries.ts
+  s_fcf37881406049::t_dd2b81b79f191a 1901-1912
+  s_fcf37881406049::t_bfd8215ff2355e 1,1918,1923,1954
+apps/dashboard/admin/src/pages/BillingDashboard.tsx
+  s_fcf37881406049::t_bfd8215ff2355e 62-63,338
+apps/dashboard/admin/src/pages/RefundProcessing.tsx
+  s_fcf37881406049::t_bfd8215ff2355e 48-50,109-110,142-145,149,155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa910271e7090a0f42a087f6ac2114953180f8a5",
+  "prompts": {},
+  "sessions": {
+    "s_fcf37881406049": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6c13fcd-57c4-44de-bba5-59c4c3e90b4f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
