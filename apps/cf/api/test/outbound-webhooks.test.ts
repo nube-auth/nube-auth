@@ -1,13 +1,12 @@
-import { env } from "cloudflare:test";
 import { createHmac } from "node:crypto";
+import { sealSecret } from "@nube-auth/api/db/secret-box.ts";
+import { handlers } from "@nube-auth/api/handlers.ts";
+import { outboundDeps } from "@nube-auth/api/platform/outbound-webhooks.ts";
+import { enqueue, processDue, runNow } from "@nube-auth/api/runtime/cloudflare/jobs.ts";
+import { app_webhooks, jobs, outbound_webhook_logs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { id } from "@nube-auth/shared";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { app_webhooks, jobs, outbound_webhook_logs } from "../src/db/schema.ts";
-import { sealSecret } from "../src/db/secret-box.ts";
-import { handlers } from "../src/handlers.ts";
-import { enqueue, processDue, runNow } from "../src/jobs.ts";
-import { outboundDeps } from "../src/platform/outbound-webhooks.ts";
 import { seedApp } from "./gateway-helpers.ts";
 import { db } from "./helpers.ts";
 
@@ -53,7 +52,7 @@ async function fanOut(appId: number, event: string, payloadId: string) {
 		type: "webhook.outbound",
 		payload: { appId, event, payload: { id: payloadId, event, data: { userId: "USR0test00001" } } },
 	});
-	expect(await runNow(env, db(), handlers, queued!.id)).toBe("done");
+	expect(await runNow(db(), handlers, queued!.id)).toBe("done");
 	const deliveries = () =>
 		db()
 			.select()
@@ -94,7 +93,7 @@ describe("outbound webhooks", () => {
 
 		// The retry goes to b only.
 		bStatus = 200;
-		await processDue(env, db(), handlers, Date.now() + 60 * 60_000);
+		await processDue(db(), handlers, Date.now() + 60 * 60_000);
 		expect(posted.filter((p) => p.url.startsWith("https://a."))).toHaveLength(1);
 		expect(posted.filter((p) => p.url.startsWith("https://b."))).toHaveLength(2);
 

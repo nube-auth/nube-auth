@@ -1,11 +1,10 @@
-import { env } from "cloudflare:test";
+import { handlers } from "@nube-auth/api/handlers.ts";
+import { outboundDeps } from "@nube-auth/api/platform/outbound-webhooks.ts";
+import { processDue } from "@nube-auth/api/runtime/cloudflare/jobs.ts";
+import { app_webhooks, jobs, licenses, outbound_webhook_logs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { id } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { app_webhooks, jobs, licenses, outbound_webhook_logs } from "../src/db/schema.ts";
-import { handlers } from "../src/handlers.ts";
-import { processDue } from "../src/jobs.ts";
-import { outboundDeps } from "../src/platform/outbound-webhooks.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { db } from "./helpers.ts";
 
@@ -48,7 +47,7 @@ describe("admin catalog routes", () => {
 
 		expect((await admin.write("DELETE", `${base}/plans/${plan.planId}`)).status).toBeLessThan(300);
 		expect(await syncs()).toHaveLength(1);
-		await processDue(env, db(), handlers);
+		await processDue(db(), handlers);
 	});
 
 	it("a price is attached to a plan", async () => {
@@ -147,7 +146,7 @@ describe("admin catalog routes", () => {
 		const resent = await admin.write("POST", `${base}/webhooks/${a}/logs/${log!.public_id}/resend`);
 		expect(resent.status).toBeLessThan(300);
 		await vi.waitFor(() => expect(posted.length).toBeGreaterThan(0), { timeout: 3000, interval: 20 });
-		await processDue(env, db(), handlers);
+		await processDue(db(), handlers);
 		expect(posted.every((u) => u.endsWith("/a"))).toBe(true);
 	});
 

@@ -4,9 +4,9 @@
  * Run: pnpm exec tsx scripts/bench-crypto.ts
  */
 import { pbkdf2Sync, randomBytes } from "node:crypto";
+import { hashOtp, otpMatches } from "@nube-auth/api/crypto.ts";
 import Stripe from "stripe";
 import { openSecret } from "../../../packages/db/src/secret-box.ts";
-import { hashOtp, otpMatches } from "../src/crypto.ts";
 import fixture from "../test/fixtures/secret-box.json" with { type: "json" };
 
 async function median(label: string, runs: number, fn: () => unknown | Promise<unknown>) {

@@ -1,6 +1,12 @@
+import {
+	licenses,
+	payment_transactions,
+	prices,
+	purchases,
+	subscriptions,
+} from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { licenses, payment_transactions, prices, purchases, subscriptions } from "../src/db/schema.ts";
 import { next } from "./admin-helpers.ts";
 import { deliverStripeEvent, fakeStripe, setup } from "./billing-helpers.ts";
 import { db } from "./helpers.ts";

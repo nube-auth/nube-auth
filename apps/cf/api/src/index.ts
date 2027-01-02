@@ -1,11 +1,11 @@
-import { rescueDue, rescueWebhookLogs } from "./billing/jobs/webhook-rescue.ts";
-import { createDb } from "./db/client.ts";
-import { gatewayApp } from "./gateway/index.ts";
-import { handlers } from "./handlers.ts";
-import { processDue, purgeOldJobs } from "./jobs.ts";
-import { purgeExpiredSessions } from "./platform/app-sessions.ts";
-import { purgeExpiredCodes } from "./platform/one-time-codes.ts";
-import { purgeExpiredCounters } from "./platform/rate-limit.ts";
+import { rescueDue, rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
+import { gatewayApp } from "@nube-auth/api/gateway/index.ts";
+import { handlers } from "@nube-auth/api/handlers.ts";
+import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
+import { purgeExpiredCodes } from "@nube-auth/api/platform/one-time-codes.ts";
+import { createDb } from "@nube-auth/api/runtime/cloudflare/db.ts";
+import { processDue, purgeOldJobs } from "@nube-auth/api/runtime/cloudflare/jobs.ts";
+import { purgeExpiredCounters } from "@nube-auth/api/runtime/cloudflare/rate-limit.ts";
 
 export default {
 	/** Every request goes through the gateway, provider webhooks included (/v1/payment/webhooks). */
@@ -20,7 +20,7 @@ export default {
 	 */
 	async scheduled(controller, env) {
 		const db = createDb(env.DB);
-		const result = await processDue(env, db, handlers, controller.scheduledTime);
+		const result = await processDue(db, handlers, controller.scheduledTime);
 		if (result.claimed > 0) console.log(JSON.stringify({ msg: "jobs tick", ...result }));
 
 		const now = new Date(controller.scheduledTime);

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
+import { openSecret, protectSecret, sealSecret } from "@nube-auth/api/db/secret-box.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { openSecret, protectSecret, sealSecret } from "../src/db/secret-box.ts";
 import fixture from "./fixtures/secret-box.json";
 
 describe("runtime compatibility", () => {

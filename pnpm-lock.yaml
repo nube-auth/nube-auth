@@ -299,15 +299,15 @@ importers:
 
   apps/cf/api:
     dependencies:
+      '@nube-auth/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@nube-auth/auth':
         specifier: workspace:*
         version: link:../../packages/auth
       '@nube-auth/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      dodopayments:
-        specifier: ^2.21.0
-        version: 2.68.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@types/pg@8.23.1)(pg@8.23.1)
@@ -317,9 +317,6 @@ importers:
       stripe:
         specifier: ^23.4.0
         version: 23.4.0(@types/node@25.0.3)
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: ^2.0.0
@@ -547,6 +544,30 @@ importers:
       vite:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@25.0.3)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1)
+
+  apps/packages/api:
+    dependencies:
+      '@nube-auth/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@nube-auth/shared':
+        specifier: workspace:*
+        version: link:../shared
+      dodopayments:
+        specifier: ^2.21.0
+        version: 2.68.0
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261207.1)(@types/pg@8.23.1)(pg@8.23.1)
+      hono:
+        specifier: 'catalog:'
+        version: 5.0.6
+      stripe:
+        specifier: ^23.4.0
+        version: 23.4.0(@types/node@25.0.3)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   apps/packages/auth:
     dependencies:

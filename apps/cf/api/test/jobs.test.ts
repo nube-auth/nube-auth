@@ -1,8 +1,7 @@
-import { env } from "cloudflare:test";
+import { claimById, claimDue, enqueue, LEASE_MS, processDue } from "@nube-auth/api/runtime/cloudflare/jobs.ts";
+import { jobs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
-import { jobs } from "../src/db/schema.ts";
-import { claimById, claimDue, enqueue, LEASE_MS, processDue } from "../src/jobs.ts";
 import { db } from "./helpers.ts";
 
 beforeEach(async () => {
@@ -28,7 +27,7 @@ describe("jobs table", () => {
 		let now = 1_000;
 		const seen: { status: string; attempts: number; delay: number }[] = [];
 		for (let i = 0; i < 3; i++) {
-			await processDue(env, db(), failing, now);
+			await processDue(db(), failing, now);
 			const [job] = await db().select().from(jobs);
 			if (!job) throw new Error("job missing");
 			seen.push({ status: job.status, attempts: job.attempts, delay: job.run_at.getTime() - now });
@@ -95,7 +94,7 @@ describe("jobs table", () => {
 			payload: { signature: "new-signature", rawBody: "new-signature" },
 		});
 
-		await processDue(env, db(), { "billing.webhook": async () => undefined }, 1_000);
+		await processDue(db(), { "billing.webhook": async () => undefined }, 1_000);
 		expect(await deliver("another-signature")).toHaveLength(0);
 		const [done] = await db().select().from(jobs);
 		expect(done?.status).toBe("done");

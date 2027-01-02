@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
+import { rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
+import { digestSecret } from "@nube-auth/api/db/secret-box.ts";
+import { sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
 import {
 	apps,
 	jobs,
@@ -14,9 +14,9 @@ import {
 	sessions,
 	subscriptions,
 	webhook_logs,
-} from "../src/db/schema.ts";
-import { digestSecret } from "../src/db/secret-box.ts";
-import { sessionStore } from "../src/platform/app-sessions.ts";
+} from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import { and, eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { checkoutEvent, fakeStripe, setup, sign, WEBHOOK_SECRET } from "./billing-helpers.ts";
 import { bearer, client } from "./gateway-helpers.ts";

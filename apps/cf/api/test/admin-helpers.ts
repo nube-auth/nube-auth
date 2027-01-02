@@ -1,8 +1,8 @@
+import { sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
+import { sessions, users } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createSessionCookie } from "@nube-auth/auth";
 import { createId } from "@nube-auth/shared";
 import { expect } from "vite-plus/test";
-import { sessions, users } from "../src/db/schema.ts";
-import { sessionStore } from "../src/platform/app-sessions.ts";
 import { client, uniqueIp } from "./gateway-helpers.ts";
 import { db, uniqueEmail } from "./helpers.ts";
 

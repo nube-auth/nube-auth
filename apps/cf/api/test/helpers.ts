@@ -1,6 +1,6 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { createDb } from "@nube-auth/api/runtime/cloudflare/db.ts";
 import { vi } from "vite-plus/test";
-import { createDb } from "../src/db/client.ts";
 import worker from "../src/index.ts";
 
 export const db = () => createDb(env.DB);

@@ -1,0 +1,25 @@
+{
+	"name": "@nube-auth/api",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The Nube Auth API. Runs on Cloudflare Workers (apps/cf/api) and on Node (apps/services/api)",
+	"type": "module",
+	"exports": {
+		"./*": "./src/*"
+	},
+	"imports": {
+		"#runtime/*": {
+			"workerd": "./src/runtime/cloudflare/*",
+			"default": "./src/runtime/node/*"
+		}
+	},
+	"dependencies": {
+		"@nube-auth/auth": "workspace:*",
+		"@nube-auth/shared": "workspace:*",
+		"dodopayments": "^2.21.0",
+		"drizzle-orm": "^0.45.4",
+		"hono": "catalog:",
+		"stripe": "^23.4.0",
+		"zod": "^4.1.0"
+	}
+}

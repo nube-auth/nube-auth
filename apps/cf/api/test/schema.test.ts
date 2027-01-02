@@ -1,11 +1,11 @@
 import { env } from "cloudflare:test";
+import { isForeignKeyViolation, isUniqueViolation } from "@nube-auth/api/runtime/cloudflare/db.ts";
+import * as d1 from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq as d1Eq, is } from "drizzle-orm";
 import { PgTable, getTableConfig as pgTableConfig } from "drizzle-orm/pg-core";
 import { SQLiteTable, getTableConfig as sqliteTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vite-plus/test";
 import * as pg from "../../../packages/db/src/schema.ts";
-import { isForeignKeyViolation, isUniqueViolation } from "../src/db/errors.ts";
-import * as d1 from "../src/db/schema.ts";
 import { db } from "./helpers.ts";
 
 const pgTables = Object.values(pg)

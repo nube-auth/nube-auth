@@ -1,12 +1,18 @@
 import { createScheduledController, env } from "cloudflare:test";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/gateway/config/constants.ts";
+import { sessionHandle, sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
+import { putOneTimeCode, takeOneTimeCode } from "@nube-auth/api/platform/one-time-codes.ts";
+import {
+	app_sessions,
+	one_time_codes,
+	rate_limits,
+	sessions,
+	users,
+} from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vite-plus/test";
-import { app_sessions, one_time_codes, rate_limits, sessions, users } from "../src/db/schema.ts";
-import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/gateway/config/constants.ts";
 import worker from "../src/index.ts";
-import { sessionHandle, sessionStore } from "../src/platform/app-sessions.ts";
-import { putOneTimeCode, takeOneTimeCode } from "../src/platform/one-time-codes.ts";
 import { adminUser } from "./admin-helpers.ts";
 import { APP_SECRET, client, seedApp } from "./gateway-helpers.ts";
 import { db, uniqueEmail } from "./helpers.ts";
@@ -187,13 +193,18 @@ describe("expiry", () => {
 
 	it.each([
 		["createdAt", ADMIN_SESSION_TTL, "ADMIN_SESSION_EXPIRED"],
-		["lastActivityAt", ADMIN_INACTIVITY_TIMEOUT, "ADMIN_INACTIVITY_TIMEOUT"],
+		["last_seen_at", ADMIN_INACTIVITY_TIMEOUT, "ADMIN_INACTIVITY_TIMEOUT"],
 	])("ends a stored admin session when %s reaches its limit", async (field, limit, code) => {
 		const admin = await adminUser();
-		const session = (await sessionStore.getAppSession(admin.token))!;
+		const { lastSeenAt: _, ...session } = (await sessionStore.getAppSession(admin.token))!;
+		const past = Date.now() - limit * 1000;
 		await db()
 			.update(app_sessions)
-			.set({ data: { ...session, metadata: { ...session.metadata, [field]: Date.now() - limit * 1000 } } })
+			.set(
+				field === "createdAt"
+					? { data: { ...session, metadata: { ...session.metadata, createdAt: past } } }
+					: { last_seen_at: new Date(past) },
+			)
 			.where(eq(app_sessions.token_hash, sessionHandle(admin.token)));
 
 		const response = await admin.read("/v1/admin/me");

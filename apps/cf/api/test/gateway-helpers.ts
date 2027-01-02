@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
+import { apps, jobs, projects, users } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createSessionCookie } from "@nube-auth/auth";
 import { id } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
-import { apps, jobs, projects, users } from "../src/db/schema.ts";
 import { call, db, type SentEmail, uniqueEmail } from "./helpers.ts";
 
 export const APP_SECRET = "test-app-client-secret";

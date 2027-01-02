@@ -1,0 +1,1644 @@
+{
+	"numTotalTestSuites": 48,
+	"numPassedTestSuites": 46,
+	"numFailedTestSuites": 2,
+	"numPendingTestSuites": 0,
+	"numTotalTests": 135,
+	"numPassedTests": 134,
+	"numFailedTests": 1,
+	"numPendingTests": 0,
+	"numTodoTests": 0,
+	"snapshot": {
+		"added": 0,
+		"failure": false,
+		"filesAdded": 0,
+		"filesRemoved": 0,
+		"filesRemovedList": [],
+		"filesUnmatched": 0,
+		"filesUpdated": 0,
+		"matched": 0,
+		"total": 0,
+		"unchecked": 0,
+		"uncheckedKeysByFile": [],
+		"unmatched": 0,
+		"updated": 0,
+		"didUpdate": false
+	},
+	"startTime": 1798872679924,
+	"success": false,
+	"testResults": [
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes plans can be created, read, updated and removed, and only changes that reach a provider queue a sync",
+					"status": "passed",
+					"title": "plans can be created, read, updated and removed, and only changes that reach a provider queue a sync",
+					"duration": 158,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes a price is attached to a plan",
+					"status": "passed",
+					"title": "a price is attached to a plan",
+					"duration": 87,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes a license is granted, listed and revoked",
+					"status": "passed",
+					"title": "a license is granted, listed and revoked",
+					"duration": 97,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes the global licenses list answers for an admin",
+					"status": "passed",
+					"title": "the global licenses list answers for an admin",
+					"duration": 36,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes subscriptions list is reachable",
+					"status": "passed",
+					"title": "subscriptions list is reachable",
+					"duration": 49,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes a webhook endpoint returns its secret once, rejects unsafe URLs and rotates the secret",
+					"status": "passed",
+					"title": "a webhook endpoint returns its secret once, rejects unsafe URLs and rotates the secret",
+					"duration": 85,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes resending a delivery goes only to the chosen endpoint",
+					"status": "passed",
+					"title": "resending a delivery goes only to the chosen endpoint",
+					"duration": 92,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin catalog routes"],
+					"fullName": "admin catalog routes a signed-in user who is not on the project cannot reach the catalog",
+					"status": "passed",
+					"title": "a signed-in user who is not on the project cannot reach the catalog",
+					"duration": 67,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683394,
+			"endTime": 1798872684065,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/admin-catalog.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway an admin creates a project and an app, lists them and sees themselves as owner",
+					"status": "passed",
+					"title": "an admin creates a project and an app, lists them and sees themselves as owner",
+					"duration": 98,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway loads an empty project overview in one D1 batch",
+					"status": "passed",
+					"title": "loads an empty project overview in one D1 batch",
+					"duration": 25,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway aggregates overview stats across apps while excluding test data",
+					"status": "passed",
+					"title": "aggregates overview stats across apps while excluding test data",
+					"duration": 65,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway needs a session cookie, and refuses app bearer tokens",
+					"status": "passed",
+					"title": "needs a session cookie, and refuses app bearer tokens",
+					"duration": 4,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway needs the CSRF token on writes",
+					"status": "passed",
+					"title": "needs the CSRF token on writes",
+					"duration": 13,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway keeps one team's projects from another's",
+					"status": "passed",
+					"title": "keeps one team's projects from another's",
+					"duration": 102,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway lets a plain member read but not change a project",
+					"status": "passed",
+					"title": "lets a plain member read but not change a project",
+					"duration": 73,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway a regenerated app secret replaces the old one at once",
+					"status": "passed",
+					"title": "a regenerated app secret replaces the old one at once",
+					"duration": 134,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway records the caller's address from the connection, not from forwarding headers",
+					"status": "passed",
+					"title": "records the caller's address from the connection, not from forwarding headers",
+					"duration": 33,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway removing a user from an app ends their sessions and every license they hold there",
+					"status": "passed",
+					"title": "removing a user from an app ends their sessions and every license they hold there",
+					"duration": 54,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["admin routes through the gateway"],
+					"fullName": "admin routes through the gateway is not reachable on core's own path without the gateway",
+					"status": "passed",
+					"title": "is not reachable on core's own path without the gateway",
+					"duration": 3,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683394,
+			"endTime": 1798872683999,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/admin.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["email code sign-in"],
+					"fullName": "email code sign-in start → verify → token exchange → /v1/me → logout",
+					"status": "passed",
+					"title": "start → verify → token exchange → /v1/me → logout",
+					"duration": 129,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email code sign-in"],
+					"fullName": "email code sign-in locks the email after three wrong codes, even when they arrive at once",
+					"status": "passed",
+					"title": "locks the email after three wrong codes, even when they arrive at once",
+					"duration": 46,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email code sign-in"],
+					"fullName": "email code sign-in limits code requests per email address",
+					"status": "passed",
+					"title": "limits code requests per email address",
+					"duration": 48,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["magic link sign-in"],
+					"fullName": "magic link sign-in redirects once to the registered URL with an exchange code",
+					"status": "passed",
+					"title": "redirects once to the registered URL with an exchange code",
+					"duration": 37,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["magic link sign-in"],
+					"fullName": "magic link sign-in refuses a redirect URL the app has not registered",
+					"status": "passed",
+					"title": "refuses a redirect URL the app has not registered",
+					"duration": 7,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": [],
+					"fullName": "starts Google OAuth for the admin dashboard through the API callback",
+					"status": "passed",
+					"title": "starts Google OAuth for the admin dashboard through the API callback",
+					"duration": 12,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": [],
+					"fullName": "starts Google OAuth for the user dashboard through the API callback",
+					"status": "passed",
+					"title": "starts Google OAuth for the user dashboard through the API callback",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": [],
+					"fullName": "sets the admin cookie and stored session expiry from the admin limits after OAuth",
+					"status": "passed",
+					"title": "sets the admin cookie and stored session expiry from the admin limits after OAuth",
+					"duration": 38,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["OAuth sign-in for an app (audience=app, PKCE)"],
+					"fullName": "OAuth sign-in for an app (audience=app, PKCE) start → provider → core callback → gateway callback → token",
+					"status": "passed",
+					"title": "start → provider → core callback → gateway callback → token",
+					"duration": 85,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["OAuth sign-in for an app (audience=app, PKCE)"],
+					"fullName": "OAuth sign-in for an app (audience=app, PKCE) rejects a gateway callback whose nonce cookie does not match",
+					"status": "passed",
+					"title": "rejects a gateway callback whose nonce cookie does not match",
+					"duration": 48,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["OAuth sign-in for an app (audience=app, PKCE)"],
+					"fullName": "OAuth sign-in for an app (audience=app, PKCE) only passes plain provider names on to core",
+					"status": "passed",
+					"title": "only passes plain provider names on to core",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["session list and revocation"],
+					"fullName": "session list and revocation lists sessions by opaque handle and revokes by handle",
+					"status": "passed",
+					"title": "lists sessions by opaque handle and revokes by handle",
+					"duration": 78,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["session list and revocation"],
+					"fullName": "session list and revocation does not revoke another user's session",
+					"status": "passed",
+					"title": "does not revoke another user's session",
+					"duration": 72,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683411,
+			"endTime": 1798872684017,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/auth-flow.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing deduplicates overlapping Dodo price syncs and archives and restores the linked product",
+					"status": "passed",
+					"title": "deduplicates overlapping Dodo price syncs and archives and restores the linked product",
+					"duration": 517,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing fulfills a taxed Dodo payment on fresh redelivery after a signing secret update exactly once",
+					"status": "passed",
+					"title": "fulfills a taxed Dodo payment on fresh redelivery after a signing secret update exactly once",
+					"duration": 218,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing a signed Stripe webhook for a paid checkout creates the purchase and an active license, once",
+					"status": "passed",
+					"title": "a signed Stripe webhook for a paid checkout creates the purchase and an active license, once",
+					"duration": 305,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing a webhook signed with the wrong secret grants nothing",
+					"status": "passed",
+					"title": "a webhook signed with the wrong secret grants nothing",
+					"duration": 350,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing a webhook signed by one project's account cannot touch another project's app",
+					"status": "passed",
+					"title": "a webhook signed by one project's account cannot touch another project's app",
+					"duration": 175,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing only an owner or admin of the project can refund a purchase",
+					"status": "passed",
+					"title": "only an owner or admin of the project can refund a purchase",
+					"duration": 84,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing creating a price syncs it to the project's Stripe account",
+					"status": "passed",
+					"title": "creating a price syncs it to the project's Stripe account",
+					"duration": 65,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing blocks new guest checkouts for archived prices and deleted plans",
+					"status": "passed",
+					"title": "blocks new guest checkouts for archived prices and deleted plans",
+					"duration": 159,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing guest checkout is always for the app the service token belongs to",
+					"status": "passed",
+					"title": "guest checkout is always for the app the service token belongs to",
+					"duration": 93,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing the rescue job queues a stuck webhook log again",
+					"status": "passed",
+					"title": "the rescue job queues a stuck webhook log again",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["billing"],
+					"fullName": "billing license check needs a session, as on trunk",
+					"status": "passed",
+					"title": "license check needs a session, as on trunk",
+					"duration": 33,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683413,
+			"endTime": 1798872685421,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/billing.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["runtime compatibility"],
+					"fullName": "runtime compatibility opens secrets sealed by today's Node code, unchanged",
+					"status": "passed",
+					"title": "opens secrets sealed by today's Node code, unchanged",
+					"duration": 3,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["runtime compatibility"],
+					"fullName": "runtime compatibility loads @nube-auth/shared (constants, logger) in the Workers runtime",
+					"status": "passed",
+					"title": "loads @nube-auth/shared (constants, logger) in the Workers runtime",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["runtime compatibility"],
+					"fullName": "runtime compatibility exposes only the declared bindings (no monorepo .env.local leakage)",
+					"status": "passed",
+					"title": "exposes only the declared bindings (no monorepo .env.local leakage)",
+					"duration": 0,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872687641,
+			"endTime": 1798872687645,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/compat.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["crypto helpers"],
+					"fullName": "crypto helpers makes 6-digit codes",
+					"status": "passed",
+					"title": "makes 6-digit codes",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["crypto helpers"],
+					"fullName": "crypto helpers checks a code against its hash, bound to the email and the pepper",
+					"status": "passed",
+					"title": "checks a code against its hash, bound to the email and the pepper",
+					"duration": 0,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["crypto helpers"],
+					"fullName": "crypto helpers makes 256-bit url-safe tokens and hex SHA-256 digests",
+					"status": "passed",
+					"title": "makes 256-bit url-safe tokens and hex SHA-256 digests",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872687663,
+			"endTime": 1798872687666,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/crypto.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["email.send job"],
+					"fullName": "email.send job sends through the Email API, then keeps only who and which template",
+					"status": "passed",
+					"title": "sends through the Email API, then keeps only who and which template",
+					"duration": 10,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email.send job"],
+					"fullName": "email.send job is retried by the cron when the Email API fails",
+					"status": "passed",
+					"title": "is retried by the cron when the Email API fails",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email.send job"],
+					"fullName": "email.send job drops the code once an email has failed for good",
+					"status": "passed",
+					"title": "drops the code once an email has failed for good",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email.send job"],
+					"fullName": "email.send job purges finished jobs after a week and failed ones after a month, never waiting ones",
+					"status": "passed",
+					"title": "purges finished jobs after a week and failed ones after a month, never waiting ones",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872686884,
+			"endTime": 1798872686908,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/email-job.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": [],
+					"fullName": "answers an unsigned dashboard request to /v1/admin/me with 401",
+					"status": "passed",
+					"title": "answers an unsigned dashboard request to /v1/admin/me with 401",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": [],
+					"fullName": "answers an unsigned dashboard request to /v1/me with 401",
+					"status": "passed",
+					"title": "answers an unsigned dashboard request to /v1/me with 401",
+					"duration": 0,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["core is not reachable from outside"],
+					"fullName": "core is not reachable from outside answers 404 for core's paths, even when signed in and sending the headers core trusts",
+					"status": "passed",
+					"title": "answers 404 for core's paths, even when signed in and sending the headers core trusts",
+					"duration": 53,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["rate limits"],
+					"fullName": "rate limits allows 10 auth requests per address and path in 5 minutes (D1 counter)",
+					"status": "passed",
+					"title": "allows 10 auth requests per address and path in 5 minutes (D1 counter)",
+					"duration": 38,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["rate limits"],
+					"fullName": "rate limits does not count trusted app backends",
+					"status": "passed",
+					"title": "does not count trusted app backends",
+					"duration": 81,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["rate limits"],
+					"fullName": "rate limits applies the per-minute binding to signed-in /v1/me routes",
+					"status": "passed",
+					"title": "applies the per-minute binding to signed-in /v1/me routes",
+					"duration": 537,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["per-app CORS and allowed hosts"],
+					"fullName": "per-app CORS and allowed hosts answers a preflight from an origin the app allows",
+					"status": "passed",
+					"title": "answers a preflight from an origin the app allows",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["per-app CORS and allowed hosts"],
+					"fullName": "per-app CORS and allowed hosts refuses localhost origins outside development",
+					"status": "passed",
+					"title": "refuses localhost origins outside development",
+					"duration": 0,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["per-app CORS and allowed hosts"],
+					"fullName": "per-app CORS and allowed hosts refuses auth requests from hosts the app has not allowed",
+					"status": "passed",
+					"title": "refuses auth requests from hosts the app has not allowed",
+					"duration": 13,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["health"],
+					"fullName": "health reports the database",
+					"status": "passed",
+					"title": "reports the database",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry caps an active admin session at its original deadline",
+					"status": "passed",
+					"title": "caps an active admin session at its original deadline",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry ends a stored admin session when createdAt reaches its limit",
+					"status": "passed",
+					"title": "ends a stored admin session when createdAt reaches its limit",
+					"duration": 8,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry ends a stored admin session when lastActivityAt reaches its limit",
+					"status": "failed",
+					"title": "ends a stored admin session when lastActivityAt reaches its limit",
+					"duration": 14,
+					"failureMessages": [
+						"AssertionError: expected 200 to be 401 // Object.is equality\n    at /Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/gateway.test.ts:208:53\n    at async file:///Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/node_modules/.pnpm/vitest@5.1.2_@types+node@25.0.3_@vitest+browser-preview@5.1.2_@vitest+ui@5.1.2_@voidzer_afd31f2dff9ece37f8f39b3dbd48152c/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2864:20"
+					],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry an expired single-use code cannot be taken",
+					"status": "passed",
+					"title": "an expired single-use code cannot be taken",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry a code of one kind cannot be taken as another",
+					"status": "passed",
+					"title": "a code of one kind cannot be taken as another",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry an expired session is not returned",
+					"status": "passed",
+					"title": "an expired session is not returned",
+					"duration": 3,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["expiry"],
+					"fullName": "expiry the cron deletes expired sessions, codes and rate-limit windows",
+					"status": "passed",
+					"title": "the cron deletes expired sessions, codes and rate-limit windows",
+					"duration": 18,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683399,
+			"endTime": 1798872684190,
+			"status": "failed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/gateway.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table never gives the same job to two runners",
+					"status": "passed",
+					"title": "never gives the same job to two runners",
+					"duration": 31,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table backs off after failures and gives up after max_attempts",
+					"status": "passed",
+					"title": "backs off after failures and gives up after max_attempts",
+					"duration": 14,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table reclaims a job whose runner died, once the lease expires",
+					"status": "passed",
+					"title": "reclaims a job whose runner died, once the lease expires",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table ignores a second enqueue with the same idempotency key",
+					"status": "passed",
+					"title": "ignores a second enqueue with the same idempotency key",
+					"duration": 4,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table revives a dead webhook only for a fresh signed redelivery",
+					"status": "passed",
+					"title": "revives a dead webhook only for a fresh signed redelivery",
+					"duration": 14,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["jobs table"],
+					"fullName": "jobs table rolls back a whole db.batch when one statement fails",
+					"status": "passed",
+					"title": "rolls back a whole db.batch when one statement fails",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872686551,
+			"endTime": 1798872686624,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/jobs.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["outbound webhooks"],
+					"fullName": "outbound webhooks delivers to each subscribed endpoint, signed, and retries only the one that failed",
+					"status": "passed",
+					"title": "delivers to each subscribed endpoint, signed, and retries only the one that failed",
+					"duration": 59,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["outbound webhooks"],
+					"fullName": "outbound webhooks does not queue a second delivery when the fan-out runs again",
+					"status": "passed",
+					"title": "does not queue a second delivery when the fan-out runs again",
+					"duration": 41,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["outbound webhooks"],
+					"fullName": "outbound webhooks refuses endpoints that resolve to private addresses",
+					"status": "passed",
+					"title": "refuses endpoints that resolve to private addresses",
+					"duration": 38,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["outbound webhooks"],
+					"fullName": "outbound webhooks stops reading an endpoint's answer once it has enough for the log",
+					"status": "passed",
+					"title": "stops reading an endpoint's answer once it has enough for the log",
+					"duration": 32,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872686502,
+			"endTime": 1798872686672,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/outbound-webhooks.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["ID lists longer than D1's 100 bound parameters"],
+					"fullName": "ID lists longer than D1's 100 bound parameters a plain IN list of 150 ids fails on D1, which is why the queries bind lists as JSON",
+					"status": "passed",
+					"title": "a plain IN list of 150 ids fails on D1, which is why the queries bind lists as JSON",
+					"duration": 11,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["ID lists longer than D1's 100 bound parameters"],
+					"fullName": "ID lists longer than D1's 100 bound parameters filters by 150 app ids and still finds only the matching rows",
+					"status": "passed",
+					"title": "filters by 150 app ids and still finds only the matching rows",
+					"duration": 17,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["ID lists longer than D1's 100 bound parameters"],
+					"fullName": "ID lists longer than D1's 100 bound parameters finds a user's projects through their memberships",
+					"status": "passed",
+					"title": "finds a user's projects through their memberships",
+					"duration": 8,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["licenseQueries.upsert"],
+					"fullName": "licenseQueries.upsert inserts, updates, and brings back a soft-deleted license instead of duplicating it",
+					"status": "passed",
+					"title": "inserts, updates, and brings back a soft-deleted license instead of duplicating it",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["licenseQueries.upsert"],
+					"fullName": "licenseQueries.upsert keeps one row when two calls for the same license run at once",
+					"status": "passed",
+					"title": "keeps one row when two calls for the same license run at once",
+					"duration": 7,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email codes"],
+					"fullName": "email codes replaces an earlier code and resets its attempts, but not while the email is locked",
+					"status": "passed",
+					"title": "replaces an earlier code and resets its attempts, but not while the email is locked",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email codes"],
+					"fullName": "email codes counts each attempt, locks on the last one and refuses any after it",
+					"status": "passed",
+					"title": "counts each attempt, locks on the last one and refuses any after it",
+					"duration": 7,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email codes"],
+					"fullName": "email codes refuses an expired code or an email with no code",
+					"status": "passed",
+					"title": "refuses an expired code or an email with no code",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email codes"],
+					"fullName": "email codes lets only maxAttempts of many simultaneous attempts through",
+					"status": "passed",
+					"title": "lets only maxAttempts of many simultaneous attempts through",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["email codes"],
+					"fullName": "email codes consumes a code once, and not after it was replaced",
+					"status": "passed",
+					"title": "consumes a code once, and not after it was replaced",
+					"duration": 4,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["writes that must happen together"],
+					"fullName": "writes that must happen together creates a project with its owner as a member, or neither",
+					"status": "passed",
+					"title": "creates a project with its owner as a member, or neither",
+					"duration": 4,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["writes that must happen together"],
+					"fullName": "writes that must happen together keeps exactly one default payment provider per project",
+					"status": "passed",
+					"title": "keeps exactly one default payment provider per project",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["writes that must happen together"],
+					"fullName": "writes that must happen together replaces a promotion's plans, more than fit in one statement",
+					"status": "passed",
+					"title": "replaces a promotion's plans, more than fit in one statement",
+					"duration": 17,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["writes that must happen together"],
+					"fullName": "writes that must happen together removes a user from an app: sessions, subscriptions, every license and its seats, membership",
+					"status": "passed",
+					"title": "removes a user from an app: sessions, subscriptions, every license and its seats, membership",
+					"duration": 19,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["writes that must happen together"],
+					"fullName": "writes that must happen together deletes old test data together, and undoes all of it when one delete fails",
+					"status": "passed",
+					"title": "deletes old test data together, and undoes all of it when one delete fails",
+					"duration": 15,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872686555,
+			"endTime": 1798872686697,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/queries.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["refunds"],
+					"fullName": "refunds an admin refund goes to the provider, under the payment that was made",
+					"status": "passed",
+					"title": "an admin refund goes to the provider, under the payment that was made",
+					"duration": 253,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["refunds"],
+					"fullName": "refunds partial refunds add up to the payment and no further",
+					"status": "passed",
+					"title": "partial refunds add up to the payment and no further",
+					"duration": 197,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["refunds"],
+					"fullName": "refunds two refunds at once never pay out more than was paid",
+					"status": "passed",
+					"title": "two refunds at once never pay out more than was paid",
+					"duration": 157,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["refunds"],
+					"fullName": "refunds a rejected refund can be tried again, one with no answer can not",
+					"status": "passed",
+					"title": "a rejected refund can be tried again, one with no answer can not",
+					"duration": 1130,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["refunds"],
+					"fullName": "refunds a partial refund keeps the license, a full one ends it",
+					"status": "passed",
+					"title": "a partial refund keeps the license, a full one ends it",
+					"duration": 128,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["subscriptions"],
+					"fullName": "subscriptions a renewal extends the license and can be refunded (current invoices)",
+					"status": "passed",
+					"title": "a renewal extends the license and can be refunded (current invoices)",
+					"duration": 140,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["subscriptions"],
+					"fullName": "subscriptions a renewal extends the license and can be refunded (older invoices)",
+					"status": "passed",
+					"title": "a renewal extends the license and can be refunded (older invoices)",
+					"duration": 132,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683414,
+			"endTime": 1798872685552,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/refunds.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["D1 schema matches the Postgres schema"],
+					"fullName": "D1 schema matches the Postgres schema has every table, with the same columns, nullability and defaults",
+					"status": "passed",
+					"title": "has every table, with the same columns, nullability and defaults",
+					"duration": 3,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 schema matches the Postgres schema"],
+					"fullName": "D1 schema matches the Postgres schema keeps every foreign key, with the same ON DELETE action",
+					"status": "passed",
+					"title": "keeps every foreign key, with the same ON DELETE action",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 schema matches the Postgres schema"],
+					"fullName": "D1 schema matches the Postgres schema keeps every unique constraint, and adds only the one-row-per-email rule",
+					"status": "passed",
+					"title": "keeps every unique constraint, and adds only the one-row-per-email rule",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 schema matches the Postgres schema"],
+					"fullName": "D1 schema matches the Postgres schema only leaves out indexes whose columns lead another index or unique constraint",
+					"status": "passed",
+					"title": "only leaves out indexes whose columns lead another index or unique constraint",
+					"duration": 0,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 migration"],
+					"fullName": "D1 migration creates exactly the tables and columns of the schema",
+					"status": "passed",
+					"title": "creates exactly the tables and columns of the schema",
+					"duration": 12,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour fills the same defaults Postgres did, as JS types",
+					"status": "passed",
+					"title": "fills the same defaults Postgres did, as JS types",
+					"duration": 6,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour enforces foreign keys",
+					"status": "passed",
+					"title": "enforces foreign keys",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour cascades deletes where Postgres did",
+					"status": "passed",
+					"title": "cascades deletes where Postgres did",
+					"duration": 8,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour removes a user's gateway sessions with the user",
+					"status": "passed",
+					"title": "removes a user's gateway sessions with the user",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour stores arrays and JSON as JSON that SQL can search",
+					"status": "passed",
+					"title": "stores arrays and JSON as JSON that SQL can search",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour allows many webhook logs without an event id, but one per provider event",
+					"status": "passed",
+					"title": "allows many webhook logs without an event id, but one per provider event",
+					"duration": 3,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["D1 behaviour"],
+					"fullName": "D1 behaviour hands out a one-time code once, even to concurrent requests",
+					"status": "passed",
+					"title": "hands out a one-time code once, even to concurrent requests",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872687155,
+			"endTime": 1798872687200,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/schema.test.ts"
+		},
+		{
+			"assertionResults": [
+				{
+					"ancestorTitles": ["the payment proxy reaches only the billing routes meant for users"],
+					"fullName": "the payment proxy reaches only the billing routes meant for users does not climb into core's internal routes with encoded backslashes",
+					"status": "passed",
+					"title": "does not climb into core's internal routes with encoded backslashes",
+					"duration": 40,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["the payment proxy reaches only the billing routes meant for users"],
+					"fullName": "the payment proxy reaches only the billing routes meant for users does not climb into core's internal routes with tabs the URL parser drops",
+					"status": "passed",
+					"title": "does not climb into core's internal routes with tabs the URL parser drops",
+					"duration": 21,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["the payment proxy reaches only the billing routes meant for users"],
+					"fullName": "the payment proxy reaches only the billing routes meant for users does not climb into core's internal routes with encoded newlines",
+					"status": "passed",
+					"title": "does not climb into core's internal routes with encoded newlines",
+					"duration": 15,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["the payment proxy reaches only the billing routes meant for users"],
+					"fullName": "the payment proxy reaches only the billing routes meant for users does not offer guest checkout, which needs a service token, to a signed-in user",
+					"status": "passed",
+					"title": "does not offer guest checkout, which needs a service token, to a signed-in user",
+					"duration": 13,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["a core session id is an identifier, not a credential"],
+					"fullName": "a core session id is an identifier, not a credential does not sign anyone in as user",
+					"status": "passed",
+					"title": "does not sign anyone in as user",
+					"duration": 49,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["a core session id is an identifier, not a credential"],
+					"fullName": "a core session id is an identifier, not a credential does not sign anyone in as admin",
+					"status": "passed",
+					"title": "does not sign anyone in as admin",
+					"duration": 26,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["a core session id is an identifier, not a credential"],
+					"fullName": "a core session id is an identifier, not a credential gives the browser a single-use code after OAuth, not the session id",
+					"status": "passed",
+					"title": "gives the browser a single-use code after OAuth, not the session id",
+					"duration": 23,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["the OAuth callback trusts only state this browser started with"],
+					"fullName": "the OAuth callback trusts only state this browser started with never redirects to a returnTo from state without a nonce",
+					"status": "passed",
+					"title": "never redirects to a returnTo from state without a nonce",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["the OAuth callback trusts only state this browser started with"],
+					"fullName": "the OAuth callback trusts only state this browser started with never redirects to a returnTo from state with a made-up nonce",
+					"status": "passed",
+					"title": "never redirects to a returnTo from state with a made-up nonce",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["GitHub sign-in"],
+					"fullName": "GitHub sign-in refuses an account whose email GitHub has not verified",
+					"status": "passed",
+					"title": "refuses an account whose email GitHub has not verified",
+					"duration": 9,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["project invitations"],
+					"fullName": "project invitations an admin cannot make someone an owner by inviting them",
+					"status": "passed",
+					"title": "an admin cannot make someone an owner by inviting them",
+					"duration": 37,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["project invitations"],
+					"fullName": "project invitations an expired invitation no longer adds a member (with its code)",
+					"status": "passed",
+					"title": "an expired invitation no longer adds a member (with its code)",
+					"duration": 45,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["project invitations"],
+					"fullName": "project invitations an expired invitation no longer adds a member (by email)",
+					"status": "passed",
+					"title": "an expired invitation no longer adds a member (by email)",
+					"duration": 30,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["app backends"],
+					"fullName": "app backends read only the profiles of their own users",
+					"status": "passed",
+					"title": "read only the profiles of their own users",
+					"duration": 26,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["app backends"],
+					"fullName": "app backends cannot open the admin API to their own CORS origins",
+					"status": "passed",
+					"title": "cannot open the admin API to their own CORS origins",
+					"duration": 8,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["limits and trust"],
+					"fullName": "limits and trust an app's own backend gets a higher limit, not an unlimited one",
+					"status": "passed",
+					"title": "an app's own backend gets a higher limit, not an unlimited one",
+					"duration": 13,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["limits and trust"],
+					"fullName": "limits and trust an app can add a user, but only the user can verify the email",
+					"status": "passed",
+					"title": "an app can add a user, but only the user can verify the email",
+					"duration": 46,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["limits and trust"],
+					"fullName": "limits and trust refuses an oversized webhook without a declared length",
+					"status": "passed",
+					"title": "refuses an oversized webhook without a declared length",
+					"duration": 2,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["limits and trust"],
+					"fullName": "limits and trust an unexpected error does not tell the caller what went wrong inside",
+					"status": "passed",
+					"title": "an unexpected error does not tell the caller what went wrong inside",
+					"duration": 1,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["auth route answers"],
+					"fullName": "auth route answers keeps the status check off the strict sign-in limit",
+					"status": "passed",
+					"title": "keeps the status check off the strict sign-in limit",
+					"duration": 13,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				},
+				{
+					"ancestorTitles": ["auth route answers"],
+					"fullName": "auth route answers answers 400 to an OAuth callback with missing or forged state",
+					"status": "passed",
+					"title": "answers 400 to an OAuth callback with missing or forged state",
+					"duration": 5,
+					"failureMessages": [],
+					"meta": {},
+					"tags": [],
+					"benchmarks": []
+				}
+			],
+			"startTime": 1798872683401,
+			"endTime": 1798872683837,
+			"status": "passed",
+			"message": "",
+			"name": "/Users/mac/repositories/github/nube-auth/nube-auth/.claude/worktrees/docker-and-workers/apps/cf/api/test/security.test.ts"
+		}
+	]
+}

@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
+import { app_users, apps, audit_logs, licenses, plans, sessions } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createId, ProjectOverviewResponseSchema } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { app_users, apps, audit_logs, licenses, plans, sessions } from "../src/db/schema.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, client } from "./gateway-helpers.ts";
 import { db } from "./helpers.ts";

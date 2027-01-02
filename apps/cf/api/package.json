@@ -12,13 +12,12 @@
 		"db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local"
 	},
 	"dependencies": {
+		"@nube-auth/api": "workspace:*",
 		"@nube-auth/auth": "workspace:*",
 		"@nube-auth/shared": "workspace:*",
-		"dodopayments": "^2.21.0",
 		"drizzle-orm": "^0.45.4",
 		"hono": "catalog:",
-		"stripe": "^23.4.0",
-		"zod": "^4.1.0"
+		"stripe": "^23.4.0"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^2.0.0",

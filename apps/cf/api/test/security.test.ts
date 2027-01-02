@@ -1,11 +1,8 @@
 // Regression tests for the attacks found in the cf-workers security review.
 
-import { createId } from "@nube-auth/shared";
-import { eq } from "drizzle-orm";
-import { Hono } from "hono";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { errorHandler } from "../src/core/middleware/error.ts";
-import { edgeRoutes } from "../src/core/routes/v1/edge.ts";
+import { errorHandler } from "@nube-auth/api/core/middleware/error.ts";
+import { edgeRoutes } from "@nube-auth/api/core/routes/v1/edge.ts";
+import { sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
 import {
 	app_users,
 	project_invitations,
@@ -14,8 +11,11 @@ import {
 	rate_limits,
 	sessions,
 	users,
-} from "../src/db/schema.ts";
-import { sessionStore } from "../src/platform/app-sessions.ts";
+} from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import { createId } from "@nube-auth/shared";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { adminUser, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, bearer, client, lastEmailTo, seedApp } from "./gateway-helpers.ts";
 import { db, mockEmailApi, uniqueEmail } from "./helpers.ts";

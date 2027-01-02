@@ -1,5 +1,3 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { describe, expect, it } from "vite-plus/test";
 import {
 	appUserQueries,
 	emailVerificationQueries,
@@ -12,7 +10,7 @@ import {
 	purchaseQueries,
 	testSessionQueries,
 	webhookLogQueries,
-} from "../src/db/queries.ts";
+} from "@nube-auth/api/db/queries.ts";
 import {
 	app_users,
 	apps,
@@ -29,7 +27,9 @@ import {
 	subscriptions,
 	users,
 	webhook_logs,
-} from "../src/db/schema.ts";
+} from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import { and, eq, inArray } from "drizzle-orm";
+import { describe, expect, it } from "vite-plus/test";
 import { db, uniqueEmail } from "./helpers.ts";
 
 let counter = 0;

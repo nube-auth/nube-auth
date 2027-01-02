@@ -1,7 +1,7 @@
+import { apps, prices, webhook_logs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 import { expect, vi } from "vite-plus/test";
-import { apps, prices, webhook_logs } from "../src/db/schema.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { client } from "./gateway-helpers.ts";
 import { db } from "./helpers.ts";

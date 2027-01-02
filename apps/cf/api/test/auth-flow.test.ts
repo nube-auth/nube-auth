@@ -1,8 +1,8 @@
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/gateway/config/constants.ts";
+import { sessionHandle } from "@nube-auth/api/platform/app-sessions.ts";
+import { app_sessions, email_verifications, one_time_codes } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { app_sessions, email_verifications, one_time_codes } from "../src/db/schema.ts";
-import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/gateway/config/constants.ts";
-import { sessionHandle } from "../src/platform/app-sessions.ts";
 import { bearer, client, lastEmailTo, pkce, RETURN_TO, seedApp, userCookie } from "./gateway-helpers.ts";
 import { db, mockEmailApi, type SentEmail, uniqueEmail } from "./helpers.ts";
 

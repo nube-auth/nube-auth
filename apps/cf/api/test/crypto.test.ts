@@ -1,5 +1,5 @@
+import { generateOtp, generateToken, hashOtp, otpMatches, sha256Hex } from "@nube-auth/api/crypto.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { generateOtp, generateToken, hashOtp, otpMatches, sha256Hex } from "../src/crypto.ts";
 
 describe("crypto helpers", () => {
 	it("makes 6-digit codes", () => {
