@@ -1,0 +1,67 @@
+apps/packages/api/src/routes/admin/routing-rules.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 13-14,16,27-35,93,142-143,222
+apps/packages/api/src/routes/admin/plans.ts
+  s_2cb6b6ad5c0380::t_7762508a58d30f 219
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 21
+apps/packages/api/src/routes/email.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 31-33,153,159,262,268
+apps/packages/api/src/utils/redirect-uri.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 10-13,17
+apps/packages/api/src/routes/admin/subscriptions.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 8,90-92,95
+apps/packages/api/src/middleware/auth.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 119-121
+apps/packages/api/src/routes/admin/members.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 7,47
+apps/packages/api/src/routes/admin/apps/users.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 17-18,69-71,73-94
+apps/packages/api/test/redirect-uri.test.ts
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 35,38-50
+  s_2cb6b6ad5c0380::t_30f19bf7486c95 36-37
+apps/packages/api/src/routes/payment/index.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 61
+apps/packages/api/test/auth-flow.test.ts
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 1,4,98-120,317-345
+  s_2cb6b6ad5c0380::t_7eaebae312d9b5 346
+apps/packages/api/src/db/queries.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 57-60,72-75,221,274-287,2360-2368
+  s_2cb6b6ad5c0380::t_0d4d693ce95b80 2369
+apps/packages/api/test/security.test.ts
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 3,7-15,20,247-258,260-272,344-418
+  s_2cb6b6ad5c0380::t_7762508a58d30f 259
+  s_2cb6b6ad5c0380::t_64b952cdeb5a99 419
+apps/packages/api/src/utils/app-profile.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 1-21
+apps/packages/api/src/routes/admin/projects.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 4
+apps/packages/api/src/routes/app.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 12,26-27,103,108,112,120,125,156,368,372
+apps/packages/api/src/routes/auth/provider-sign-in.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 59,94-104,208-210,212-231
+apps/packages/api/test/admin-catalog.test.ts
+  s_2cb6b6ad5c0380::t_7762508a58d30f 5,7,9-10,18,82-83,85-89,116,118
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 81,84,90-115,117,119
+  s_2cb6b6ad5c0380::t_d123b80ae7f518 120-121
+apps/packages/api/src/routes/admin/global-licenses.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 3,34,49,55
+apps/packages/api/src/routes/admin/license-management.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 10,24,225,230,236,239-240,282
+apps/packages/api/src/routes/admin/billing.ts
+  s_2cb6b6ad5c0380::t_3c6b6b6a57885d 11,223,274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b06fa9b215607cfdf07c0f88dfc1b9b110126b6",
+  "prompts": {},
+  "sessions": {
+    "s_2cb6b6ad5c0380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49aa730-c756-4986-ab8d-ff00579fb74c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
