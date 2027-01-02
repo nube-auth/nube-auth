@@ -19,10 +19,6 @@
 			"import": "./dist/env-loader.js",
 			"types": "./dist/env-loader.d.ts"
 		},
-		"./email": {
-			"import": "./dist/email.js",
-			"types": "./dist/email.d.ts"
-		},
 		"./outbound-url": {
 			"import": "./dist/outbound-url.js",
 			"types": "./dist/outbound-url.d.ts"
@@ -34,7 +30,6 @@
 		"dev": "tsdown --watch"
 	},
 	"dependencies": {
-		"@pingpong-js/fetch": "^3.0.0",
 		"hono": "^5.0.6",
 		"pino": "^10.4.0",
 		"zod": "^4.6.7"

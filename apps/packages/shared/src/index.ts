@@ -52,18 +52,6 @@ export {
 	type SubscriptionStatusType,
 	type SupportedCurrency,
 } from "./constants/index.js";
-// Re-export port configuration
-export {
-	DEFAULT_PORTS,
-	getPort,
-	getServiceUrl,
-	INFRA_PORTS,
-	ports,
-} from "./constants/ports.js";
-// Re-export email service (Node.js only - not for browser)
-// Backend services should import directly: import { createEmailService } from "@nube-auth/shared/email"
-// Type-only export to prevent bundling in browser builds
-export type { EmailConfig, EmailOptions, EmailTemplateSlug, EmailVariables } from "./email.js";
 // Re-export environment utilities (Node.js only - not for browser)
 // Note: These functions use Node.js APIs and should NOT be imported in browser code
 // Backend services should import directly: import { loadEnv } from "@nube-auth/shared/env-loader"

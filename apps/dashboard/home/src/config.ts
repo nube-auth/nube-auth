@@ -25,7 +25,7 @@ export const config = {
 	userUrl,
 	adminLoginUrl: `${adminUrl}/login`,
 	userLoginUrl: `${userUrl}/login`,
-	gatewayUrl: publicUrl(import.meta.env.PUBLIC_GATEWAY_URL, dev ? "http://localhost:3004" : derived.gateway),
+	gatewayUrl: publicUrl(import.meta.env.PUBLIC_GATEWAY_URL, dev ? "http://localhost:8787" : derived.gateway),
 	envTag: import.meta.env.PUBLIC_ENV_TAG || (dev ? "Local" : derived.envTag),
 	supportEmail: `support@${derived.domain}`,
 	privacyEmail: `privacy@${derived.domain}`,

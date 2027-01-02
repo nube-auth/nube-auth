@@ -1,6 +1,5 @@
-// Stands in for the pino logger of @nube-auth/shared, which cannot run in a Worker (its pretty
-// transport needs worker threads). Same call shapes: log.info(msg), log.info(fields, msg),
-// log.child(fields). Each entry is one JSON line on the console, which Workers Logs indexes.
+// The pino logger's call shapes: log.info(msg), log.info(fields, msg), log.child(fields). Each entry is
+// one JSON line on the console, which Workers Logs and container logs both take.
 
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 

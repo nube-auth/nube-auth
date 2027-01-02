@@ -15,27 +15,12 @@ export function createLogger(
 	name: string,
 	options: {
 		level?: LogLevel;
-		pretty?: boolean;
 	} = {},
 ) {
 	// Check if running in Node.js or browser
 	const isNode = typeof process !== "undefined" && process.versions && process.versions.node;
 	const isProduction = isNode ? process.env["NODE_ENV"] === "production" : false;
 	const level = options.level ?? (isProduction ? "info" : "debug");
-	// Readable output needs pino-pretty as a separate file, which a bundled server does not have.
-	const pretty = options.pretty ?? (isNode && process.env["NODE_ENV"] === "development");
-
-	const transport =
-		pretty && isNode
-			? {
-					target: "pino-pretty",
-					options: {
-						colorize: true,
-						translateTime: "SYS:standard",
-						ignore: "pid,hostname",
-					},
-				}
-			: undefined;
 
 	return pino({
 		name,
@@ -58,7 +43,6 @@ export function createLogger(
 				"*.secret",
 			],
 		},
-		...(transport && { transport }),
 		base: {
 			env: isNode ? (process.env["NODE_ENV"] ?? "development") : "browser",
 		},
