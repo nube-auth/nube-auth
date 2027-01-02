@@ -1,0 +1,21 @@
+apps/packages/api/src/email.ts
+  s_2cb6b6ad5c0380::t_c3c8abbfe36b58 10-15,29
+apps/packages/api/test/email.test.ts
+  s_2cb6b6ad5c0380::t_c3c8abbfe36b58 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "67c125056d26b61032d9b257e5b605e8f6d978b3",
+  "prompts": {},
+  "sessions": {
+    "s_2cb6b6ad5c0380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49aa730-c756-4986-ab8d-ff00579fb74c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
