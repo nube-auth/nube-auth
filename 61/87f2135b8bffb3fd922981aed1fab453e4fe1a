@@ -1,0 +1,35 @@
+apps/dashboard/user/src/pages/Security.tsx
+  s_2bbd77f4d930f6::t_6718c056a72352 1
+apps/packages/components/src/icons/icons.tsx
+  s_2bbd77f4d930f6::t_7a87460668a75d 43,45,47,56,62,68,252-257,342-347
+apps/packages/components/src/components/display/console.tsx
+  s_2bbd77f4d930f6::t_408a42799d8881 31
+apps/dashboard/user/src/pages/Subscriptions.tsx
+  s_2bbd77f4d930f6::t_6718c056a72352 13-14
+apps/dashboard/user/src/pages/Profile.tsx
+  s_2bbd77f4d930f6::t_6718c056a72352 1
+apps/packages/components/src/index.ts
+  s_2bbd77f4d930f6::t_5f571626a18dbb 45
+apps/dashboard/user/src/pages/Sessions.tsx
+  s_2bbd77f4d930f6::t_6718c056a72352 1
+apps/packages/components/src/base/display/table.tsx
+  s_2bbd77f4d930f6::t_4d7e4814d889ea 25,52-53
+apps/packages/components/src/lib/format.ts
+  s_2bbd77f4d930f6::t_ef10e7b90a0ee0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6187f2135b8bffb3fd922981aed1fab453e4fe1a",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
