@@ -21,7 +21,7 @@ import type { Database } from "../../db/index.ts";
 import { and, eq, priceQueries, promotionCodeQueries, promotionQueries, purchaseQueries, sql } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
-import type { PaymentDetails } from "../adapters/types.js";
+import type { PaymentDetails } from "../adapters/types.ts";
 
 const log = createLogger("purchases-service");
 

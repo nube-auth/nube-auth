@@ -1,4 +1,4 @@
-import { checkRedirectUri, normalizeAppUri } from "@nube-auth/api/core/utils/redirect-uri.ts";
+import { checkRedirectUri, normalizeAppUri } from "@nube-auth/api/utils/redirect-uri.ts";
 import { describe, expect, it } from "vitest";
 
 const registered = ["https://letscontinue.app/auth/callback", "https://app.example.com/auth/callback/"];

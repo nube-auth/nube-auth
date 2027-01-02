@@ -1,6 +1,6 @@
-import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/gateway/config/constants.ts";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/config/constants.ts";
 import { sessionHandle } from "@nube-auth/api/platform/app-sessions.ts";
-import { app_sessions, email_verifications, one_time_codes } from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import { app_sessions, email_verifications, one_time_codes, users } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { bearer, client, lastEmailTo, pkce, RETURN_TO, seedApp, userCookie } from "./gateway-helpers.ts";
@@ -209,12 +209,10 @@ it("sets the admin cookie and stored session expiry from the admin limits after 
 	expect(start.status).toBe(302);
 	const state = new URL(start.headers.get("location")!).searchParams.get("state");
 	const nonce = /nube_oauth_nonce=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")?.[1];
-	const providerReturn = await user.get(`/v1/auth/callback/github?code=gh-code&state=${state}`);
-	const callback = new URL(providerReturn.headers.get("location")!);
-
-	const finish = await user.get(`${callback.pathname}${callback.search}`, {
+	const finish = await user.get(`/v1/auth/callback/github?code=gh-code&state=${state}`, {
 		cookie: `nube_oauth_nonce=${nonce}`,
 	});
+	expect(finish.headers.get("location")).toMatch(/\/home$/);
 	const cookie = finish.headers.getSetCookie().find((value) => value.startsWith("nube_admin_session="));
 	expect(cookie).toContain(`Max-Age=${ADMIN_SESSION_TTL};`);
 	const [session] = await db().select().from(app_sessions).where(eq(app_sessions.app_ref, "admin-dashboard"));
@@ -228,65 +226,48 @@ it("sets the admin cookie and stored session expiry from the admin limits after 
 });
 
 describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
-	it("start → provider → core callback → gateway callback → token", async () => {
+	/** Starts a GitHub sign-in for the app, and gives what the browser then holds. */
+	async function startForApp(user: ReturnType<typeof client>, appId: string, returnTo = RETURN_TO, query = "") {
+		const start = await user.get(
+			`/v1/auth/start?provider=github&audience=app&app_id=${appId}&return_to=${encodeURIComponent(returnTo)}${query}`,
+		);
+		expect(start.status).toBe(302);
+		const authorize = new URL(start.headers.get("location")!);
+		const nonce = /nube_oauth_nonce=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")?.[1];
+		expect(nonce).toBeTruthy();
+		const finish = (cookie = `nube_oauth_nonce=${nonce}`) =>
+			user.get(`/v1/auth/callback/github?code=gh-code&state=${authorize.searchParams.get("state")}`, { cookie });
+		return { authorize, finish };
+	}
+
+	it("start → provider → callback → token", async () => {
 		const app = await seedApp({ enabled_providers: ["github"] });
 		const email = uniqueEmail("gh");
 		mockGitHub({ id: 4242, email, login: "octo" });
 		const user = client();
 		const { verifier, challenge } = pkce();
+		const withPkce = `&code_challenge=${challenge}&code_challenge_method=S256`;
 
-		const start = await user.get(
-			`/v1/auth/start?provider=github&audience=app&app_id=${app.public_id}` +
-				`&return_to=${encodeURIComponent(RETURN_TO)}&code_challenge=${challenge}&code_challenge_method=S256`,
-		);
-		expect(start.status).toBe(302);
-		const authorize = new URL(start.headers.get("location")!);
+		const { authorize, finish } = await startForApp(user, app.public_id, RETURN_TO, withPkce);
 		expect(`${authorize.origin}${authorize.pathname}`).toBe("https://github.com/login/oauth/authorize");
 		expect(authorize.searchParams.get("redirect_uri")).toBe("http://localhost:8787/v1/auth/callback/github");
-		const nonce = /nube_oauth_nonce=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")?.[1];
-		expect(nonce).toBeTruthy();
 
-		// The provider sends the browser back to the gateway, which passes it to core.
-		const providerReturn = await user.get(
-			`/v1/auth/callback/github?code=gh-code&state=${authorize.searchParams.get("state")}`,
-		);
-		expect(providerReturn.status).toBe(302);
-		const gatewayCallback = new URL(providerReturn.headers.get("location")!);
-		expect(gatewayCallback.pathname).toBe("/v1/auth/callback");
-
-		// The same provider state cannot be used twice.
-		const replayed = await user.get(
-			`/v1/auth/callback/github?code=gh-code&state=${authorize.searchParams.get("state")}`,
-		);
-		expect(replayed.status).toBe(400);
-
-		const finish = await user.get(`${gatewayCallback.pathname}${gatewayCallback.search}`, {
-			cookie: `nube_oauth_nonce=${nonce}`,
-		});
-		expect(finish.status).toBe(302);
-		const back = new URL(finish.headers.get("location")!);
+		const finished = await finish();
+		expect(finished.status).toBe(302);
+		const back = new URL(finished.headers.get("location")!);
 		expect(`${back.origin}${back.pathname}`).toBe(RETURN_TO);
 		const code = back.searchParams.get("code")!;
+
+		// The same provider state cannot be used twice.
+		expect((await finish()).status).toBe(400);
 
 		const noVerifier = await user.post("/v1/auth/token", { code, app_id: app.public_id });
 		expect(await noVerifier.json()).toEqual({ error: "code_verifier_required" });
 
 		// That attempt used the code up, so sign in again for the verified exchange.
-		const second = await user.get(
-			`/v1/auth/start?provider=github&audience=app&app_id=${app.public_id}` +
-				`&return_to=${encodeURIComponent(RETURN_TO)}&code_challenge=${challenge}&code_challenge_method=S256`,
-		);
-		const secondNonce = /nube_oauth_nonce=([^;]+)/.exec(second.headers.get("set-cookie") ?? "")?.[1];
-		const secondState = new URL(second.headers.get("location")!).searchParams.get("state");
-		const secondReturn = await user.get(`/v1/auth/callback/github?code=gh-code&state=${secondState}`);
-		const secondCallback = new URL(secondReturn.headers.get("location")!);
-		const secondFinish = await user.get(`${secondCallback.pathname}${secondCallback.search}`, {
-			cookie: `nube_oauth_nonce=${secondNonce}`,
-		});
-		const secondCode = new URL(secondFinish.headers.get("location")!).searchParams.get("code")!;
-
+		const second = await (await startForApp(user, app.public_id, RETURN_TO, withPkce)).finish();
 		const token = await user.post("/v1/auth/token", {
-			code: secondCode,
+			code: new URL(second.headers.get("location")!).searchParams.get("code")!,
 			app_id: app.public_id,
 			code_verifier: verifier,
 		});
@@ -297,24 +278,29 @@ describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 		expect(await me.json()).toMatchObject({ id: userId, email });
 	});
 
-	it("rejects a gateway callback whose nonce cookie does not match", async () => {
+	it.each([
+		["another browser's nonce", "nube_oauth_nonce=someone-elses"],
+		["no nonce", ""],
+	])("signs nobody in when the browser that finishes has %s", async (_name, cookie) => {
 		const app = await seedApp({ enabled_providers: ["github"] });
-		mockGitHub({ id: 4343, email: uniqueEmail("gh"), login: "octo2" });
-		const user = client();
-		const start = await user.get(
-			`/v1/auth/start?provider=github&audience=app&app_id=${app.public_id}&return_to=${encodeURIComponent(RETURN_TO)}`,
-		);
-		const state = new URL(start.headers.get("location")!).searchParams.get("state");
-		const providerReturn = await user.get(`/v1/auth/callback/github?code=gh-code&state=${state}`);
-		const gatewayCallback = new URL(providerReturn.headers.get("location")!);
-
-		const finish = await user.get(`${gatewayCallback.pathname}${gatewayCallback.search}`, {
-			cookie: "nube_oauth_nonce=someone-elses",
-		});
-		expect(finish.headers.get("location")).toBe(`${RETURN_TO}?error=invalid_state`);
+		const email = uniqueEmail("gh");
+		mockGitHub({ id: 4343, email, login: "octo2" });
+		const { finish } = await startForApp(client(), app.public_id);
+		expect((await finish(cookie)).headers.get("location")).toBe(`${RETURN_TO}?error=invalid_state`);
+		expect(await db().select().from(users).where(eq(users.primary_email, email))).toHaveLength(0);
 	});
 
-	it("only passes plain provider names on to core", async () => {
+	it("keeps the query and fragment of the app's own address", async () => {
+		const app = await seedApp({ enabled_providers: ["github"] });
+		mockGitHub({ id: 4444, email: uniqueEmail("gh"), login: "octo3" });
+		const { finish } = await startForApp(client(), app.public_id, `${RETURN_TO}?next=home#top`);
+		const back = new URL((await finish()).headers.get("location")!);
+		expect(back.searchParams.get("next")).toBe("home");
+		expect(back.searchParams.get("code")).toMatch(/^[0-9a-f]{64}$/);
+		expect(back.hash).toBe("#top");
+	});
+
+	it("answers only for the providers it knows", async () => {
 		const response = await client().get("/v1/auth/callback/..%2F..%2Fedge%2Fapps?code=x&state=y");
 		expect(response.status).toBe(400);
 	});

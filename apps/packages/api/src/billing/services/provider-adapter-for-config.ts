@@ -5,9 +5,9 @@
 
 import type { Database } from "../../db/index.ts";
 import { paymentProviderConfigQueries, readSealedSecret } from "../../db/index.ts";
-import { createProviderAdapter } from "../adapters/factory.js";
-import type { PaymentProviderAdapter } from "../adapters/types.js";
-import { decryptProviderCredentials } from "../encryption.js";
+import { createProviderAdapter } from "../adapters/factory.ts";
+import type { PaymentProviderAdapter } from "../adapters/types.ts";
+import { decryptProviderCredentials } from "../encryption.ts";
 
 export async function adapterForProviderConfig(
 	db: Database,

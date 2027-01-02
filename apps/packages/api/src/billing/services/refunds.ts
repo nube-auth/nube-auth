@@ -8,7 +8,7 @@
 import { id, serializeError } from "@nube-auth/shared";
 import { and, type Database, desc, eq, inArray, payment_transactions, purchases } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
-import { adapterForProviderConfig } from "./provider-adapter-for-config.js";
+import { adapterForProviderConfig } from "./provider-adapter-for-config.ts";
 
 const log = createLogger("refunds");
 

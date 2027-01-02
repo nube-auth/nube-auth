@@ -3,9 +3,9 @@
  * Creates appropriate adapter instance based on provider type
  */
 
-import { DodoAdapter } from "./dodo.js";
-import { StripeAdapter } from "./stripe.js";
-import type { DodoCredentials, PaymentProviderAdapter, StripeCredentials } from "./types.js";
+import { DodoAdapter } from "./dodo.ts";
+import { StripeAdapter } from "./stripe.ts";
+import type { DodoCredentials, PaymentProviderAdapter, StripeCredentials } from "./types.ts";
 
 /**
  * Create a payment provider adapter with the given credentials.

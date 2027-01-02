@@ -24,7 +24,6 @@ describe("runtime compatibility", () => {
 		expect(ours.sort()).toEqual(
 			[
 				"ADMIN_DASHBOARD_URL",
-				"ALLOWED_REDIRECT_ORIGINS",
 				"API_RATE_LIMIT",
 				"COOKIE_DOMAIN",
 				"DB",

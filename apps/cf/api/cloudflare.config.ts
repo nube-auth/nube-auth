@@ -9,7 +9,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
  */
 const LOCAL_D1_ID = "00000000-0000-4000-8000-00000000d1d1";
 
-/** Public URLs and allowed redirect origins for the current Worker environment. */
+/** Public URLs for the current Worker environment. */
 const urls = (hosts: NubeHosts | undefined) =>
 	hosts
 		? {
@@ -18,7 +18,6 @@ const urls = (hosts: NubeHosts | undefined) =>
 				USER_DASHBOARD_URL: hosts.user,
 				FRONTEND_URL: hosts.user,
 				COOKIE_DOMAIN: `.${hosts.domain}`,
-				ALLOWED_REDIRECT_ORIGINS: `${hosts.gateway},${hosts.admin},${hosts.user}`,
 			}
 		: {
 				GATEWAY_PUBLIC_URL: "http://localhost:8787",
@@ -26,7 +25,6 @@ const urls = (hosts: NubeHosts | undefined) =>
 				USER_DASHBOARD_URL: "http://localhost:5173",
 				FRONTEND_URL: "http://localhost:5173",
 				COOKIE_DOMAIN: "",
-				ALLOWED_REDIRECT_ORIGINS: "http://localhost:8787,http://localhost:5173,http://localhost:5174",
 			};
 
 export default defineConfig(({ mode }) => {
@@ -46,6 +44,9 @@ export default defineConfig(({ mode }) => {
 			// Webhooks go to addresses app owners choose, so fetch must not reach this zone's origins directly.
 			compatibilityFlags: ["global_fetch_strictly_public"],
 			entrypoint,
+			// The D1 databases are in Singapore. A request makes several queries, so run next to them rather
+			// than next to the caller.
+			placement: { region: "aws:ap-southeast-1" },
 			observability: {
 				redactQueryString: true,
 				logs: { enabled: true, headSamplingRate: 1, invocationLogs: true },
@@ -57,7 +58,7 @@ export default defineConfig(({ mode }) => {
 					id: staging ? process.env.NUBE_CF_STAGING_D1_ID : production ? productionDbId : LOCAL_D1_ID,
 				}),
 				// The gateway's per-minute presets (approximate, per Cloudflare location). The auth preset's
-				// 5-minute window is kept in D1 instead; see src/gateway/middleware/rateLimit.ts.
+				// 5-minute window is kept in D1 instead; see apps/packages/api/src/middleware/rateLimit.ts.
 				API_RATE_LIMIT: bindings.rateLimit({
 					namespace: staging ? "2001" : "1001",
 					simple: { limit: 100, period: 60 },

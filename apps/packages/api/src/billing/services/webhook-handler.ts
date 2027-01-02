@@ -9,10 +9,10 @@
 import { serializeError } from "@nube-auth/shared";
 import { getDb, paymentProviderConfigQueries, readSealedSecret } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
-import { createProviderAdapter } from "../adapters/index.js";
-import { decryptProviderCredentials } from "../encryption.js";
-import { WebhookLoggingService } from "./webhook-logging.js";
-import { processWebhookEvent } from "./webhook-processor.js";
+import { createProviderAdapter } from "../adapters/index.ts";
+import { decryptProviderCredentials } from "../encryption.ts";
+import { WebhookLoggingService } from "./webhook-logging.ts";
+import { processWebhookEvent } from "./webhook-processor.ts";
 
 const log = createLogger("webhook-handler");
 

@@ -1,4 +1,4 @@
-import { env } from "./core/config/env.ts";
+import { env } from "./config/env.ts";
 
 export interface TemplateEmail {
 	to: string;

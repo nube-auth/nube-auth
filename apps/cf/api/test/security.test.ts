@@ -1,7 +1,7 @@
 // Regression tests for the attacks found in the cf-workers security review.
 
-import { errorHandler } from "@nube-auth/api/core/middleware/error.ts";
-import { edgeRoutes } from "@nube-auth/api/core/routes/v1/edge.ts";
+import { appQueries } from "@nube-auth/api/db/queries.ts";
+import { digestSecret } from "@nube-auth/api/db/secret-box.ts";
 import { sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
 import {
 	app_users,
@@ -14,7 +14,6 @@ import {
 } from "@nube-auth/api/runtime/cloudflare/schema.ts";
 import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
-import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { adminUser, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, bearer, client, lastEmailTo, seedApp } from "./gateway-helpers.ts";
@@ -59,13 +58,14 @@ function mockGitHub(login: string, emails: Array<{ email: string; primary: boole
 	});
 }
 
-/** Runs GitHub sign-in up to the provider's return, and gives where that redirects. */
-async function githubReturn(user: ReturnType<typeof client>, query = "", audience = "user") {
+/** Starts a GitHub sign-in. `finish` is the provider sending the browser back. */
+async function startGitHub(user: ReturnType<typeof client>, audience = "user", query = "") {
 	const start = await user.get(`/v1/auth/start?provider=github&audience=${audience}${query}`);
 	const state = new URL(start.headers.get("location")!).searchParams.get("state");
 	const nonce = /nube_oauth_nonce=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")![1]!;
-	const back = await user.get(`/v1/auth/callback/github?code=gh-code&state=${state}`);
-	return { callback: new URL(back.headers.get("location")!), nonce };
+	const finish = (answer = `code=gh-code&state=${state}`) =>
+		user.get(`/v1/auth/callback/github?${answer}`, { cookie: `nube_oauth_nonce=${nonce}` });
+	return { state, finish };
 }
 
 describe("the payment proxy reaches only the billing routes meant for users", () => {
@@ -115,25 +115,46 @@ describe("a core session id is an identifier, not a credential", () => {
 		expect(login.ok).toBe(false);
 		expect(login.headers.get("set-cookie") ?? "").not.toContain("_session=");
 
-		// Nor does it work in place of the code in a sign-in the browser really started.
-		mockGitHub("swap", [{ email: uniqueEmail("swap"), primary: true, verified: true }]);
-		const user = client();
-		const { callback: url, nonce } = await githubReturn(user, "", audience);
-		url.searchParams.set("code", session.public_id);
-		const callback = await user.get(`${url.pathname}${url.search}`, { cookie: `nube_oauth_nonce=${nonce}` });
-		expect(callback.headers.get("location")).toContain("/login?error=");
+		// Nor does it work as the state of a sign-in.
+		const { finish } = await startGitHub(client(), audience);
+		const callback = await finish(`code=x&state=${session.public_id}`);
+		expect(callback.status).toBe(400);
 		expect(callback.headers.get("set-cookie") ?? "").not.toMatch(/nube_(user|admin)_session=[^;]/);
 	});
 
-	it("gives the browser a single-use code after OAuth, not the session id", async () => {
+	it("a finished sign-in cannot be finished again", async () => {
 		mockGitHub("handoff", [{ email: uniqueEmail("handoff"), primary: true, verified: true }]);
-		const user = client();
-		const { callback, nonce } = await githubReturn(user);
-		expect(callback.searchParams.get("code")).not.toMatch(/^SES0/);
-		const finish = () =>
-			user.get(`${callback.pathname}${callback.search}`, { cookie: `nube_oauth_nonce=${nonce}` });
+		const { finish } = await startGitHub(client());
 		expect((await finish()).headers.get("set-cookie")).toMatch(/nube_user_session=[^;]/);
-		expect((await finish()).headers.get("location")).toContain("/login?error=");
+		const again = await finish();
+		expect(again.status).toBe(400);
+		expect(again.headers.get("set-cookie") ?? "").not.toMatch(/nube_user_session=[^;]/);
+	});
+});
+
+describe("who is calling comes from the session, never from a header", () => {
+	it("ignores the identity headers the gateway once sent to core", async () => {
+		const victim = await adminUser();
+		const project = await createProject(victim);
+		const attacker = await adminUser();
+		const forged = { "x-nube-user-id": victim.user.public_id, "x-nube-session-id": "SES0aaaaaaaaa" };
+		const me = await attacker.http.get("/v1/admin/me", { cookie: attacker.cookie, ...forged });
+		expect(await me.json()).toMatchObject({ id: attacker.user.public_id });
+		const read = await attacker.http.get(`/v1/admin/projects/${project}`, { cookie: attacker.cookie, ...forged });
+		expect(read.status).toBe(403);
+		expect((await client().get("/v1/admin/me", forged)).status).toBe(401);
+		expect((await client().get("/v1/me", forged)).status).toBe(401);
+	});
+
+	it("a magic link always points at this API, whatever address the request names", async () => {
+		const api = mockEmailApi();
+		const app = await seedApp();
+		const email = uniqueEmail("magic-host");
+		const evil = { "x-nube-gateway-url": "https://evil.example.test", "x-forwarded-host": "evil.example.test" };
+		expect((await client().post("/v1/email/start", { email, appId: app.public_id }, evil)).status).toBe(200);
+		expect((await lastEmailTo(email, api.sent)).verifyUrl).toMatch(
+			/^http:\/\/localhost:8787\/v1\/email\/magic\?token=/,
+		);
 	});
 });
 
@@ -144,8 +165,8 @@ describe("the OAuth callback trusts only state this browser started with", () =>
 	])("never redirects to a returnTo from state %s", async (_name, extra) => {
 		const state = encodeState({ audience: "app", appId: "x", returnTo: "https://evil.example.test/", ...extra });
 		for (const query of [`error=access_denied&state=${state}`, `code=x&state=${state}`, `state=${state}`]) {
-			const response = await client().get(`/v1/auth/callback?${query}`);
-			expect(response.headers.get("location"), query).not.toContain("evil.example.test");
+			const response = await client().get(`/v1/auth/callback/github?${query}`);
+			expect(response.headers.get("location") ?? "", query).not.toContain("evil.example.test");
 		}
 	});
 });
@@ -154,9 +175,8 @@ describe("GitHub sign-in", () => {
 	it("refuses an account whose email GitHub has not verified", async () => {
 		const email = uniqueEmail("unverified");
 		mockGitHub("squatter", [{ email, primary: true, verified: false }]);
-		const { callback } = await githubReturn(client());
-		expect(callback.searchParams.get("error")).toBe("auth_failed");
-		expect(callback.searchParams.has("state"), "so an app hears about the failure").toBe(true);
+		const { finish } = await startGitHub(client());
+		expect((await finish()).headers.get("location")).toMatch(/\/login\?error=auth_failed$/);
 		expect(await db().select().from(users).where(eq(users.primary_email, email))).toHaveLength(0);
 	});
 });
@@ -200,7 +220,8 @@ describe("project invitations", () => {
 			})
 			.returning();
 		mockGitHub("late", [{ email, primary: true, verified: true }]);
-		await githubReturn(client(), how === "with its code" ? `&invite=${invitation!.public_id}` : "");
+		const invite = how === "with its code" ? `&invite=${invitation!.public_id}` : "";
+		await (await startGitHub(client(), "user", invite)).finish();
 		const [user] = await db().select().from(users).where(eq(users.primary_email, email));
 		expect(user).toBeDefined();
 		expect(await db().select().from(project_members).where(eq(project_members.user_id, user!.id))).toHaveLength(0);
@@ -250,13 +271,13 @@ describe("limits and trust", () => {
 	});
 
 	it("an app can add a user, but only the user can verify the email", async () => {
-		const app = await seedApp();
+		const app = await seedApp({ service_token_hash: digestSecret("provision-token") });
 		const email = uniqueEmail("provisioned");
-		const response = await edgeRoutes.request(`/apps/${app.public_id}/users/provision`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ email }),
-		});
+		const response = await client().post(
+			"/v1/s2s/users/provision",
+			{ email },
+			{ "x-nube-service-token": "provision-token" },
+		);
 		expect(response.status).toBe(201);
 		const verified = async () =>
 			(await db().select().from(users).where(eq(users.primary_email, email)))[0]!.primary_email_verified;
@@ -282,10 +303,14 @@ describe("limits and trust", () => {
 	});
 
 	it("an unexpected error does not tell the caller what went wrong inside", async () => {
-		const app = new Hono().onError(errorHandler).get("/", () => {
-			throw new Error("D1_ERROR: no such column users.secret");
-		});
-		const response = await app.request("/");
+		const app = await seedApp();
+		const { token } = await signedIn(app.public_id);
+		vi.spyOn(sessionStore, "findSignedIn").mockRejectedValue(new Error("D1_ERROR: no such column users.secret"));
+		expect(await (await client().get("/v1/me", bearer(token))).text()).not.toContain("D1_ERROR");
+		vi.restoreAllMocks();
+
+		vi.spyOn(appQueries, "findByServiceToken").mockRejectedValue(new Error("D1_ERROR: no such table apps"));
+		const response = await client().post("/v1/s2s/users/provision", {}, { "x-nube-service-token": "x" });
 		expect(response.status).toBe(500);
 		expect(await response.text()).not.toContain("D1_ERROR");
 	});

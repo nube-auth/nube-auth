@@ -23,7 +23,7 @@ import type {
 	RefundResult,
 	SubscriptionDetails,
 	WebhookEvent,
-} from "./types.js";
+} from "./types.ts";
 
 const log = createLogger("dodo-adapter");
 
@@ -428,8 +428,8 @@ export class DodoAdapter implements PaymentProviderAdapter {
 	 * Dodo products (= our external_price_id values) the discount applies to.
 	 */
 	async createCoupon(
-		params: import("./types.js").CreateCouponParams,
-	): Promise<import("./types.js").CreateCouponResult> {
+		params: import("./types.ts").CreateCouponParams,
+	): Promise<import("./types.ts").CreateCouponResult> {
 		try {
 			const internalCode = `NUBE-${params.name
 				.toUpperCase()

@@ -3,7 +3,7 @@
  * Exports adapter types, factory, and implementations
  */
 
-export * from "./dodo.js";
-export * from "./factory.js";
-export * from "./stripe.js";
-export * from "./types.js";
+export * from "./dodo.ts";
+export * from "./factory.ts";
+export * from "./stripe.ts";
+export * from "./types.ts";

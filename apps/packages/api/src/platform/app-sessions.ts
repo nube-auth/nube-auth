@@ -1,15 +1,14 @@
-// The gateway's session store (Redis keys session:app:<token>) on the app_sessions table.
+// Signed-in sessions, on the app_sessions table.
 //
-// Differences from Redis, all deliberate:
 // - Only a SHA-256 of the token is stored, so a copy of the database holds no usable tokens.
-// - Sessions are found per user through an index instead of scanning every key.
+// - Sessions are found per user through an index.
 // - Session lists identify a session by an opaque handle (the token's hash), not by its token.
 // - Sliding expiry writes at most once a minute per session, not on every request.
 
 import { createHash } from "node:crypto";
 import type { SessionEntitlements } from "@nube-auth/shared";
-import { and, eq, gt, lt, lte, sql } from "drizzle-orm";
-import { app_sessions, sessions, users } from "#runtime/schema.ts";
+import { and, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
+import { app_sessions, apps, sessions, users } from "#runtime/schema.ts";
 import { getDb } from "../db/index.ts";
 
 export interface AppSession {
@@ -24,8 +23,8 @@ export interface StoredAppSession extends AppSession {
 	lastSeenAt: Date;
 }
 
-/** How stale last_seen_at may get before a touch writes again. */
-const TOUCH_INTERVAL_MS = 60_000;
+/** How stale last_seen_at may get before a request writes it again. */
+export const TOUCH_INTERVAL_MS = 60_000;
 
 /** The opaque handle of a session: hex SHA-256 of its token. */
 export function sessionHandle(token: string): string {
@@ -41,6 +40,15 @@ export async function purgeExpiredSessions(now = new Date()): Promise<number> {
 		.where(lte(app_sessions.expires_at, now))
 		.returning({ id: app_sessions.id });
 	return removed.length;
+}
+
+/** A request's session with the sign-in it rests on and the user it belongs to. */
+export interface SignedIn {
+	session: StoredAppSession;
+	core: Pick<typeof sessions.$inferSelect, "id" | "public_id" | "last_seen_at" | "expires_at" | "revoked_at">;
+	user: typeof users.$inferSelect;
+	/** The app the user signed in to, if any: how long it lets a sign-in live. */
+	sessionTtlDays: number | null;
 }
 
 export const sessionStore = {
@@ -93,6 +101,35 @@ export const sessionStore = {
 		return row ? { ...(row.data as unknown as AppSession), lastSeenAt: row.lastSeenAt } : null;
 	},
 
+	/**
+	 * Everything a signed-in request needs, in one query: each trip to the database counts when it is
+	 * far away. Null when the token is unknown or has expired. The caller checks the sign-in itself.
+	 */
+	async findSignedIn(sessionId: string): Promise<SignedIn | null> {
+		const [row] = await getDb()
+			.select({
+				data: app_sessions.data,
+				lastSeenAt: app_sessions.last_seen_at,
+				core: {
+					id: sessions.id,
+					public_id: sessions.public_id,
+					last_seen_at: sessions.last_seen_at,
+					expires_at: sessions.expires_at,
+					revoked_at: sessions.revoked_at,
+				},
+				user: users,
+				sessionTtlDays: apps.session_ttl_days,
+			})
+			.from(app_sessions)
+			.innerJoin(sessions, eq(sessions.id, app_sessions.core_session_id))
+			.innerJoin(users, eq(users.id, sessions.user_id))
+			.leftJoin(apps, and(eq(apps.id, sessions.app_id), isNull(apps.deleted_at)))
+			.where(and(eq(app_sessions.token_hash, sessionHandle(sessionId)), live(new Date())));
+		if (!row) return null;
+		const { data, lastSeenAt, ...rest } = row;
+		return { ...rest, session: { ...(data as unknown as AppSession), lastSeenAt } };
+	},
+
 	async revokeAppSession(sessionId: string): Promise<void> {
 		await this.revokeAppSessionByHandle(sessionHandle(sessionId));
 	},
@@ -102,9 +139,8 @@ export const sessionStore = {
 	},
 
 	/**
-	 * Replaces `cache.expire("session:app:<token>", ttl)`: the session now ends ttlSeconds from
-	 * now. Writes only when the last write is over a minute old, so a busy session costs at most
-	 * one write a minute; its expiry can therefore be up to a minute earlier than with Redis.
+	 * The session now ends ttlSeconds from now. Writes only when the last write is over a minute old, so a busy session costs at most
+	 * one write a minute; its expiry can therefore be up to a minute early.
 	 */
 	async touch(sessionId: string, ttlSeconds: number): Promise<void> {
 		const now = new Date();

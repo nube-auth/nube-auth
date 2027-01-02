@@ -8,9 +8,9 @@ import { serializeError } from "@nube-auth/shared";
 import { and, eq, getDb, payment_transactions, purchaseQueries, purchases, subscriptions } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
-import type { PaymentDetails } from "../adapters/types.js";
-import { licenseManager } from "./license-manager.js";
-import { createPurchaseRecords } from "./purchases.js";
+import type { PaymentDetails } from "../adapters/types.ts";
+import { licenseManager } from "./license-manager.ts";
+import { createPurchaseRecords } from "./purchases.ts";
 
 const log = createLogger("webhook-processor");
 

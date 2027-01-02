@@ -1,5 +1,5 @@
 import { createScheduledController, env } from "cloudflare:test";
-import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/gateway/config/constants.ts";
+import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "@nube-auth/api/config/constants.ts";
 import { sessionHandle, sessionStore } from "@nube-auth/api/platform/app-sessions.ts";
 import { putOneTimeCode, takeOneTimeCode } from "@nube-auth/api/platform/one-time-codes.ts";
 import {
@@ -183,7 +183,11 @@ describe("expiry", () => {
 		const token = eq(app_sessions.token_hash, sessionHandle(admin.token));
 		await db()
 			.update(app_sessions)
-			.set({ data: { ...session, metadata: { ...session.metadata, createdAt } } })
+			.set({
+				data: { ...session, metadata: { ...session.metadata, createdAt } },
+				// A session is written again only when its last write is over a minute old.
+				last_seen_at: new Date(Date.now() - 2 * 60_000),
+			})
 			.where(token);
 
 		expect((await admin.read("/v1/admin/me")).status).toBe(200);

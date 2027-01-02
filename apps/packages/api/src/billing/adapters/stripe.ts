@@ -18,7 +18,7 @@ import type {
 	StripeCredentials,
 	SubscriptionDetails,
 	WebhookEvent,
-} from "./types.js";
+} from "./types.ts";
 
 // Workers have no Node HTTP stack or synchronous HMAC: Stripe needs its fetch client and the async verifier.
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
@@ -491,8 +491,8 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	 * Create a product in Stripe
 	 */
 	async createProduct(
-		params: import("./types.js").CreateProductParams,
-	): Promise<import("./types.js").CreateProductResult> {
+		params: import("./types.ts").CreateProductParams,
+	): Promise<import("./types.ts").CreateProductResult> {
 		try {
 			const product = await this.stripe.products.create({
 				name: params.name,
@@ -518,7 +518,7 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	/**
 	 * Create a price for a product in Stripe
 	 */
-	async createPrice(params: import("./types.js").CreatePriceParams): Promise<import("./types.js").CreatePriceResult> {
+	async createPrice(params: import("./types.ts").CreatePriceParams): Promise<import("./types.ts").CreatePriceResult> {
 		try {
 			const priceParams: Stripe.PriceCreateParams = {
 				product: params.productId,
@@ -579,8 +579,8 @@ export class StripeAdapter implements PaymentProviderAdapter {
 	 * is created because Nube manages its own code strings.
 	 */
 	async createCoupon(
-		params: import("./types.js").CreateCouponParams,
-	): Promise<import("./types.js").CreateCouponResult> {
+		params: import("./types.ts").CreateCouponParams,
+	): Promise<import("./types.ts").CreateCouponResult> {
 		try {
 			const coupon = await this.stripe.coupons.create({
 				name: params.name,

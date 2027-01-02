@@ -1,5 +1,5 @@
+import { app } from "@nube-auth/api/app.ts";
 import { rescueDue, rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
-import { gatewayApp } from "@nube-auth/api/gateway/index.ts";
 import { handlers } from "@nube-auth/api/handlers.ts";
 import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
 import { purgeExpiredCodes } from "@nube-auth/api/platform/one-time-codes.ts";
@@ -10,7 +10,7 @@ import { purgeExpiredCounters } from "@nube-auth/api/runtime/cloudflare/rate-lim
 export default {
 	/** Every request goes through the gateway, provider webhooks included (/v1/payment/webhooks). */
 	fetch(request: Request, env: Env, ctx: ExecutionContext) {
-		return gatewayApp.fetch(request, env, ctx);
+		return app.fetch(request, env, ctx);
 	},
 
 	/**
