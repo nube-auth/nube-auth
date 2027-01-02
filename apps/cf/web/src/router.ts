@@ -133,7 +133,12 @@ async function serve(request: Request, env: Env, app: App, path: string): Promis
 }
 
 async function fetchAsset(request: Request, env: Env, app: App, path: string): Promise<ServedAsset> {
-	const assetRequest = new Request(new URL(`/${app}${path}`, request.url), request);
+	// The assets binding redirects a name like @index.js to %40index.js, so ask for that form at once.
+	const name = path
+		.split("/")
+		.map((part) => encodeURIComponent(decodeURIComponent(part)))
+		.join("/");
+	const assetRequest = new Request(new URL(`/${app}${name}`, request.url), request);
 	if (isSpa(app) && path.endsWith(".html")) {
 		// The upstream asset validators describe HTML before runtime config is injected.
 		for (const header of ["if-none-match", "if-modified-since", "range", "if-range"]) {

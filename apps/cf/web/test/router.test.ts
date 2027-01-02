@@ -23,6 +23,7 @@ const FILES: Record<string, string> = {
 	"/docs/index.html": "<html><head></head><body>docs home</body></html>",
 	"/docs/getting-started/introduction.html": "<html><head></head><body>introduction</body></html>",
 	"/docs/assets/guide.md.abc12345.lean.js": "console.log('docs')",
+	"/docs/assets/chunks/@localSearchIndexroot.abc12345.js": "export default {}",
 	"/docs/logo.webp": "docs logo",
 	"/docs/hashmap.json": "{}",
 	"/docs/404.html": "<html><head></head><body>docs not found</body></html>",
@@ -41,8 +42,12 @@ function makeEnv() {
 	const ASSETS = {
 		async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
 			const request = new Request(input, init);
-			const path = decodeURIComponent(new URL(request.url).pathname);
+			const { pathname } = new URL(request.url);
+			const path = decodeURIComponent(pathname);
 			requested.push(path);
+			// Like the real binding, which redirects to the encoded name.
+			const encoded = path.split("/").map(encodeURIComponent).join("/");
+			if (encoded !== pathname) return new Response(null, { status: 307, headers: { location: encoded } });
 			const body = FILES[path];
 			if (body === undefined) return new Response("missing", { status: 404 });
 			if (request.headers.get("if-none-match") === ETAG) {
@@ -129,6 +134,12 @@ describe("web worker", () => {
 		const apex = await get("https://nubeauth.com/pricing");
 		expect(apex.response.status).toBe(301);
 		expect(apex.response.headers.get("location")).toBe("https://www.nubeauth.com/pricing");
+	});
+
+	it.each(["@", "%40"])("serves the docs search index, whose name has an %s", async (at) => {
+		const { response } = await get(`https://docs.nubeauth.com/assets/chunks/${at}localSearchIndexroot.abc12345.js`);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("cache-control")).toContain("immutable");
 	});
 
 	it("serves the admin SPA for deep links, with the config script first in <head>", async () => {
