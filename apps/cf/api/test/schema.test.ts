@@ -56,8 +56,8 @@ function d1Uniques(config: ReturnType<typeof sqliteTableConfig>) {
 
 describe("D1 schema matches the Postgres schema", () => {
 	it("has every table, with the same columns, nullability and defaults", () => {
-		expect(pgTables).toHaveLength(35);
-		expect(d1Tables.size).toBe(35 + D1_ONLY.length);
+		expect(pgTables).toHaveLength(36);
+		expect(d1Tables.size).toBe(36 + D1_ONLY.length);
 		for (const pgTable of pgTables) {
 			const { config } = d1Table(pgTable.name);
 			const shape = (columns: typeof pgTable.columns | typeof config.columns) =>

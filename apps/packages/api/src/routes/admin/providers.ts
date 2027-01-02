@@ -16,7 +16,7 @@ import { createId } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
-import { decryptProviderCredentials, encryptProviderCredentials } from "../../billing/index.ts";
+import { encryptProviderCredentials } from "../../billing/index.ts";
 import {
 	and,
 	eq,
@@ -28,11 +28,11 @@ import {
 	projectQueries,
 	promotion_provider_refs,
 	purchases,
-	readSealedSecret,
 	sealSecret,
 	subscriptions,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
+import { requireTwoFactor } from "../../platform/two-factor.ts";
 import { requiredParam } from "../../utils/route-param.ts";
 
 const log = createLogger("admin-providers");
@@ -182,65 +182,10 @@ providersRouter.get("/:projectId/configs/:providerId", async (c: Context) => {
 });
 
 /**
- * Get decrypted credentials for a provider (INTERNAL USE ONLY)
- * GET /providers/:projectId/configs/:providerId/credentials
- *
- * SECURITY: This endpoint returns decrypted credentials and should only be called
- * by internal services (webhooks, payment processing). Consider adding IP allowlist
- * or service-to-service auth token in production.
- */
-providersRouter.get("/:projectId/configs/:providerId/credentials", async (c: Context) => {
-	const projectId = requiredParam(c, "projectId");
-	const providerId = requiredParam(c, "providerId");
-	const userId = c.get("auth")?.userId;
-
-	if (!userId) {
-		return c.json({ error: "Unauthorized" }, 401);
-	}
-
-	try {
-		const db = getDb();
-
-		// Validate project access
-		const accessCheck = await validateProjectAccess(c, projectId);
-		if (!accessCheck.valid) {
-			return c.json({ error: accessCheck.error }, accessCheck.status);
-		}
-
-		// Get provider config by public ID
-		const config = await paymentProviderConfigQueries.findByPublicId(db, providerId);
-		if (!config || config.project_id !== accessCheck.project!.id) {
-			return c.json({ error: "Provider configuration not found" }, 404);
-		}
-
-		// Decrypt credentials (supports DEK-wrapped and legacy)
-		let credentials: Record<string, string>;
-		try {
-			credentials = decryptProviderCredentials(config);
-		} catch (error) {
-			log.error({ err: (error as Error).message, providerId }, "Decrypt credentials error");
-			return c.json({ error: "Failed to decrypt credentials" }, 500);
-		}
-
-		return c.json({
-			id: config.public_id,
-			provider: config.provider,
-			environment: config.environment,
-			credentials,
-			webhookSecret: readSealedSecret(config.webhook_secret_enc),
-		});
-	} catch (_error) {
-		// Never log error object that might contain credentials
-		log.error({ projectId, providerId }, "Failed to get provider credentials");
-		return c.json({ error: "Failed to get provider credentials" }, 500);
-	}
-});
-
-/**
  * Create a new payment provider configuration
  * POST /providers/:projectId/configs
  */
-providersRouter.post("/:projectId/configs", async (c: Context) => {
+providersRouter.post("/:projectId/configs", requireTwoFactor, async (c: Context) => {
 	const projectId = requiredParam(c, "projectId");
 	const userId = c.get("auth")?.userId;
 
@@ -304,10 +249,6 @@ providersRouter.post("/:projectId/configs", async (c: Context) => {
 			updated_by_user_id: accessCheck.user!.id,
 		});
 
-		// TODO: Auto-create default routing rule for each app in the project
-		// For now, routing rules must be created manually via /routing-rules API
-		// Future: When app is created, auto-create catch-all routing rule
-
 		return c.json(
 			{
 				id: newConfig.public_id,
@@ -332,7 +273,7 @@ providersRouter.post("/:projectId/configs", async (c: Context) => {
  * Update a payment provider configuration
  * PATCH /providers/:projectId/configs/:providerId
  */
-providersRouter.patch("/:projectId/configs/:providerId", async (c: Context) => {
+providersRouter.patch("/:projectId/configs/:providerId", requireTwoFactor, async (c: Context) => {
 	const projectId = requiredParam(c, "projectId");
 	const providerId = requiredParam(c, "providerId");
 	const userId = c.get("auth")?.userId;
@@ -430,7 +371,7 @@ providersRouter.patch("/:projectId/configs/:providerId", async (c: Context) => {
  * Delete a payment provider configuration
  * DELETE /providers/:projectId/configs/:providerId
  */
-providersRouter.delete("/:projectId/configs/:providerId", async (c: Context) => {
+providersRouter.delete("/:projectId/configs/:providerId", requireTwoFactor, async (c: Context) => {
 	const projectId = requiredParam(c, "projectId");
 	const providerId = requiredParam(c, "providerId");
 	const userId = c.get("auth")?.userId;
@@ -511,7 +452,7 @@ providersRouter.delete("/:projectId/configs/:providerId", async (c: Context) => 
 		await db.delete(price_provider_refs).where(eq(price_provider_refs.provider_config_id, config.id));
 		await db.delete(promotion_provider_refs).where(eq(promotion_provider_refs.provider_config_id, config.id));
 
-		// Delete config (routing_rules cascade at DB level)
+		// Routing rules go with it: the database cascades
 		await paymentProviderConfigQueries.delete(db, config.id);
 
 		return c.json({ success: true });
@@ -525,7 +466,7 @@ providersRouter.delete("/:projectId/configs/:providerId", async (c: Context) => 
  * Set a payment provider as default for the project
  * POST /providers/:projectId/configs/:providerId/select
  */
-providersRouter.post("/:projectId/configs/:providerId/select", async (c: Context) => {
+providersRouter.post("/:projectId/configs/:providerId/select", requireTwoFactor, async (c: Context) => {
 	const projectId = requiredParam(c, "projectId");
 	const providerId = requiredParam(c, "providerId");
 	const userId = c.get("auth")?.userId;

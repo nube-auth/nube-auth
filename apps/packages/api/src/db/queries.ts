@@ -14,7 +14,6 @@ import {
 	licenses,
 	outbound_webhook_logs,
 	payment_provider_configs,
-	payment_routing_rules,
 	payment_transactions,
 	plans,
 	price_provider_refs,
@@ -1166,102 +1165,6 @@ export const paymentProviderConfigQueries = {
 				.returning(),
 		]);
 		return results[0]!;
-	},
-};
-
-/**
- * Payment Routing Rules queries
- */
-export const routingRuleQueries = {
-	/**
-	 * Find all active routing rules for an app, ordered by priority (ascending)
-	 * Lower priority number = evaluated first
-	 */
-	async findActiveByAppId(db: DbClient, appId: number) {
-		return db
-			.select()
-			.from(payment_routing_rules)
-			.where(and(eq(payment_routing_rules.app_id, appId), eq(payment_routing_rules.is_active, true)))
-			.orderBy(asc(payment_routing_rules.priority));
-	},
-
-	/**
-	 * Find all routing rules for an app (active + inactive)
-	 */
-	async findByAppId(db: DbClient, appId: number) {
-		return db
-			.select()
-			.from(payment_routing_rules)
-			.where(eq(payment_routing_rules.app_id, appId))
-			.orderBy(asc(payment_routing_rules.priority));
-	},
-
-	/**
-	 * Find routing rule by ID
-	 */
-	async findByInternalId_(db: DbClient, ruleId: number) {
-		const results = await db.select().from(payment_routing_rules).where(eq(payment_routing_rules.id, ruleId));
-		return results[0];
-	},
-
-	/**
-	 * Find routing rule by public ID
-	 */
-	async findByPublicId(db: DbClient, publicId: string) {
-		const results = await db
-			.select()
-			.from(payment_routing_rules)
-			.where(eq(payment_routing_rules.public_id, publicId));
-		return results[0];
-	},
-
-	/**
-	 * Create new routing rule
-	 */
-	async create(db: DbClient, data: typeof payment_routing_rules.$inferInsert) {
-		const results = await db.insert(payment_routing_rules).values(data).returning();
-		return results[0]!;
-	},
-
-	/**
-	 * Update routing rule
-	 */
-	async update(db: DbClient, ruleId: number, data: Partial<typeof payment_routing_rules.$inferInsert>) {
-		return db
-			.update(payment_routing_rules)
-			.set({ ...data, updated_at: new Date() })
-			.where(eq(payment_routing_rules.id, ruleId))
-			.returning();
-	},
-
-	/**
-	 * Deactivate routing rule (soft delete)
-	 */
-	async deactivate(db: DbClient, ruleId: number) {
-		return db
-			.update(payment_routing_rules)
-			.set({ is_active: false, updated_at: new Date() })
-			.where(eq(payment_routing_rules.id, ruleId))
-			.returning();
-	},
-
-	/**
-	 * Hard delete routing rule
-	 */
-	async delete(db: DbClient, ruleId: number) {
-		return db.delete(payment_routing_rules).where(eq(payment_routing_rules.id, ruleId));
-	},
-
-	/**
-	 * Check if app has any active routing rules
-	 */
-	async hasActiveRules(db: DbClient, appId: number): Promise<boolean> {
-		const results = await db
-			.select({ id: payment_routing_rules.id })
-			.from(payment_routing_rules)
-			.where(and(eq(payment_routing_rules.app_id, appId), eq(payment_routing_rules.is_active, true)))
-			.limit(1);
-		return results.length > 0;
 	},
 };
 

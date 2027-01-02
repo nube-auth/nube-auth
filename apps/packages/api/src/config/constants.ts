@@ -12,7 +12,7 @@ export const ADMIN_SESSION_TTL = env.IS_DEVELOPMENT ? 7 * DAY : (env.ADMIN_SESSI
 /** And this long after the last request. */
 export const ADMIN_INACTIVITY_TIMEOUT = env.IS_DEVELOPMENT
 	? 7 * DAY
-	: (env.ADMIN_INACTIVITY_TIMEOUT_SECONDS ?? 15 * 60);
+	: (env.ADMIN_INACTIVITY_TIMEOUT_SECONDS ?? 60 * 60);
 
 /** Random bytes in a session token, an exchange code or a CSRF token. */
 export const TOKEN_BYTES = 32;

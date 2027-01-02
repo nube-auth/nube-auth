@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { id } from "@nube-auth/shared";
+import { assertSafeOutboundUrl } from "@nube-auth/shared/outbound-url";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { outboundDeps } from "#runtime/outbound.ts";
@@ -126,6 +127,17 @@ describe("outbound webhooks", () => {
 			.where(eq(outbound_webhook_logs.webhook_id, hook.id));
 		expect(log?.status).toBe("failed");
 		expect(log?.error_message).toMatch(/blocked address/);
+	});
+
+	it.each(["127.0.0.1", "[::1]", "[::ffff:10.0.0.5]", "[::7f00:1]", "198.18.0.1", "192.0.0.8", "224.0.0.1"])(
+		"refuses the private address %s",
+		async (host) => {
+			await expect(assertSafeOutboundUrl(`https://${host}/hook`)).rejects.toThrow();
+		},
+	);
+
+	it.each(["192.0.78.9", "198.20.0.1", "[2606:4700::1111]"])("allows the public address %s", async (host) => {
+		await expect(assertSafeOutboundUrl(`https://${host}/hook`)).resolves.toBeInstanceOf(URL);
 	});
 
 	it("stops reading an endpoint's answer once it has enough for the log", async () => {

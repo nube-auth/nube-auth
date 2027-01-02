@@ -14,7 +14,6 @@ export * from "./services/license-manager.ts";
 // Payment adapter for a stored provider configuration
 export * from "./services/provider-adapter-for-config.ts";
 // Provider routing
-export * from "./services/provider-selector.ts";
 // Purchases service
 export * from "./services/purchases.ts";
 // Refunds through the payment provider

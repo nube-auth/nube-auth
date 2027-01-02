@@ -4,15 +4,7 @@ import { createSessionCookie } from "@nube-auth/auth";
 import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-	app_users,
-	payment_provider_configs,
-	project_invitations,
-	project_members,
-	projects,
-	sessions,
-	users,
-} from "#runtime/schema.ts";
+import { app_users, project_invitations, project_members, projects, sessions, users } from "#runtime/schema.ts";
 import { setHits } from "#test/harness.ts";
 import { appQueries } from "../src/db/queries.ts";
 import { digestSecret } from "../src/db/secret-box.ts";
@@ -205,6 +197,55 @@ describe("project invitations", () => {
 		expect(response.status).toBe(400);
 	});
 
+	it("always waits for the person's own yes", async () => {
+		mockEmailApi();
+		const owner = await adminUser();
+		const [invited, stranger] = [await adminUser(), await adminUser()];
+		const path = `/v1/admin/projects/${await createProject(owner)}`;
+		const invite = (email: string) => owner.write("POST", `${path}/members`, { email, role: "admin" });
+		const first = await invite(invited.email.toUpperCase());
+		expect(first.status).toBe(201);
+		// Nothing about the account behind the address.
+		expect(Object.keys((await first.json()) as object).sort()).toEqual(
+			["createdAt", "email", "expiresAt", "id", "role", "status"].sort(),
+		);
+		expect((await invite(invited.email)).status).toBe(409);
+
+		const waiting = async (who: typeof invited) =>
+			((await (await who.read("/v1/admin/me/invitations")).json()) as { invitations: { id: string }[] })
+				.invitations;
+		const [invitation] = await waiting(invited);
+		expect(await waiting(stranger)).toEqual([]);
+		const answer = (who: typeof invited, what: string) =>
+			who.write("POST", `/v1/admin/me/invitations/${invitation!.id}/${what}`);
+		expect((await answer(stranger, "accept")).status).toBe(404);
+		expect((await answer(invited, "decline")).status).toBe(200);
+		expect((await answer(invited, "accept")).status).toBe(404);
+		expect((await invited.read(path)).status).toBe(403);
+
+		// Someone who was removed can come back.
+		expect((await invite(invited.email)).status).toBe(201);
+		const accept = async () =>
+			(await invited.write("POST", `/v1/admin/me/invitations/${(await waiting(invited))[0]!.id}/accept`)).status;
+		expect(await accept()).toBe(200);
+		const { members } = (await (await owner.read(`${path}/members`)).json()) as {
+			members: { id: string; email: string; role: string }[];
+		};
+		const member = members.find((one) => one.email === invited.email);
+		expect(member).toMatchObject({ role: "admin" });
+		expect((await invite(invited.email)).status).toBe(409);
+		expect((await owner.write("DELETE", `${path}/members/${member!.id}`)).status).toBe(200);
+		expect((await invite(invited.email)).status).toBe(201);
+		expect(await accept()).toBe(200);
+		expect((await invited.read(path)).status).toBe(200);
+	});
+
+	it.each(["not an email", "", undefined, 7])("does not go to %s", async (email) => {
+		const owner = await adminUser();
+		const projectId = await createProject(owner);
+		expect((await owner.write("POST", `/v1/admin/projects/${projectId}/members`, { email })).status).toBe(400);
+	});
+
 	it.each(["with its code", "by email"])("an expired invitation no longer adds a member (%s)", async (how) => {
 		const owner = await adminUser();
 		const projectId = await createProject(owner);
@@ -381,33 +422,43 @@ describe("projects keep to themselves", () => {
 		expect((await start()).status).toBe(404);
 		api.restore();
 	});
-
-	it("a routing rule cannot name another project's payment account", async () => {
-		const [mine, theirs] = [await adminUser(), await adminUser()];
-		const config = async (who: typeof mine, projectId: string) => {
-			const response = await who.write("POST", `/v1/admin/providers/${projectId}/configs`, {
-				provider: "stripe",
-				environment: "test",
-				credentials: { secretKey: "sk_test_routing" },
-				webhookSecret: "whsec_routing",
-			});
-			const { id } = (await response.json()) as { id: string };
-			const [row] = await db()
-				.select()
-				.from(payment_provider_configs)
-				.where(eq(payment_provider_configs.public_id, id));
-			return row!.id;
-		};
-		const projectId = await createProject(mine);
-		const app = await appQueries.findByPublicId(db(), (await createApp(mine, projectId)).id);
-		const rule = (provider_config_id: number) =>
-			mine.write("POST", `/v1/admin/routing-rules/${app!.id}`, { provider_config_id });
-		expect((await rule(await config(theirs, await createProject(theirs)))).status).toBe(404);
-		expect((await rule(await config(mine, projectId))).status).toBe(201);
-	});
 });
 
 describe("admin routes", () => {
+	it("refuse a path that names no project and is not known to need none", async () => {
+		const admin = await adminUser();
+		expect((await admin.read("/v1/admin/something/1")).status).toBe(404);
+		expect((await admin.read("/v1/admin/projects/not-an-id/apps")).status).toBe(404);
+		expect((await admin.read("/v1/admin/providers/available")).status).toBe(200);
+	});
+
+	it("check what a project is renamed to", async () => {
+		const admin = await adminUser();
+		const [projectId, other] = [await createProject(admin), await createProject(admin)];
+		const save = async (body: object) =>
+			(await admin.write("PATCH", `/v1/admin/projects/${projectId}`, body)).status;
+		for (const bad of [{ name: "" }, { name: "x".repeat(300) }, { slug: "Not a slug" }, { name: 5 }]) {
+			expect(await save(bad)).toBe(400);
+		}
+		const { slug } = (await (await admin.read(`/v1/admin/projects/${other}`)).json()) as { slug: string };
+		expect(await save({ slug })).toBe(409);
+		expect(await save({ name: "Fine", slug: `fine-${Date.now()}` })).toBe(200);
+	});
+
+	it("register only redirect addresses a sign-in code may go to", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const app = await createApp(admin, projectId);
+		const save = async (...redirectUris: string[]) =>
+			(await admin.write("PATCH", `/v1/admin/projects/${projectId}/apps/${app.id}`, { redirectUris })).status;
+		for (const bad of ["http://shop.example.test/cb", "javascript:alert(1)", "data:text/html,x", "file:///x"]) {
+			expect(await save(bad)).toBe(400);
+		}
+		expect(await save("http://localhost:3000/cb", "http://127.0.0.1/cb", "myapp://cb", "https://a.test/cb")).toBe(
+			200,
+		);
+	});
+
 	it("do not accept a user session, which has no time limit, in the admin cookie", async () => {
 		const admin = await adminUser();
 		const { token } = await signedIn("user-dashboard");

@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import { appQueries, appWebhookQueries, getDb, outboundWebhookLogQueries, sealSecret } from "../../../db/index.ts";
+import { requireTwoFactor } from "../../../platform/two-factor.ts";
 import { requiredParam } from "../../../utils/route-param.ts";
 
 import {
@@ -194,7 +195,7 @@ recordRoutes.delete("/:webhookId", async (c: Context) => {
  * POST /:webhookId/rotate-secret — generate a new HMAC signing secret
  * Returns the new secret exactly once.
  */
-recordRoutes.post("/:webhookId/rotate-secret", async (c: Context) => {
+recordRoutes.post("/:webhookId/rotate-secret", requireTwoFactor, async (c: Context) => {
 	try {
 		const appId = requiredParam(c, "appId");
 		const webhookId = requiredParam(c, "webhookId");

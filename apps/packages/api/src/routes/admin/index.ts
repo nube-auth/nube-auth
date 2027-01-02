@@ -13,7 +13,6 @@ import { plansRouter } from "./plans.ts";
 import { projectsRouter } from "./projects.ts";
 import { promotionsRouter } from "./promotions/index.ts";
 import { providersRouter } from "./providers.ts";
-import routingRulesRouter from "./routing-rules.ts";
 import { statsRouter } from "./stats.ts";
 import { subscriptionsRouter } from "./subscriptions.ts";
 import { testRouter } from "./test/index.ts";
@@ -30,7 +29,6 @@ router.route("/projects", projectsRouter);
 router.route("/projects", appsRouter);
 router.route("/projects", membersRouter);
 router.route("/providers", providersRouter);
-router.route("/routing-rules", routingRulesRouter);
 
 router.route("/billing", billingRouter);
 router.route("/licenses", globalLicensesRouter);

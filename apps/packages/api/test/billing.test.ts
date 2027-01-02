@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { createId } from "@nube-auth/shared";
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -8,12 +9,15 @@ import {
 	payment_transactions,
 	price_provider_refs,
 	prices,
+	project_members,
+	projects,
 	purchases,
 	sessions,
 	subscriptions,
 	webhook_logs,
 } from "#runtime/schema.ts";
 import { queued } from "#test/harness.ts";
+import { clearOldWebhookContent } from "../src/billing/index.ts";
 import { digestSecret } from "../src/db/secret-box.ts";
 import { sessionStore } from "../src/platform/app-sessions.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
@@ -538,5 +542,54 @@ describe("billing", () => {
 			`/v1/license/check?licenseId=LIC0aaaaaaaaa&appId=${s.appId}&deviceId=device-1`,
 		);
 		expect(anonymous.status).toBe(401);
+	});
+
+	it("clears the content of events after 90 days, and keeps it from members before that", async () => {
+		const s = await setup();
+		const member = await adminUser();
+		const [project] = await db().select().from(projects).where(eq(projects.public_id, s.projectId));
+		await db()
+			.insert(project_members)
+			.values({ public_id: createId("projectMember"), project_id: project!.id, user_id: member.user.id });
+		const [config] = await db()
+			.select()
+			.from(payment_provider_configs)
+			.where(eq(payment_provider_configs.public_id, s.configId));
+		const add = async (daysOld: number) => {
+			const [row] = await db()
+				.insert(webhook_logs)
+				.values({
+					public_id: createId("webhookLog"),
+					provider: "stripe",
+					provider_config_id: config!.id,
+					event_type: "charge.refunded",
+					event_id: `${s.configId}:evt_${daysOld}_${Date.now()}`,
+					request_body: { email: "buyer@example.com" },
+					request_headers: { "stripe-signature": "x" },
+					signature: "x",
+					metadata: { stage: "verified" },
+					status: "failed",
+					received_at: new Date(Date.now() - daysOld * 86_400_000),
+				})
+				.returning();
+			return `/v1/admin/billing/webhooks/${row!.public_id}`;
+		};
+		const [old, recent] = [await add(91), await add(89)];
+		await clearOldWebhookContent();
+
+		const read = async (who: typeof member, path: string) => (await who.read(path)).json();
+		expect(await read(s.admin, old)).toMatchObject({
+			content: "cleared",
+			request_body: {},
+			request_headers: null,
+			signature: null,
+			status: "failed",
+		});
+		expect((await s.admin.write("POST", `${old}/retry`)).status).toBe(400);
+		expect(await read(s.admin, recent)).toMatchObject({
+			content: "shown",
+			request_body: { email: "buyer@example.com" },
+		});
+		expect(await read(member, recent)).toMatchObject({ content: "hidden", request_body: null, signature: null });
 	});
 });

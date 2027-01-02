@@ -12,6 +12,7 @@ import {
 	revealStoredSecret,
 } from "../../../db/index.ts";
 import { getClientIp } from "../../../platform/client-info.ts";
+import { requireTwoFactor } from "../../../platform/two-factor.ts";
 import { requiredParam } from "../../../utils/route-param.ts";
 
 import { log } from "./shared.ts";
@@ -19,11 +20,11 @@ import { log } from "./shared.ts";
 const credentialRoutes = new Hono();
 
 /**
- * GET /:projectId/apps/:appId/api-keys
- * Reveal the actual (unmasked) clientSecret and serviceToken for an app.
+ * GET /:projectId/apps/:appId/api-keys/:key
+ * Reveal one actual (unmasked) secret of an app: clientSecret or serviceToken.
  * Only accessible to project owners and admins.
  */
-credentialRoutes.get("/:projectId/apps/:appId/api-keys", async (c: Context) => {
+credentialRoutes.get("/:projectId/apps/:appId/api-keys/:key", requireTwoFactor, async (c: Context) => {
 	try {
 		const projectId = requiredParam(c, "projectId");
 		const appId = requiredParam(c, "appId");
@@ -31,6 +32,8 @@ credentialRoutes.get("/:projectId/apps/:appId/api-keys", async (c: Context) => {
 		if (!appId || !idPatterns.app.test(appId)) {
 			return c.json({ error: "Invalid appId" }, 400);
 		}
+		const key = requiredParam(c, "key");
+		if (key !== "clientSecret" && key !== "serviceToken") return c.json({ error: "Unknown key" }, 404);
 
 		const userId = c.get("auth")?.userId;
 		if (!userId) {
@@ -62,11 +65,13 @@ credentialRoutes.get("/:projectId/apps/:appId/api-keys", async (c: Context) => {
 		}
 
 		return c.json({
-			clientSecret: revealStoredSecret({ clientSecretEnc: app.client_secret_enc }, "clientSecretEnc"),
-			serviceToken: revealStoredSecret(
-				app.service_token_enc ? { serviceTokenEnc: app.service_token_enc } : null,
-				"serviceTokenEnc",
-			),
+			[key]:
+				key === "clientSecret"
+					? revealStoredSecret({ clientSecretEnc: app.client_secret_enc }, "clientSecretEnc")
+					: revealStoredSecret(
+							app.service_token_enc ? { serviceTokenEnc: app.service_token_enc } : null,
+							"serviceTokenEnc",
+						),
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get api-keys error");
@@ -78,7 +83,7 @@ credentialRoutes.get("/:projectId/apps/:appId/api-keys", async (c: Context) => {
  * POST /:projectId/apps/:appId/regenerate-secret
  * Rotate the clientSecret. Returns the new secret (shown once).
  */
-credentialRoutes.post("/:projectId/apps/:appId/regenerate-secret", async (c: Context) => {
+credentialRoutes.post("/:projectId/apps/:appId/regenerate-secret", requireTwoFactor, async (c: Context) => {
 	try {
 		const projectId = requiredParam(c, "projectId");
 		const appId = requiredParam(c, "appId");
@@ -149,7 +154,7 @@ credentialRoutes.post("/:projectId/apps/:appId/regenerate-secret", async (c: Con
  * This token is used by trusted backend services as X-Nube-Service-Token.
  * Returns the new token (shown once).
  */
-credentialRoutes.post("/:projectId/apps/:appId/regenerate-token", async (c: Context) => {
+credentialRoutes.post("/:projectId/apps/:appId/regenerate-token", requireTwoFactor, async (c: Context) => {
 	try {
 		const projectId = requiredParam(c, "projectId");
 		const appId = requiredParam(c, "appId");

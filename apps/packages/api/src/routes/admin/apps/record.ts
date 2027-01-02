@@ -20,12 +20,18 @@ import {
 	protectSecret,
 } from "../../../db/index.ts";
 import { getClientIp } from "../../../platform/client-info.ts";
+import { askTwoFactor } from "../../../platform/two-factor.ts";
+import { refuseNewRedirectUri } from "../../../utils/redirect-uri.ts";
 import { requiredParam } from "../../../utils/route-param.ts";
 import { generateAppSlug, generatePlanSlug } from "../../../utils/slug.ts";
 
 import { appSettingsResponse, log } from "./shared.ts";
 
 const recordRoutes = new Hono();
+
+const normalizeUri = (uri: string) => (URL.canParse(uri) ? new URL(uri).href : uri);
+/** What is wrong with the first address that may not be registered. */
+const refusedUri = (uris: string[]) => uris.map(refuseNewRedirectUri).find((reason) => reason !== null);
 
 /**
  * GET /:projectId/apps
@@ -69,73 +75,6 @@ recordRoutes.get("/:projectId/apps", async (c: Context) => {
 });
 
 /**
- * GET /:projectId/apps/:appId/provider-selection
- * Get the selected payment provider config for an app (if any)
- */
-recordRoutes.get("/:projectId/apps/:appId/provider-selection", async (c: Context) => {
-	try {
-		const projectId = requiredParam(c, "projectId");
-		const appId = requiredParam(c, "appId");
-
-		if (!appId || !idPatterns.app.test(appId)) {
-			return c.json({ error: "Invalid appId" }, 400);
-		}
-
-		const db = getDb();
-
-		const app = await appQueries.findByPublicId(db, appId);
-		if (!app) {
-			return c.json({ error: "App not found" }, 404);
-		}
-
-		// Verify app belongs to project
-		if (projectId) {
-			const project = await projectQueries.findByPublicId(db, projectId);
-			if (!project || app.project_id !== project.id) {
-				return c.json({ error: "App not found in this project" }, 404);
-			}
-		}
-
-		// selected_payment_provider_id removed - use /v1/admin/routing-rules/:appId
-		return c.json(
-			{
-				error: "This endpoint is deprecated. Use /v1/admin/routing-rules/:appId instead",
-				migration: {
-					oldEndpoint: "/v1/admin/apps/:appId/provider-selection",
-					newEndpoint: "/v1/admin/routing-rules/:appId",
-				},
-			},
-			410,
-		);
-	} catch (error) {
-		log.error({ err: serializeError(error as Error) }, "Get app provider selection error");
-		return c.json({ error: "Failed to get app provider selection" }, 500);
-	}
-});
-
-/**
- * PATCH /:projectId/apps/:appId/provider-selection
- * Set or clear the selected payment provider config for an app
- * Body: { paymentConfigId?: string | null }
- */
-recordRoutes.patch("/:projectId/apps/:appId/provider-selection", async (c: Context) => {
-	try {
-		return c.json(
-			{
-				error: "This endpoint is deprecated. Use POST /v1/admin/routing-rules/:appId to create routing rules.",
-				deprecated: true,
-				newEndpoint: "/v1/admin/routing-rules/:appId",
-				help: "Create a routing rule with empty conditions {} for catch-all behavior (equivalent to selected provider).",
-			},
-			410,
-		); // 410 Gone
-	} catch (error) {
-		log.error({ err: serializeError(error as Error) }, "Deprecated endpoint called");
-		return c.json({ error: "Endpoint deprecated" }, 410);
-	}
-});
-
-/**
  * POST /:projectId/apps
  * Create a new app
  */
@@ -150,6 +89,8 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 		}
 
 		const body = parsed.data;
+		const refused = refusedUri(body.redirectUris);
+		if (refused) return c.json({ error: refused }, 400);
 
 		if (!projectId || !idPatterns.project.test(projectId)) {
 			return c.json({ error: "Invalid projectId" }, 400);
@@ -214,13 +155,7 @@ recordRoutes.post("/:projectId/apps", async (c: Context) => {
 			enabled_providers: body.enabledProviders,
 			client_secret_hash: protectedClientSecret.hash,
 			client_secret_enc: protectedClientSecret.enc,
-			redirect_uris: (body.redirectUris || []).map((u: string) => {
-				try {
-					return new URL(u).href;
-				} catch {
-					return u;
-				}
-			}),
+			redirect_uris: body.redirectUris.map(normalizeUri),
 			allowed_hosts: body.allowedHosts || [],
 			session_ttl_days: body.sessionTtlDays ?? 28,
 			licensing_required: body.requiresLicensing,
@@ -416,6 +351,13 @@ recordRoutes.patch("/:projectId/apps/:appId", async (c: Context) => {
 			}
 		}
 
+		// Sign-in codes go to these addresses, so a new one is checked, and needs a two-factor code.
+		const newUris = (redirectUris ?? []).map(normalizeUri).filter((uri) => !app.redirect_uris.includes(uri));
+		const refused = refusedUri(newUris);
+		if (refused) return c.json({ error: refused }, 400);
+		const ask = newUris.length > 0 ? await askTwoFactor(c) : null;
+		if (ask) return ask;
+
 		// Update app basic fields. updated_at is always set, so a PATCH of security fields
 		// alone still has something to write here.
 		const updateData: Record<string, any> = { updated_at: new Date() };
@@ -450,13 +392,6 @@ recordRoutes.patch("/:projectId/apps/:appId", async (c: Context) => {
 		}
 
 		// Update security_settings fields atomically if any were provided
-		const normalizeUri = (uri: string) => {
-			try {
-				return new URL(uri).href;
-			} catch {
-				return uri;
-			}
-		};
 		const securityUpdates: Record<string, any> = {};
 		if (redirectUris !== undefined) securityUpdates["redirectUris"] = redirectUris.map(normalizeUri);
 		if (allowedHosts !== undefined) securityUpdates["allowedHosts"] = allowedHosts;

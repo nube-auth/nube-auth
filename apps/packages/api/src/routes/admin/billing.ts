@@ -2,6 +2,7 @@ import { serializeError } from "@nube-auth/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import {
+	isCleared,
 	providerEventId,
 	RefundError,
 	refundableOf,
@@ -30,6 +31,7 @@ import {
 	webhookLogQueries,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
+import { requireTwoFactor } from "../../platform/two-factor.ts";
 
 const log = createLogger("admin-billing-routes");
 
@@ -174,30 +176,36 @@ function formatWebhookLog(wh: {
 	};
 }
 
-function formatWebhookDetail(wh: {
-	public_id: string;
-	provider: string | null;
-	event_type: string | null;
-	event_id: string | null;
-	status: string | null;
-	ip_address: string | null;
-	processing_duration_ms: number | null;
-	error_message: string | null;
-	retry_count: number | null;
-	received_at: Date | string;
-	processing_completed_at: Date | string | null;
-	request_body: unknown;
-	request_headers: unknown;
-	signature: string | null;
-	error_stack: string | null;
-	processing_started_at: Date | string | null;
-	last_retry_at: Date | string | null;
-}) {
+function formatWebhookDetail(
+	wh: {
+		public_id: string;
+		provider: string | null;
+		event_type: string | null;
+		event_id: string | null;
+		status: string | null;
+		ip_address: string | null;
+		processing_duration_ms: number | null;
+		error_message: string | null;
+		retry_count: number | null;
+		received_at: Date | string;
+		processing_completed_at: Date | string | null;
+		request_body: unknown;
+		request_headers: unknown;
+		signature: string | null;
+		error_stack: string | null;
+		processing_started_at: Date | string | null;
+		last_retry_at: Date | string | null;
+		metadata: unknown;
+	},
+	/** The content names customers, so only those who may change the project read it. */
+	showContent: boolean,
+) {
 	return {
 		...formatWebhookLog(wh),
-		request_body: wh.request_body,
-		request_headers: wh.request_headers,
-		signature: wh.signature,
+		content: !showContent ? "hidden" : isCleared(wh) ? "cleared" : "shown",
+		request_body: showContent ? wh.request_body : null,
+		request_headers: showContent ? wh.request_headers : null,
+		signature: showContent ? wh.signature : null,
 		error_stack: wh.error_stack ?? undefined,
 		processing_started_at: wh.processing_started_at ? new Date(wh.processing_started_at).toISOString() : undefined,
 		last_retry_at: wh.last_retry_at ? new Date(wh.last_retry_at).toISOString() : undefined,
@@ -540,7 +548,7 @@ billingRouter.get("/webhooks/:webhookId", async (c) => {
 		const found = await findWebhook(db, scope, webhookId);
 		if (!found) return c.json({ error: "Webhook log not found" }, 404);
 
-		return c.json(formatWebhookDetail(found.webhook));
+		return c.json(formatWebhookDetail(found.webhook, found.canWrite));
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Failed to fetch webhook detail");
 		return c.json({ error: "Failed to fetch webhook log" }, 500);
@@ -564,8 +572,9 @@ billingRouter.post("/webhooks/:webhookId/retry", async (c) => {
 		if (!(await requeueWebhook(db, webhook, ["failed"], "Queued again from the admin dashboard"))) {
 			return c.json(
 				{
-					error:
-						webhook.status === "signature_failed"
+					error: isCleared(webhook)
+						? "The content of this event was cleared after 90 days. Send it again from the payment provider."
+						: webhook.status === "signature_failed"
 							? "This event was never verified. Check the signing secret, then send it again from the payment provider."
 							: `Only failed webhooks can be retried. Current status: ${webhook.status}`,
 				},
@@ -630,7 +639,7 @@ const CreateRefundSchema = z.object({
 	reason: z.string().min(1).max(1000),
 });
 
-billingRouter.post("/refunds", async (c) => {
+billingRouter.post("/refunds", requireTwoFactor, async (c) => {
 	try {
 		const db = getDb();
 		const body = await c.req.json();

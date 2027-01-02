@@ -15,6 +15,13 @@
 			"when": 1798875936411,
 			"tag": "0001_webhook_account",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1798904802710,
+			"tag": "0002_two_factor",
+			"breakpoints": true
 		}
 	]
 }

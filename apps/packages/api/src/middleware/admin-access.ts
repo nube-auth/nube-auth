@@ -25,24 +25,24 @@ declare module "hono" {
 export interface AdminResourceIds {
 	projectPublicId: string | null;
 	appPublicId: string | null;
-	routingAppInternalId: number | null;
 }
+
+/** Paths that name no project: about the caller, or kept to the caller's own projects by their handler. */
+const NO_PROJECT =
+	/^\/v1\/admin\/(?:me(?:\/.+)?|projects(?:\/stats)?|providers\/available|licenses|(?:billing|test)\/.+)$/;
 
 function patternBody(pattern: RegExp): string {
 	return pattern.source.replace(/^\^/, "").replace(/\$$/, "");
 }
 
-/** Pull project, app, and numeric routing-rule ids out of an admin path. */
+/** Pull the project and app ids out of an admin path. */
 export function adminResourceFromPath(path: string): AdminResourceIds {
-	const projectMatch = path.match(new RegExp(`/projects/(${patternBody(idPatterns.project)})(?:/|$)`));
+	const projectMatch = path.match(new RegExp(`/(?:projects|providers)/(${patternBody(idPatterns.project)})(?:/|$)`));
 	const appMatch = path.match(new RegExp(`/apps/(${patternBody(idPatterns.app)})(?:/|$)`));
-	const routingMatch = path.match(/\/routing-rules\/(\d+)(?:\/|$)/);
-	const routingId = routingMatch?.[1] ? Number(routingMatch[1]) : null;
 
 	return {
 		projectPublicId: projectMatch?.[1] ?? null,
 		appPublicId: appMatch?.[1] ?? null,
-		routingAppInternalId: routingId != null && Number.isInteger(routingId) && routingId > 0 ? routingId : null,
 	};
 }
 
@@ -64,10 +64,6 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 
 		if (resource.appPublicId) {
 			const app = await appQueries.findByPublicId(db, resource.appPublicId);
-			if (!app) return c.json({ error: "Not found" }, 404);
-			projectInternalId = app.project_id;
-		} else if (resource.routingAppInternalId != null) {
-			const app = await appQueries.findByInternalId_(db, resource.routingAppInternalId);
 			if (!app) return c.json({ error: "Not found" }, 404);
 			projectInternalId = app.project_id;
 		} else if (resource.projectPublicId) {
@@ -92,6 +88,9 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 			if (!access) return c.json({ error: "Not found" }, 404);
 			if (!roleAllows(access.role, c.req.method)) return c.json({ error: "Forbidden" }, 403);
 			c.set("authorizedAdminProject", access.project);
+		} else if (!NO_PROJECT.test(c.req.path)) {
+			// Nothing here was checked, so nothing may pass.
+			return c.json({ error: "Not found" }, 404);
 		}
 
 		if (resource.projectPublicId && projectInternalId != null && resource.appPublicId) {
@@ -112,6 +111,6 @@ export async function enforceAdminAccess(c: Context, next: Next) {
 		return next();
 	} catch (error) {
 		log.error({ err: serializeError(error as Error), path: c.req.path }, "Admin access check failed");
-		return c.json({ error: "Unauthorized" }, 401);
+		return c.json({ error: "Could not check your access. Try again." }, 503);
 	}
 }

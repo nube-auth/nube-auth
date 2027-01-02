@@ -2,12 +2,19 @@ import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
+import { ADMIN_INACTIVITY_TIMEOUT } from "../../config/constants.ts";
 import { env } from "../../config/env.ts";
 import { getDb, userQueries } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
+import { isTwoFactorOn } from "../../platform/two-factor.ts";
+import { myInvitationsRouter } from "./my-invitations.ts";
+import { twoFactorRouter } from "./two-factor.ts";
 
 const log = createLogger("admin-me");
 export const adminMeRouter = new Hono();
+
+adminMeRouter.route("/me/two-factor", twoFactorRouter);
+adminMeRouter.route("/me/invitations", myInvitationsRouter);
 
 adminMeRouter.get("/me", async (c: Context) => {
 	try {
@@ -23,6 +30,12 @@ adminMeRouter.get("/me", async (c: Context) => {
 			name: user.name,
 			createdAt: user.created_at ? new Date(user.created_at).toISOString() : null,
 			paymentPlayground: env.ENABLE_PAYMENT_PLAYGROUND,
+			twoFactor: await isTwoFactorOn(user.id),
+			/** What is left before the next sign-in, and how long without a request ends it sooner. */
+			session: {
+				endsInSeconds: Math.floor(((c.get("auth")?.endsAt ?? 0) - Date.now()) / 1000),
+				idleSeconds: ADMIN_INACTIVITY_TIMEOUT,
+			},
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get admin profile error");
