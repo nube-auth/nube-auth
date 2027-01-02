@@ -1,0 +1,26 @@
+apps/dashboard/admin/package.json
+  s_c400a668240e30::t_dcadc87a872787 24
+apps/dashboard/docs/dashboards/admin-dashboard.md
+  s_c400a668240e30::t_dcadc87a872787 216
+apps/dashboard/admin/src/components/TwoFactor.tsx
+  s_c400a668240e30::t_dcadc87a872787 16,23-25,185,188-204,208
+  s_c400a668240e30::t_c946202d9227eb 65,70,76,86-87
+pnpm-lock.yaml
+  s_c400a668240e30::t_feef9059c6aa95 412-414,4303-4307,7919-7922
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "157c17a798bb3d3c8fc0d20eb00e9cebd990d9f0",
+  "prompts": {},
+  "sessions": {
+    "s_c400a668240e30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf77c0f8-7e2c-442b-8f13-0557239f8a9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
