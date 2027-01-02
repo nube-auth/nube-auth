@@ -1,7 +1,8 @@
 ---
-title: Docker Deployment
 description: Run Nube Auth with Docker Compose
 ---
+
+# Docker Deployment
 
 You need Docker with Compose. The images are built on your machine from the repository.
 

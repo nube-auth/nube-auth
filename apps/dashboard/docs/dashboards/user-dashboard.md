@@ -1,7 +1,8 @@
 ---
-title: User Dashboard
 description: Where your users see their profile, subscriptions and sessions
 ---
+
+# User Dashboard
 
 Users of your apps can open **[me.nubeauth.com](https://me.nubeauth.com)** and sign in with Google.
 

@@ -1,7 +1,8 @@
 ---
-title: Authentication Overview
 description: How sign-in works in Nube Auth
 ---
+
+# Authentication Overview
 
 ## Sign-in Methods
 

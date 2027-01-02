@@ -1,7 +1,8 @@
 ---
-title: Sessions Overview
 description: Session tokens, and how to list and end sessions
 ---
+
+# Sessions Overview
 
 Signing in gives your app a **session token**: a random string that stands for one user in one app. Send it as a Bearer token. It holds no data, so it cannot be read like a JWT.
 

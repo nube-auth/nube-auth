@@ -1,8 +1,9 @@
 ---
-title: Quick Start
 description: Sign a user in with Nube Auth
 outline: deep
 ---
+
+# Quick Start
 
 This signs a user in from a page in the browser. For a website with a server, a native app or an extension, see the [Integration Guide](/integration/quickstart).
 

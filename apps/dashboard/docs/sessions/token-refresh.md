@@ -1,7 +1,8 @@
 ---
-title: Session Lifetime
 description: How long sessions last
 ---
+
+# Session Lifetime
 
 There is one token per session, and no refresh token. Your app never has to renew anything.
 

@@ -1,7 +1,8 @@
 ---
-title: Installation
 description: Install the Nube Auth SDK
 ---
+
+# Installation
 
 ## Before You Start
 

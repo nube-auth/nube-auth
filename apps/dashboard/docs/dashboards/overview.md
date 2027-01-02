@@ -1,7 +1,8 @@
 ---
-title: Dashboard Overview
 description: The Nube Auth admin and user dashboards
 ---
+
+# Dashboard Overview
 
 | Dashboard | Address | For |
 |-----------|---------|-----|

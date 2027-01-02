@@ -1,7 +1,8 @@
 ---
-title: Admin Dashboard
 description: Guide to the Nube Auth Admin Dashboard
 ---
+
+# Admin Dashboard
 
 Open **[manage.nubeauth.com](https://manage.nubeauth.com)** and sign in with Google. The menu changes with where you are: everything, one project, or one app. Inside a project or an app, its name at the top of the menu opens the others.
 

@@ -1,7 +1,8 @@
 ---
-title: Configuration
 description: SDK options and app settings
 ---
+
+# Configuration
 
 ## SDK Options
 

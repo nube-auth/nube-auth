@@ -453,6 +453,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/components
     devDependencies:
+      '@fontsource-variable/geist':
+        specifier: ^6.0.2
+        version: 6.0.2
+      '@fontsource-variable/geist-mono':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@types/node':
         specifier: ^25.0.3
         version: 25.0.3

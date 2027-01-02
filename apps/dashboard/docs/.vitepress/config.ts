@@ -22,26 +22,19 @@ export default defineConfig({
 	// Read from the git history, which a Docker build does not have.
 	lastUpdated: existsSync(new URL("../../../../.git", import.meta.url)),
 	cleanUrls: true,
-	ignoreDeadLinks: true, // Ignore dead links during build
 
 	// Site metadata
 	head: [
 		["link", { rel: "icon", href: "/favicon.png" }],
-		["meta", { name: "theme-color", content: "#6366f1" }],
+		["meta", { name: "theme-color", content: "#f7f9fd", media: "(prefers-color-scheme: light)" }],
+		["meta", { name: "theme-color", content: "#0d1220", media: "(prefers-color-scheme: dark)" }],
 		["meta", { property: "og:type", content: "website" }],
 		["meta", { property: "og:locale", content: "en" }],
 		["meta", { property: "og:site_name", content: "Nube Auth Documentation" }],
-		["style", {}, `:root { --env-tag-label: '${envTag}'; }`],
-		// Google Fonts
-		["link", { rel: "preconnect", href: "https://fonts.googleapis.com" }],
-		["link", { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" }],
-		[
-			"link",
-			{
-				href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap",
-				rel: "stylesheet",
-			},
-		],
+		// Visitors to the live site have no use for its environment name.
+		...(envTag === "Production"
+			? []
+			: [["style", {}, `:root { --env-tag-label: '${envTag}'; }`] as [string, Record<string, string>, string]]),
 	],
 
 	// Theme config
@@ -67,7 +60,6 @@ export default defineConfig({
 		sidebar: [
 			{
 				text: "Getting Started",
-				collapsed: false,
 				items: [
 					{ text: "Introduction", link: "/getting-started/introduction" },
 					{ text: "Quick Start", link: "/getting-started/quickstart" },
@@ -96,6 +88,7 @@ export default defineConfig({
 					{ text: "Overview", link: "/authentication/overview" },
 					{ text: "OAuth Providers", link: "/authentication/oauth-providers" },
 					{ text: "Magic Links", link: "/authentication/magic-links" },
+					{ text: "Security", link: "/security/overview" },
 				],
 			},
 			{
@@ -122,7 +115,10 @@ export default defineConfig({
 			},
 			{
 				text: "Self-Hosting",
-				items: [{ text: "Docker", link: "/self-hosting/docker" }],
+				items: [
+					{ text: "Docker", link: "/self-hosting/docker" },
+					{ text: "Environment Variables", link: "/self-hosting/environment" },
+				],
 			},
 		],
 
@@ -139,6 +135,13 @@ export default defineConfig({
 		footer: {
 			message: "Released under the MIT License.",
 			copyright: "Copyright © 2026 Nube Auth",
+		},
+
+		notFound: {
+			title: "Page not found",
+			quote: "This page does not exist, or it has moved.",
+			linkText: "Go to the first page",
+			linkLabel: "Go to the first page",
 		},
 
 		// Search (local)
@@ -176,10 +179,6 @@ export default defineConfig({
 
 	// Markdown config
 	markdown: {
-		theme: {
-			light: "github-light",
-			dark: "github-dark",
-		},
-		lineNumbers: true,
+		theme: "github-dark-default",
 	},
 });

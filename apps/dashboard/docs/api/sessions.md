@@ -1,7 +1,8 @@
 ---
-title: Sessions API
 description: Session endpoints reference
 ---
+
+# Sessions API
 
 All of these take the user's session token:
 

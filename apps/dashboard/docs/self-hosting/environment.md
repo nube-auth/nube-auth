@@ -1,7 +1,8 @@
 ---
-title: Environment Variables
 description: Settings for your own installation
 ---
+
+# Environment Variables
 
 Docker Compose reads these from `.env`. Start from `.env.example` in the repository.
 

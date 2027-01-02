@@ -1,83 +1,43 @@
 ---
 layout: home
+title: Nube Auth docs
+titleTemplate: false
 
 hero:
-  name: Nube Auth
-  text: Sign-in, licensing and payments
-  tagline: Add user accounts, licenses and paid plans to your apps
-  image:
-    src: /logo.png
-    alt: Nube Auth Logo
-  actions:
-    - theme: brand
-      text: Quick Start →
-      link: /getting-started/quickstart
-    - theme: alt
-      text: View on GitHub
-      link: https://github.com/nube-auth/nube-auth
+  text: What are you building?
+  tagline: Nube Auth adds sign-in, licenses and payments to your app. Choose the guide for yours.
 
 features:
-  - icon: 🔐
-    title: Authentication
-    details: Google, GitHub, and email codes with magic links
-  - icon: 📦
-    title: Licensing
-    details: Plans with your own features, and monthly, yearly or one-time prices
-  - icon: 💳
-    title: Payments
-    details: Checkout, subscriptions and refunds through Stripe or Dodo Payments
-  - icon: 🎨
-    title: Admin Dashboard
-    details: Manage projects, apps, users, licenses and your team
-  - icon: 🚀
-    title: Integration
-    details: TypeScript SDK, React hooks, REST API and webhooks
-  - icon: 🏠
-    title: Self-Hosting
-    details: Run it with Docker Compose or on Cloudflare Workers
+  - title: A website
+    details: With your own server, or only in the browser. React too.
+    link: /integration/quickstart
+    linkText: Website guide
+  - title: A browser extension
+    details: For Chrome and Edge, with Manifest V3.
+    link: /integration/browser-extension
+    linkText: Extension guide
+  - title: A desktop app or command line tool
+    details: Sign-in opens in the browser, then returns to your app.
+    link: /integration/quickstart#native-apps
+    linkText: Native app guide
+  - title: Nube Auth on my own servers
+    details: Run all of it yourself, with Docker Compose.
+    link: /self-hosting/docker
+    linkText: Self-hosting guide
 ---
 
-## Quick Start
+## New here?
 
-1. Sign in at [manage.nubeauth.com](https://manage.nubeauth.com), create a project and add an app.
-2. In **App settings → Sign-in**, add your callback address to **Redirect URIs** and your site to **CORS origins**.
-3. Install the SDK:
+The [Quick Start](/getting-started/quickstart) signs in your first user from a web page, in five steps. The [Introduction](/getting-started/introduction) explains what Nube Auth does and what its parts are.
 
-```bash
-npm install @nube-auth/client
-```
+## Already signing users in?
 
-4. Send the user to sign in:
+- [Sell plans](/licensing/plans) with monthly, yearly or one-time prices
+- [Check a user's license](/licensing/overview) before you unlock a feature
+- [List and end sessions](/sessions/overview)
+- [Look up an endpoint](/api/rest) in the REST API
+- [Read how sign-in and secrets are protected](/security/overview)
 
-```typescript
-import { NubeAuthClient } from '@nube-auth/client';
+## Need help?
 
-const client = new NubeAuthClient({
-  gatewayUrl: 'https://api.nubeauth.com',
-  appId: 'APP0...',
-});
-
-const { url, codeVerifier } = await client.app.buildOAuthUrl({
-  returnTo: 'https://yourapp.com/auth/callback',
-});
-sessionStorage.setItem('code_verifier', codeVerifier);
-window.location.href = url;
-```
-
-5. On the callback page, exchange the code for a session token:
-
-```typescript
-const code = new URLSearchParams(window.location.search).get('code');
-const codeVerifier = sessionStorage.getItem('code_verifier');
-
-if (code && codeVerifier) {
-  const { sessionToken } = await client.app.exchangeCode(code, { codeVerifier });
-}
-```
-
-The [Integration Guide](/integration/quickstart) covers servers, React, native apps and licenses. See [Security](/security/overview) for how sessions and secrets are protected.
-
-## Help
-
-- [GitHub Issues](https://github.com/nube-auth/nube-auth/issues)
-- support@nubeauth.com
+Open an issue on [GitHub](https://github.com/nube-auth/nube-auth/issues), or write to support@nubeauth.com.
