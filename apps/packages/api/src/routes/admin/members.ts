@@ -1,6 +1,7 @@
 import { createId, idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { env } from "../../config/env.ts";
 import {
 	auditLogQueries,
 	getDb,
@@ -216,13 +217,14 @@ membersRouter.post("/:projectId/members", async (c: Context) => {
 		try {
 			await enqueueEmail({
 				to: email,
-				templateSlug: "project-invite",
+				templateSlug: "team-invite",
 				variables: {
-					projectName: project.name,
+					teamName: project.name,
+					appName: "Nube Auth",
 					inviterName: requestingUser.name || requestingUser.primary_email || "A team member",
 					role,
-					invitationCode: invitation.public_id,
-					expiresInDays: 7,
+					inviteUrl: `${env.ADMIN_DASHBOARD_URL}/login?invite=${invitation.public_id}`,
+					expiresIn: "7 days",
 				},
 			});
 

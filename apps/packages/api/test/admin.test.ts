@@ -1,10 +1,10 @@
 import { createId, ProjectOverviewResponseSchema } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { app_users, apps, audit_logs, licenses, plans, sessions } from "#runtime/schema.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, client } from "./gateway-helpers.ts";
-import { db } from "./helpers.ts";
+import { db, mockEmailApi, uniqueEmail } from "./helpers.ts";
 
 describe("admin routes through the gateway", () => {
 	it("an admin creates a project and an app, lists them and sees themselves as owner", async () => {
@@ -152,6 +152,32 @@ describe("admin routes through the gateway", () => {
 		expect((await member.read(`/v1/admin/projects/${projectId}/overview`)).status).toBe(200);
 		expect((await member.write("PATCH", `/v1/admin/projects/${projectId}`, { name: "Renamed" })).status).toBe(403);
 		expect((await member.write("POST", `/v1/admin/projects/${projectId}/apps`, { name: "Nope" })).status).toBe(403);
+	});
+
+	it("emails a new teammate a link that carries their invitation", async () => {
+		const owner = await adminUser();
+		const projectId = await createProject(owner);
+		const email = uniqueEmail("invited");
+		const api = mockEmailApi();
+		try {
+			const invited = await owner.write("POST", `/v1/admin/projects/${projectId}/members`, {
+				email,
+				role: "admin",
+			});
+			expect(invited.status).toBe(201);
+			const { id } = (await invited.json()) as { id: string };
+
+			await vi.waitFor(() => expect(api.sent.some((mail) => mail.body.to === email)).toBe(true), 5000);
+			const { body } = api.sent.find((mail) => mail.body.to === email)!;
+			expect(body.templateSlug).toBe("team-invite");
+			expect(body.variables).toMatchObject({ appName: "Nube Auth", role: "admin", expiresIn: "7 days" });
+			expect(body.variables["teamName"]).toBeTruthy();
+			const link = new URL(body.variables["inviteUrl"]!);
+			expect(link.pathname).toBe("/login");
+			expect(link.searchParams.get("invite")).toBe(id);
+		} finally {
+			api.restore();
+		}
 	});
 
 	it("a regenerated app secret replaces the old one at once", async () => {
