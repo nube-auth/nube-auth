@@ -14,7 +14,6 @@ const userUrl = process.env.VITE_USER_URL || (dev ? "http://localhost:5173" : ho
 const homeUrl = process.env.VITE_HOME_URL || (dev ? "http://localhost:4321" : hosts.site);
 
 export default defineConfig({
-	srcExclude: ["src/**"],
 	title: "Nube Auth",
 	description: "Authentication, session management, and licensing for modern applications",
 
