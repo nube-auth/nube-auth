@@ -163,7 +163,7 @@ recordRoutes.patch("/:webhookId", async (c: Context) => {
 });
 
 /**
- * DELETE /:webhookId — deactivate a webhook endpoint
+ * DELETE /:webhookId — delete a webhook endpoint and its delivery logs
  */
 recordRoutes.delete("/:webhookId", async (c: Context) => {
 	try {
@@ -179,11 +179,11 @@ recordRoutes.delete("/:webhookId", async (c: Context) => {
 		const webhook = await appWebhookQueries.findByPublicId(db, webhookId);
 		if (!webhook || webhook.app_id !== app.id) return c.json({ error: "Webhook not found" }, 404);
 
-		await appWebhookQueries.deactivate(db, webhook.id);
+		await appWebhookQueries.delete(db, webhook.id);
 
-		log.info({ webhookId: webhook.public_id }, "Webhook endpoint deactivated");
+		log.info({ webhookId: webhook.public_id }, "Webhook endpoint deleted");
 
-		return c.json({ message: "Webhook deactivated", webhookId: webhook.public_id });
+		return c.json({ message: "Webhook deleted", webhookId: webhook.public_id });
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Delete webhook error");
 		return c.json({ error: "Failed to delete webhook" }, 500);

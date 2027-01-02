@@ -39,7 +39,7 @@ function hostMatchesPattern(hostname: string, saved: string): boolean {
 	const pattern = saved
 		.trim()
 		.toLowerCase()
-		.replace(/^https?:\/\//, "")
+		.replace(/^[a-z-]+:\/\//, "")
 		.replace(/[:/].*$/, "");
 	if (pattern === "*") return true;
 	if (pattern === hostname) return true;

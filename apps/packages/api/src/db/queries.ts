@@ -2222,7 +2222,11 @@ export const webhookLogQueries = {
 		const conditions = [];
 		if (filters.projectIds) conditions.push(webhookLogsInProjects(filters.projectIds));
 		if (filters.provider) conditions.push(eq(webhook_logs.provider, filters.provider));
-		if (filters.status) conditions.push(eq(webhook_logs.status, filters.status));
+		if (filters.status) {
+			// Refused for its signature is a failure too, and the totals count it as one.
+			const wanted = filters.status === "failed" ? ["failed", "signature_failed"] : [filters.status];
+			conditions.push(inArray(webhook_logs.status, wanted));
+		}
 		if (filters.eventType) conditions.push(eq(webhook_logs.event_type, filters.eventType));
 		if (filters.startDate) conditions.push(gte(webhook_logs.received_at, filters.startDate));
 		if (filters.endDate) conditions.push(lte(webhook_logs.received_at, filters.endDate));
@@ -2576,13 +2580,9 @@ export const appWebhookQueries = {
 		return results[0];
 	},
 
-	async deactivate(db: DbClient, id: number) {
-		const results = await db
-			.update(app_webhooks)
-			.set({ is_active: false, updated_at: new Date() })
-			.where(eq(app_webhooks.id, id))
-			.returning();
-		return results[0];
+	/** Its delivery logs go with it. */
+	async delete(db: DbClient, id: number) {
+		await db.delete(app_webhooks).where(eq(app_webhooks.id, id));
 	},
 };
 

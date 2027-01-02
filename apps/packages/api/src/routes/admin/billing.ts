@@ -411,7 +411,11 @@ billingRouter.get("/purchases", async (c) => {
 		});
 
 		const details = await detailsOf(db, items);
-		const data = items.map((purchase) => formatPurchase(purchase, details.get(purchase.id)));
+		const data = items.map((purchase) => ({
+			...formatPurchase(purchase, details.get(purchase.id)),
+			/** Owners and admins of the project may refund it. */
+			can_refund: purchase.status === "completed" && scope.canWrite(purchase.app_id),
+		}));
 
 		return c.json({
 			data,

@@ -154,6 +154,7 @@ describe("admin catalog routes", () => {
 		expect(((await rotated.json()) as { secret: string }).secret).not.toBe(secret);
 
 		expect((await admin.write("DELETE", `${base}/webhooks/${body.webhook.webhookId}`)).status).toBe(200);
+		expect(await (await admin.read(`${base}/webhooks`)).json()).toMatchObject({ webhooks: [], total: 0 });
 	});
 
 	it("resending a delivery goes only to the chosen endpoint", async () => {
