@@ -7,7 +7,7 @@ You manage plans and prices in the [Admin Dashboard](/dashboards/admin-dashboard
 
 ## Create a Plan
 
-1. Open **App → Licenses & Plans** and click **Create Plan**
+1. Open **Licenses & plans** and click **Add a plan**
 2. Enter a name and a slug, such as `pro`
 3. Add entitlements. These are the plan's features
 4. To give the plan to new users, tick **Default plan**
@@ -25,7 +25,7 @@ Nube Auth stores these values and returns them with the license. Your app applie
 
 ## Add Prices
 
-Open **Prices** on the plan and click **Add Price**:
+Open the menu of the plan and click **Add a price**:
 
 - **Billing type** - recurring (monthly or yearly) or one-time
 - **Amount** - in USD, EUR, GBP, CAD, AUD or INR
@@ -103,8 +103,8 @@ If users can have several subscriptions in your app, cancel each one by its ID f
 
 ## Change a User's Plan
 
-In **App → Users**, choose **Edit license**. This changes only the license in Nube Auth, not what the user pays at Stripe or Dodo.
+Open the person in **Users** and choose **Change plan** in the menu of the license. This changes only the license in Nube Auth, not what the user pays at Stripe or Dodo.
 
 ## One or Several Licenses
 
-By default a user has one license per app, and a new purchase replaces it. With **Allow several licenses per user** in **App Settings → Licensing**, each purchase gets its own license. This can't be turned off once users hold several.
+By default a user has one license per app, and a new purchase replaces it. With **Several licenses per person** in **App settings → Licensing**, each purchase gets its own license. This can't be turned off once users hold several.

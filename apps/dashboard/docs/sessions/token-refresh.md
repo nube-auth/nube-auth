@@ -7,7 +7,7 @@ There is one token per session, and no refresh token. Your app never has to rene
 
 ## How Long a Session Lasts
 
-- Each app has a session length, from 1 to 365 days, in **App Settings → Authentication**. The dashboard suggests 30 for a new app.
+- Each app has a session length, from 1 to 365 days, in **App settings → Sign-in**. The dashboard suggests 30 for a new app.
 - Using a session extends it.
 - A sign-in by email ends after 7 days.
 

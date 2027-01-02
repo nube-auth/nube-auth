@@ -16,7 +16,7 @@ Sign-in works the same everywhere: send the browser to Nube Auth, get a one-time
 
 1. Create a project and an app in the [Admin Dashboard](https://manage.nubeauth.com)
 2. Add your callback address to the app's **Redirect URIs**
-3. Copy the **App ID** from the **API Keys** page. For a server, copy the **Client Secret** too
+3. Copy the **App ID** from the **API keys** page. For a server, copy the **Client Secret** too
 
 ```bash
 npm install @nube-auth/client
@@ -97,7 +97,7 @@ app.post('/logout', async (req, res) => {
 
 ## In the Browser
 
-First add your site to **CORS Origins** in **App Settings → Authentication**.
+First add your site to **CORS origins** in **App settings → Sign-in**.
 
 The [Quick Start](/getting-started/quickstart) shows sign-in and the callback. After that, every request needs `?app=` in its address. Of the SDK's calls only `exchangeCode()` adds it, so use `fetch` for the rest:
 
@@ -181,7 +181,7 @@ Keep the token in the system's keychain. Apps in other languages can call the [R
 
 ## Webhooks
 
-To hear about new users, licenses and payments, add an endpoint in **App → Webhooks**. See [how to check the signature](/licensing/overview#webhooks).
+To hear about new users, licenses and payments, add an endpoint on the app's **Webhooks** page. See [how to check the signature](/licensing/overview#webhooks).
 
 ## Common Problems
 
@@ -191,7 +191,7 @@ Add the exact callback address to the app's **Redirect URIs**. Scheme, host and 
 
 ### The browser blocks a request (CORS)
 
-Add `?app=APP0...` to the address, and your site to **CORS Origins**, with the scheme and port: `http://localhost:3000`.
+Add `?app=APP0...` to the address, and your site to **CORS origins**, with the scheme and port: `http://localhost:3000`.
 
 ### `invalid_or_expired_code`
 

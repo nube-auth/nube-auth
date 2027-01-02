@@ -7,7 +7,7 @@ description: Install the Nube Auth SDK
 
 1. Sign in at [manage.nubeauth.com](https://manage.nubeauth.com)
 2. Create a project and add an app
-3. Copy the App ID from the app's **API Keys** page
+3. Copy the App ID from the app's **API keys** page
 
 ## TypeScript and JavaScript
 

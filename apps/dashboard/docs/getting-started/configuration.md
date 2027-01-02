@@ -30,18 +30,18 @@ Two more options are for your backend only:
 | `appSecret` | The app's client secret | `client.appCatalog` |
 | `s2sToken` | The app's service token | `client.users.provision()` |
 
-Both are on the app's **API Keys** page. Never use them in a browser.
+Both are on the app's **API keys** page. Never use them in a browser.
 
 ## App Settings
 
-These are in **App Settings → Authentication**:
+These are in **App settings → Sign-in**:
 
 | Setting | What it does |
 |---------|--------------|
 | **Session length** | From 1 to 365 days. A session that is used lasts longer |
 | **Redirect URIs** | Where users may be sent after sign-in. Scheme, host and path must match exactly |
-| **Allowed Hosts** | Optional. Host names without a port, such as `yourapp.com`. When set, requests from other sites are refused |
-| **CORS Origins** | Sites whose pages may call the API, such as `https://yourapp.com` |
+| **Allowed hosts** | Optional. Host names without a port, such as `yourapp.com`. When set, requests from other sites are refused |
+| **CORS origins** | Sites whose pages may call the API, such as `https://yourapp.com` |
 
 ## Self-Hosting
 

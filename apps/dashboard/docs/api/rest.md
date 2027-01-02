@@ -28,7 +28,7 @@ curl https://api.nubeauth.com/v1/app/APP0.../plans \
 
 ### Calls From a Browser
 
-Add the app's ID to the address, and list your site under **CORS Origins** in the app's settings. Without it, the browser blocks the answer:
+Add the app's ID to the address, and list your site under **CORS origins** in the app's settings. Without it, the browser blocks the answer:
 
 ```
 https://api.nubeauth.com/v1/me?app=APP0...

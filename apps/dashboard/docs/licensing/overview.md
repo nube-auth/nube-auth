@@ -64,7 +64,7 @@ interface License {
 
 A user gets a license the first time they sign in to your app when both of these are true:
 
-- **Licensing & payments** is on in **App Settings → Licensing**
+- **Licensing and payments** is on in **App settings → Licensing**
 - One of the app's plans is marked as the default plan
 
 ## Gating Features in React
@@ -89,7 +89,7 @@ Check the license on your backend too before you return paid data.
 
 ## Webhooks
 
-Add an endpoint in **App → Webhooks** to hear about license changes. Check the signature against the raw body:
+Add an endpoint on the app's **Webhooks** page to hear about license changes. Check the signature against the raw body:
 
 ```typescript
 import express from 'express';
