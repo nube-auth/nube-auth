@@ -13,12 +13,15 @@ import {
 	Label,
 } from "@nube-auth/components";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { fetchAPI } from "../hooks/api";
 import { ME_KEY, queryClient } from "../lib/session";
 import { answerWith } from "../lib/two-factor";
 import { CopyButton } from "./Page";
 import { PageLoader } from "./PageLoader";
+
+/** Drawn here in the browser: the key in it must not reach another site. */
+const QrCode = lazy(() => import("qrcode.react").then((module) => ({ default: module.QRCodeSVG })));
 
 const PATH = "/v1/admin/me/two-factor";
 const post = <T,>(action: string, body?: object) =>
@@ -59,17 +62,18 @@ function CodeForm({
 	const check = useMutation({ mutationFn: onCode, onError: () => setCode("") });
 	return (
 		<Dialog open onOpenChange={(open) => !open && onCancel()}>
-			<DialogPopup>
+			<DialogPopup className="flex max-h-[calc(100dvh-2rem)] flex-col">
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>
 				</DialogHeader>
 				<form
+					className="flex min-h-0 flex-col"
 					onSubmit={(event: FormEvent) => {
 						event.preventDefault();
 						check.mutate(code.replace(/\s/g, ""));
 					}}
 				>
-					<DialogBody className="space-y-5">
+					<DialogBody className="min-h-0 space-y-5 overflow-y-auto">
 						<DialogDescription>{text}</DialogDescription>
 						{children}
 						<Field>
@@ -79,7 +83,8 @@ function CodeForm({
 								autoComplete="one-time-code"
 								autoCapitalize="none"
 								spellCheck={false}
-								autoFocus
+								// With steps before it, people start at those.
+								autoFocus={!children}
 								required
 								maxLength={40}
 								className="font-mono"
@@ -177,18 +182,30 @@ export function SetUpTwoFactor({ onDone }: { onDone: (ok: boolean) => void }) {
 			onCancel={() => onDone(false)}
 		>
 			<div className="space-y-2">
-				<h3 className="text-sm font-medium">1. Add this key to your app</h3>
+				<h3 className="text-sm font-medium">1. Scan this with your app</h3>
 				{key.data ? (
 					<>
+						<div className="mx-auto size-44 overflow-hidden rounded">
+							<Suspense>
+								<QrCode
+									value={key.data.uri}
+									title="QR code with the key for your authenticator app"
+									marginSize={4}
+									className="size-full"
+								/>
+							</Suspense>
+						</div>
+						<p className="text-sm text-muted">
+							Cannot scan it? Type this key in, or{" "}
+							<a href={key.data.uri} className="font-medium text-primary underline">
+								open it in an app on this device
+							</a>
+							.
+						</p>
 						<code className="block rounded bg-(--surface-secondary) p-3 font-mono text-sm break-all">
 							{key.data.secret.match(/.{4}/g)?.join(" ")}
 						</code>
-						<div className="flex flex-wrap items-center gap-3">
-							<CopyButton value={key.data.secret} label="Copy key" />
-							<a href={key.data.uri} className="text-sm font-medium text-primary underline">
-								Open in an app on this device
-							</a>
-						</div>
+						<CopyButton value={key.data.secret} label="Copy key" />
 					</>
 				) : key.error ? (
 					<Alert variant="danger" role="alert">

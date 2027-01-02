@@ -213,7 +213,7 @@ one the provider uses. Correct the secret, then send the event again from the pr
 The dashboard asks for a code from an authenticator app before it shows a secret, makes a refund, or changes a payment provider or redirect URI. You do not need a code to sign in.
 
 1. Open **Profile** in your account menu, and click **Turn on**
-2. Add the key to an app such as Google Authenticator, 1Password or Apple Passwords
+2. Scan the QR code with an app such as Google Authenticator, 1Password or Apple Passwords, or type in the key below it
 3. Enter the code the app shows
 4. Save the recovery codes. Each one works once in place of a code, and you cannot see them again
 
