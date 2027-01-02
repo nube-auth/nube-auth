@@ -1,0 +1,43 @@
+apps/dashboard/page-tests/tsconfig.json
+  s_2bbd77f4d930f6::t_abd219c576f5ee 1-14
+apps/dashboard/page-tests/seed.ts
+  s_2bbd77f4d930f6::t_7df224959df4a6 1-11,13-175
+  s_2bbd77f4d930f6::t_22dbe00605106f 12
+apps/dashboard/page-tests/dashboards.spec.ts
+  s_2bbd77f4d930f6::t_abd219c576f5ee 1-31
+CONTRIBUTING.md
+  s_2bbd77f4d930f6::t_6126c0d0588f4f 104-117
+package.json
+  s_2bbd77f4d930f6::t_67f2f0a04d071d 19
+.gitignore
+  s_2bbd77f4d930f6::t_67f2f0a04d071d 26-28
+apps/dashboard/page-tests/check-page.ts
+  s_2bbd77f4d930f6::t_abd219c576f5ee 1-27,30-32
+  s_2bbd77f4d930f6::t_22dbe00605106f 28-29
+apps/dashboard/page-tests/sites.spec.ts
+  s_2bbd77f4d930f6::t_abd219c576f5ee 1-33
+apps/dashboard/page-tests/playwright.config.ts
+  s_2bbd77f4d930f6::t_abd219c576f5ee 1-30
+apps/dashboard/page-tests/package.json
+  s_2bbd77f4d930f6::t_317f4372a4bcfd 1-16
+.github/workflows/build-verify.yml
+  s_2bbd77f4d930f6::t_67f2f0a04d071d 92-108
+pnpm-lock.yaml
+  s_2bbd77f4d930f6::t_5487c9aa40c2a4 503-520,970-975,2204-2208,3409-3412,4288-4297,5295-5299,6136-6139,7142-7143,7931-7936
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e8be46230ad84b27d463e0512f78b0beac22e223",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
