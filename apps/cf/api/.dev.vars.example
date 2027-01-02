@@ -6,6 +6,7 @@ OTP_PEPPER=dev-otp-pepper-change-me
 # Signs session cookies.
 SESSION_SECRET=dev-session-secret-change-me
 # OAuth apps whose callback is http://localhost:8787/v1/auth/callback/<provider>.
+# The dashboards sign in with Google. The API starts with any text here, but nobody can sign in to them.
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GITHUB_CLIENT_ID=

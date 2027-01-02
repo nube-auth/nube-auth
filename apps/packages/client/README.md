@@ -2,6 +2,9 @@
 
 TypeScript/JavaScript client for the [Nube Auth](https://nubeauth.com) API.
 
+This page lists what the client can do. The [Integration Guide](https://docs.nubeauth.com/integration/quickstart) shows
+how to build sign-in for websites, React, native apps and browser extensions.
+
 ## Installation
 
 ```bash
@@ -18,6 +21,7 @@ import { NubeAuthClient } from '@nube-auth/client';
 const client = new NubeAuthClient({
   gatewayUrl: 'https://api.nubeauth.com',
   appId: 'APP0abc123',
+  sessionToken, // from the sign-in below
 });
 
 const user = await client.me.get();
@@ -28,13 +32,14 @@ const { hasActivePlan } = await client.subscription.getDetails();
 
 - [Configuration](#configuration)
 - [Authentication](#authentication)
-- [App OAuth flow](#app-oauth-flow-native-apps--clis)
+- [Sign-in flow](#sign-in-flow)
 - [User profile](#user-profile)
 - [Sessions](#sessions)
 - [License](#license)
 - [Subscription](#subscription)
 - [App catalog](#app-catalog-server-side)
 - [Payment](#payment)
+- [Create users](#create-users-server-side)
 - [Webhooks](#webhooks)
 - [Error handling](#error-handling)
 
@@ -50,21 +55,25 @@ const client = new NubeAuthClient({
   // Required for license, subscription, and payment APIs
   appId: 'APP0abc123',
 
-  // Web apps: leave undefined — the browser sends cookies automatically.
-  // Native apps / CLIs: set after exchanging the OAuth code (see App OAuth below).
+  // The signed-in user's token, from exchangeCode(). Leave it out only on the same
+  // parent domain as Nube Auth itself, where the browser sends its cookie.
   sessionToken: undefined,
 
   // Server-side apps: your app's client secret (shown once in the dashboard).
   // Enables appCatalog API calls. Never expose in browser code.
   appSecret: process.env.NUBE_APP_SECRET,
 
-  // Service-to-service calls from your own backend.
+  // Your app's service token, for users.provision() on your backend.
   s2sToken: process.env.NUBE_S2S_TOKEN,
 
   // Called when any authenticated request gets a 401 response.
   onSessionExpired: () => { window.location.href = '/login'; },
 });
 ```
+
+**In a browser on your own domain**, only `exchangeCode()` works for now: the other calls don't name your app, so the
+browser blocks them. Call them from your backend, or use `fetch` as
+[the guide shows](https://docs.nubeauth.com/integration/quickstart#in-the-browser).
 
 ---
 
@@ -74,21 +83,25 @@ const client = new NubeAuthClient({
 // Check whether a session exists
 const { loggedIn, user } = await client.auth.checkStatus();
 
-// Invalidate the current session (clears cookie or Bearer token)
+// End the dashboard session kept in the browser's cookie
 await client.auth.logout();
 ```
 
+Both read the cookie of the Nube Auth dashboards. To sign a user out of your app, end their session with
+`client.sessions.delete(id)`.
+
 ---
 
-## App OAuth flow (native apps / CLIs)
+## Sign-in flow
 
-For desktop apps, CLI tools, and browser extensions that cannot use cookies.
+The same for websites, native apps, command line tools and browser extensions. Add the `returnTo` address to the app's
+**Redirect URIs** first.
 
 ```typescript
 // 1. Build the OAuth URL with PKCE
 const { url, codeVerifier } = await client.app.buildOAuthUrl({
   returnTo: 'myapp://auth',          // custom URL scheme or HTTPS callback
-  priceId: 'PRICE0abc123',           // optional: trigger checkout after login
+  priceId: 'PRC0abc123',             // optional: go to checkout after sign-in
   deviceId: hardwareUuid,            // optional: stable device identifier
 });
 
@@ -96,9 +109,10 @@ const { url, codeVerifier } = await client.app.buildOAuthUrl({
 await secureStorage.set('pkce_verifier', codeVerifier);
 openBrowser(url);
 
-// 2. After redirect, exchange the one-time code for a session token
-const codeVerifier = await secureStorage.get('pkce_verifier');
-const { sessionToken, userId } = await client.app.exchangeCode(code, { codeVerifier });
+// 2. After the redirect, exchange the one-time code for a session token.
+//    The code works once and lasts 60 seconds (30 minutes after a checkout).
+const savedVerifier = await secureStorage.get('pkce_verifier');
+const { sessionToken, userId } = await client.app.exchangeCode(code, { codeVerifier: savedVerifier });
 
 // 3. Create a new client with the session token for all subsequent calls
 const authedClient = new NubeAuthClient({
@@ -117,8 +131,8 @@ const authedClient = new NubeAuthClient({
 const user = await client.me.get();
 // { id, email, name, createdAt, avatar_url, emailVerified }
 
-// Update name or avatar
-const updated = await client.me.update({ name: 'Alice', avatar_url: 'https://...' });
+// Change the name
+const updated = await client.me.update({ name: 'Alice' });
 ```
 
 ---
@@ -144,12 +158,13 @@ await client.sessions.deleteAll();
 Requires `appId` in the client config.
 
 ```typescript
-// Boolean gate — never throws
+// True or false, and never throws: a failed request counts as no license
 const active = await client.license.isActive();
 
 // Full license object
 const license = await client.license.getDetails();
-// { public_id, app_id, plan, status, valid_from, valid_until, entitlements }
+// { licenseId, appId, status, source, maxActivations, validFrom, validUntil, plan }
+// plan: { planId, slug, name, features }, or null. Times are Unix seconds.
 ```
 
 ---
@@ -196,8 +211,8 @@ Call this from your **server** (Next.js Server Action, Express route, etc.) — 
 
 ```typescript
 const session = await client.payment.createCheckout({
-  priceId: 'PRICE0abc123',           // from appCatalog.getPrices()
-  userId: 'USER0def456',             // authenticated user's public ID
+  priceId: 'PRC0abc123',             // from appCatalog.getPrices()
+  userId: 'USR0def456',              // must be the user the session token belongs to
   customerEmail: 'alice@example.com',
   successUrl: 'https://myapp.com/billing/success',
   cancelUrl: 'https://myapp.com/billing',
@@ -212,12 +227,12 @@ redirect(session.checkoutUrl);
 
 ### Validate a promo code
 
-Safe to call from the browser — no authentication required. Use it to show a live discount preview.
+Needs no session. Use it to show the discount before checkout.
 
 ```typescript
 const result = await client.payment.validatePromoCode({
   code: promoInput,
-  priceId: 'PRICE0abc123',
+  priceId: 'PRC0abc123',
 });
 
 if (result.valid) {
@@ -227,6 +242,17 @@ if (result.valid) {
   console.log(`Invalid: ${result.reason}`);
   // reason: 'code_not_found' | 'promotion_expired' | 'plan_not_eligible' | ...
 }
+```
+
+---
+
+## Create users (server-side)
+
+Requires `s2sToken`. Returns the existing user when the email is already known.
+
+```typescript
+const { data } = await client.users.provision({ email: 'alice@example.com', name: 'Alice' });
+// data.userId
 ```
 
 ---
@@ -273,40 +299,40 @@ export async function POST(req: Request) {
 
 ### Event types
 
-Use `WebhookEnvelope<E>` to type incoming payloads. The generic narrows `data` automatically.
+`WebhookEnvelope<E>` is the type of one event. List them all, and a `switch` gives `data` the right type:
 
 ```typescript
-import type { WebhookEnvelope } from '@nube-auth/client';
+import type { WebhookEnvelope, WebhookEventName } from '@nube-auth/client';
 
-function handleWebhook(envelope: WebhookEnvelope) {
+type AnyWebhook = { [E in WebhookEventName]: WebhookEnvelope<E> }[WebhookEventName];
+
+function handleWebhook(envelope: AnyWebhook) {
   switch (envelope.event) {
     case 'license.upgraded':
-      // envelope.data is WebhookLicenseUpgradedData
       console.log(envelope.data.fromPlan, '→', envelope.data.toPlan);
       break;
     case 'user.registered':
-      // envelope.data is WebhookUserRegisteredData
       console.log('New user:', envelope.data.email);
       break;
   }
 }
 
-// Or type a handler for a single event
-type Handler<E extends WebhookEventName> = (e: WebhookEnvelope<E>) => void;
-const onCanceled: Handler<'license.canceled'> = (e) => {
-  console.log('Ends at:', e.data.endsAt);
+// Or a handler for one event
+const onCanceled = (envelope: WebhookEnvelope<'license.canceled'>) => {
+  console.log('Ends at:', envelope.data.endsAt);
 };
 ```
 
-**All 21 supported events:**
+**Events sent today:**
 
-| Category | Events |
-|----------|--------|
-| User | `user.registered` `user.updated` `user.deleted` |
-| Session | `session.created` `session.revoked` `session.expired` `session.all_revoked` |
-| License | `license.created` `license.upgraded` `license.downgraded` `license.canceled` `license.expired` `license.renewed` `license.reactivated` `license.trial_started` `license.trial_ended` |
+| Group | Events |
+|-------|--------|
+| User | `user.registered` `oauth.connected` `session.created` (sign-ins with Google and GitHub) |
+| License | `license.created` `license.renewed` `license.upgraded` `license.downgraded` `license.canceled` `license.reactivated` `license.expired` `license.refunded` |
+| Subscription | `subscription.created` `subscription.renewed` `subscription.canceled` `subscription.resumed` `subscription.payment_failed` `subscription.refunded` |
 | Plan | `plan.created` `plan.updated` `plan.deleted` |
-| OAuth | `oauth.connected` `oauth.disconnected` |
+
+`WebhookEventName` has more names, which are not sent yet.
 
 ---
 

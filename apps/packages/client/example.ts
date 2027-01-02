@@ -139,10 +139,10 @@ async function exampleLicense() {
 
 	if (active) {
 		const license = await webClient.license.getDetails();
-		console.log("Plan:", license.plan);
+		console.log("Plan:", license.plan?.name);
 		console.log("Status:", license.status);
-		console.log("Valid until:", license.valid_until ? new Date(license.valid_until * 1000) : "lifetime");
-		console.log("Entitlements:", license.entitlements);
+		console.log("Valid until:", license.validUntil ? new Date(license.validUntil * 1000) : "lifetime");
+		console.log("Features:", license.plan?.features);
 	}
 }
 

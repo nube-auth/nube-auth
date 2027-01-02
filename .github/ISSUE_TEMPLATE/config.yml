@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/nube-auth/nube-auth/security/advisories/new
+    about: Please report security problems privately, not in an issue.
+  - name: Documentation
+    url: https://docs.nubeauth.com
+    about: Setup, the SDK, the REST API and self-hosting.

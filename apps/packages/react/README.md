@@ -1,6 +1,6 @@
 # @nube-auth/react
 
-React hooks and components for Nube Auth authentication and user management.
+React hooks for [Nube Auth](https://nubeauth.com): the current user, their license, subscription, sessions and checkout.
 
 ## Installation
 
@@ -10,56 +10,38 @@ pnpm add @nube-auth/react
 
 ## Setup
 
-Wrap your app with `NubeAuthProvider`:
+Wrap your app with `NubeAuthProvider`. Create `config` outside the component, or a new client is made on every render:
 
 ```tsx
 import { NubeAuthProvider } from '@nube-auth/react';
 
+const config = {
+  gatewayUrl: 'https://api.example.com',
+  appId: 'APP0abc123',
+  sessionToken: sessionStorage.getItem('session_token') ?? undefined,
+};
+
 function App() {
   return (
-    <NubeAuthProvider
-      config={{
-        gatewayUrl: 'https://api.nubeauth.com'
-      }}
-    >
+    <NubeAuthProvider config={config}>
       <YourApp />
     </NubeAuthProvider>
   );
 }
 ```
 
+The [Integration Guide](https://docs.nubeauth.com/integration/quickstart) shows how to sign a user in and get the
+session token.
+
+**The hooks work only when your site and the API share a parent domain**, such as `app.example.com` and
+`api.example.com` in your own installation. On another domain the browser blocks their requests for now; use `fetch` as
+[the guide shows](https://docs.nubeauth.com/integration/quickstart#in-the-browser).
+
 ## Hooks
-
-### useAuth
-
-Check authentication status and logout:
-
-```tsx
-import { useAuth } from '@nube-auth/react';
-
-function Header() {
-  const { isAuthenticated, user, logout, isLoading } = useAuth();
-
-  if (isLoading) return <div>Loading...</div>;
-
-  return (
-    <div>
-      {isAuthenticated ? (
-        <>
-          <span>Hello, {user?.name}</span>
-          <button onClick={() => logout()}>Logout</button>
-        </>
-      ) : (
-        <a href="/login">Login</a>
-      )}
-    </div>
-  );
-}
-```
 
 ### useMe
 
-Get and update current user profile:
+Get and update the current user:
 
 ```tsx
 import { useMe } from '@nube-auth/react';
@@ -69,15 +51,11 @@ function Profile() {
 
   if (isLoading) return <div>Loading...</div>;
 
-  const handleUpdate = () => {
-    update({ name: 'New Name' });
-  };
-
   return (
     <div>
       <h1>{user?.name}</h1>
-      <p>{user?.primary_email}</p>
-      <button onClick={handleUpdate} disabled={isUpdating}>
+      <p>{user?.email}</p>
+      <button onClick={() => update({ name: 'New Name' })} disabled={isUpdating}>
         Update Name
       </button>
     </div>
@@ -85,9 +63,76 @@ function Profile() {
 }
 ```
 
+### useLicense and useSubscription
+
+Read the user's license and subscription. `useLicense` needs `appId` in the config:
+
+```tsx
+import { useLicense, useSubscription } from '@nube-auth/react';
+
+function Plan() {
+  const { license, isActive } = useLicense();
+  const { subscription, cancel, resume } = useSubscription();
+
+  if (!isActive) return <a href="/pricing">Choose a plan</a>;
+
+  return (
+    <div>
+      <p>{license?.plan?.name}</p>
+      {subscription?.periodEnd && <p>Paid until {new Date(subscription.periodEnd).toLocaleDateString()}</p>}
+      <button onClick={() => cancel('Too expensive')}>Cancel</button>
+      <button onClick={() => resume()}>Resume</button>
+    </div>
+  );
+}
+```
+
+### useCheckout
+
+Start a checkout, with an optional promo code:
+
+```tsx
+import { useCheckout, useMe } from '@nube-auth/react';
+
+function BuyButton({ priceId }: { priceId: string }) {
+  const { user } = useMe();
+  const { checkout, isLoading, checkoutError } = useCheckout({
+    onSuccess: (session) => {
+      window.location.href = session.checkoutUrl;
+    },
+  });
+
+  if (!user) return null;
+
+  return (
+    <>
+      <button
+        disabled={isLoading}
+        onClick={() =>
+          checkout({
+            priceId,
+            userId: user.id,
+            customerEmail: user.email,
+            successUrl: 'https://app.example.com/billing/success',
+            cancelUrl: 'https://app.example.com/billing',
+            promoCode: 'LAUNCH50', // optional
+          })
+        }
+      >
+        Buy
+      </button>
+      {checkoutError && <p>{checkoutError.message}</p>}
+    </>
+  );
+}
+```
+
+A promo code that cannot be used is skipped. With `promoCodeBehavior: 'strict'` the checkout stops with a
+`PromoCodeError` instead. `validatePromo` checks a code without starting a checkout.
+
 ### useSessions
 
-Manage user sessions:
+List and end the user's sessions:
 
 ```tsx
 import { useSessions } from '@nube-auth/react';
@@ -99,20 +144,24 @@ function Sessions() {
 
   return (
     <div>
-      <h2>Active Sessions</h2>
-      <button onClick={() => deleteAll()}>Revoke All Sessions</button>
+      <button onClick={() => deleteAll()}>End All Sessions</button>
       {sessions.map((session) => (
-        <div key={session.public_id}>
-          <p>Created: {new Date(session.created_at * 1000).toLocaleDateString()}</p>
-          <button onClick={() => deleteSession(session.public_id)}>
-            Revoke
-          </button>
+        <div key={session.id}>
+          <p>
+            {session.userAgent} {session.isCurrent && '(this one)'}
+          </p>
+          <button onClick={() => deleteSession(session.id)}>End</button>
         </div>
       ))}
     </div>
   );
 }
 ```
+
+### useAuth
+
+`useAuth` reads the cookie of the Nube Auth dashboards, so it is not for your app. Use `useMe` to see if someone is
+signed in.
 
 ## Custom Query Client
 
@@ -133,7 +182,7 @@ const queryClient = new QueryClient({
 function App() {
   return (
     <NubeAuthProvider
-      config={{ gatewayUrl: 'https://api.nubeauth.com' }}
+      config={config}
       queryClient={queryClient}
     >
       <YourApp />
@@ -141,95 +190,3 @@ function App() {
   );
 }
 ```
-
-## Backend Usage
-
-For backend/SSR usage with S2S token:
-
-```tsx
-import { NubeAuthProvider } from '@nube-auth/react';
-
-function App() {
-  return (
-    <NubeAuthProvider
-      config={{
-        gatewayUrl: process.env.GATEWAY_URL,
-        s2sToken: process.env.X_NUBE_AUTH_SERVICE_TOKEN
-      }}
-    >
-      <YourApp />
-    </NubeAuthProvider>
-  );
-}
-```
-
-## Brand Logos
-
-Centralized brand logo components for consistent branding across all dashboards:
-
-```tsx
-import {
-  GoogleLogo,
-  GitHubLogo,
-  StripeLogo,
-  NextJsLogo,
-  ReactLogo,
-  JavaScriptLogo,
-  FlutterLogo,
-  NodeJsLogo,
-  TailwindLogo,
-} from '@nube-auth/react';
-
-function LoginButtons() {
-  return (
-    <div className="flex gap-4">
-      <button className="flex items-center gap-2">
-        <GoogleLogo className="w-5 h-5" />
-        Sign in with Google
-      </button>
-      <button className="flex items-center gap-2">
-        <GitHubLogo className="w-5 h-5" />
-        Sign in with GitHub
-      </button>
-    </div>
-  );
-}
-
-function PaymentProviders() {
-  return (
-    <div>
-      <div className="flex items-center gap-2">
-        <StripeLogo className="w-6 h-6" />
-        <span>Stripe</span>
-      </div>
-    </div>
-  );
-}
-
-function IntegrationShowcase() {
-  return (
-    <div className="grid grid-cols-3 gap-4">
-      <div className="flex items-center gap-2">
-        <NextJsLogo className="w-8 h-8" />
-        <span>Next.js</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <ReactLogo className="w-8 h-8" />
-        <span>React</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <FlutterLogo className="w-8 h-8" />
-        <span>Flutter</span>
-      </div>
-    </div>
-  );
-}
-```
-
-### Available Logos
-
-- **OAuth Providers**: `GoogleLogo`, `GitHubLogo`
-- **Payment Providers**: `StripeLogo`
-- **Framework SDKs**: `NextJsLogo`, `ReactLogo`, `JavaScriptLogo`, `FlutterLogo`, `NodeJsLogo`, `TailwindLogo`
-
-All logo components accept a `className` prop for sizing and styling.
