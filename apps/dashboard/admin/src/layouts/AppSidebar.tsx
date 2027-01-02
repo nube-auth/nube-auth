@@ -158,7 +158,7 @@ function Switcher({ projectId, appId }: { projectId: string; appId?: string }) {
 				size="compact"
 				className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto"
 			>
-				{appId && <AppChoices projectId={projectId} projectName={project?.name} />}
+				<AppChoices projectId={projectId} projectName={project?.name} />
 				<ProjectChoices />
 			</MenuPopup>
 		</Menu>
@@ -172,6 +172,7 @@ function AppChoices({ projectId, projectName }: { projectId: string; projectName
 		<MenuGroup>
 			<MenuGroupLabel>Apps in {projectName ?? "this project"}</MenuGroupLabel>
 			{isPending && <Spinner className="mx-auto my-2" />}
+			{apps?.length === 0 && <p className="px-3 py-1.5 text-sm text-muted">No apps yet</p>}
 			{apps?.map((app) => (
 				<MenuItem key={app.id} render={<Link to={`/projects/${projectId}/apps/${app.id}`} />}>
 					<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={16} />
