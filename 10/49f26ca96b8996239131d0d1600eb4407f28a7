@@ -1,0 +1,21 @@
+pnpm-workspace.yaml
+  s_2bbd77f4d930f6::t_2ea124b9420618 42
+pnpm-lock.yaml
+  s_2bbd77f4d930f6::t_a5305e7e628854 238,4980-4981,5455,6711,6729,7637,7653,8676
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1049f26ca96b8996239131d0d1600eb4407f28a7",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "unknown"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
