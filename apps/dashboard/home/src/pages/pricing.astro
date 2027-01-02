@@ -3,14 +3,14 @@ import config from '../config';
 import Page from '../layouts/Page.astro';
 ---
 
-<Page title="Pricing - NubeAuth" description="NubeAuth is free during beta. You set the plans and prices for your own apps.">
+<Page title="Pricing - Nube Auth" description="Nube Auth is free during beta. You set the plans and prices for your own apps.">
   <h1>Free while in beta</h1>
-  <p class="page-lede">The admin console, the user portal and the API cost nothing during the beta.</p>
-  <p class="actions"><a href={config.adminLoginUrl} class="btn btn-solid">Open the admin console</a></p>
+  <p class="page-lede">The admin, the user pages and the API cost nothing during the beta.</p>
+  <p class="actions"><a href={config.adminLoginUrl} class="btn btn-solid">Open the admin</a></p>
 
   <h2>What you charge is up to you</h2>
   <p>
-    Plans and prices belong to your apps. You set them in the admin console, and your users pay you directly through your
+    Plans and prices belong to your apps. You set them in the admin, and your users pay you directly through your
     own Stripe or Dodo account.
   </p>
   <p><a href={`${config.docsUrl}/licensing/plans`}>How plans and prices work</a></p>

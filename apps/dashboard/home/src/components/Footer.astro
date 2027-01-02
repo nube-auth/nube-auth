@@ -7,13 +7,13 @@ const year = new Date().getFullYear();
 <footer class="footer">
   <div class="wrap">
     <div class="columns">
-      <p class="about">NubeAuth is sign-in, sessions and licensing for the apps you ship.</p>
+      <p class="about">Nube Auth is sign-in, licenses and payments for the apps you ship.</p>
 
       <div>
         <h2>Product</h2>
         <ul>
-          <li><a href={config.adminLoginUrl}>Admin console</a></li>
-          <li><a href={config.userLoginUrl}>User portal</a></li>
+          <li><a href={config.adminLoginUrl}>Admin</a></li>
+          <li><a href={config.userLoginUrl}>Your account</a></li>
           <li><a href="/pricing">Pricing</a></li>
         </ul>
       </div>
@@ -40,7 +40,7 @@ const year = new Date().getFullYear();
     </div>
 
     <div class="last">
-      <span>© {year} NubeAuth</span>
+      <span>© {year} Nube Auth</span>
       <label>
         Theme
         <select id="theme">
@@ -70,8 +70,9 @@ const year = new Date().getFullYear();
 
 <style>
   .footer {
-    padding: 64px 0 32px;
-    font-size: 16px;
+    padding: 48px 0 28px;
+    border-top: 1px solid var(--nube-line);
+    font-size: 15px;
   }
 
   .columns {
@@ -83,13 +84,13 @@ const year = new Date().getFullYear();
   .about {
     margin: 0;
     max-width: 30ch;
-    color: var(--ink-2);
+    color: var(--nube-muted);
   }
 
   h2 {
     margin: 0 0 12px;
-    font-size: 16px;
-    font-weight: 640;
+    font-size: 15px;
+    font-weight: 600;
   }
 
   ul {
@@ -101,12 +102,12 @@ const year = new Date().getFullYear();
   li a {
     display: inline-block;
     padding: 4px 0;
-    color: var(--ink-2);
+    color: var(--nube-muted);
     text-decoration: none;
   }
 
   li a:hover {
-    color: var(--ink);
+    color: var(--nube-foreground);
     text-decoration: underline;
     text-underline-offset: 4px;
   }
@@ -118,17 +119,17 @@ const year = new Date().getFullYear();
     justify-content: space-between;
     gap: 16px;
     margin-top: 56px;
-    color: var(--ink-2);
+    color: var(--nube-muted);
     font-size: 15px;
   }
 
   select {
     margin-left: 8px;
     padding: 6px 10px;
-    border: 1px solid var(--rule);
+    border: 1px solid var(--nube-line);
     border-radius: 6px;
-    background: var(--sheet);
-    color: var(--ink);
+    background: var(--nube-surface);
+    color: var(--nube-foreground);
   }
 
   @media (max-width: 860px) {

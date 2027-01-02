@@ -5,7 +5,7 @@ import config from '../config';
 const steps = [
   {
     title: 'Send them to sign in',
-    body: 'The client builds the address and a secret verifier. Keep the verifier; it proves the reply is yours.',
+    body: 'The client builds the address and a secret verifier. Keep it: it proves the reply is yours.',
     code: `import { NubeAuthClient } from '@nube-auth/client';
 
 const nube = new NubeAuthClient({
@@ -30,7 +30,7 @@ const { sessionToken } = await nube.app.exchangeCode(code, {
   },
   {
     title: 'Ask what they can use',
-    body: 'Check whenever it matters. There is nothing to sync and no payment webhook to write.',
+    body: 'No payment webhook to write, and nothing to keep in sync.',
     code: `const user = new NubeAuthClient({
   gatewayUrl: '${config.gatewayUrl}',
   appId: 'APP0x7k2',
@@ -42,85 +42,141 @@ if (await user.license.isActive()) unlockPro();`,
 ];
 ---
 
-<section id="integrate" class="band">
-  <div class="wrap">
-    <h2 class="display display-2">Three calls, start to finish.</h2>
-    <p class="lede">
-      Before you start, create a project in the <a class="text-link" href={config.adminLoginUrl}>admin console</a>, add your
-      app and list its redirect addresses. There are hooks for React and a guide for{' '}
-      <a class="text-link" href={`${config.docsUrl}/integration/browser-extension`}>browser extensions</a> too.
-    </p>
+<section id="integrate" class="wrap section">
+  <h2 class="section-title">Three steps to add it</h2>
+  <p class="lede">
+    First create a project in the <a class="text-link" href={config.adminLoginUrl}>admin</a>, add your app and list its
+    redirect addresses. There are hooks for React and a guide for <a
+      class="text-link"
+      href={`${config.docsUrl}/integration/browser-extension`}>browser extensions</a> too.
+  </p>
 
-    <ol>
+  <div class="steps">
+    <fieldset>
+      <legend class="sr-only">Choose a step to see its code</legend>
       {steps.map((step, index) => (
-        <li>
-          <div>
-            <h3 class="display display-3">{index + 1}. {step.title}</h3>
-            <p>{step.body}</p>
-          </div>
-          <Code code={step.code} lang="ts" theme="css-variables" />
-        </li>
+        <label>
+          <input type="radio" name="step" value={index + 1} checked={index === 0} />
+          <span class="number">{index + 1}</span>
+          <span><strong>{step.title}</strong><br /><span class="muted">{step.body}</span></span>
+        </label>
       ))}
-    </ol>
+    </fieldset>
+    {steps.map((step, index) => (
+      <div class="code" data-step={index + 1}>
+        <Code code={step.code} lang="ts" theme="css-variables" />
+      </div>
+    ))}
   </div>
 </section>
 
 <style>
-  .band {
-    padding-block: clamp(72px, 9vw, 128px);
-    background: var(--sheet);
-
-    --astro-code-foreground: var(--plate-ink);
-    --astro-code-background: var(--plate);
-    --astro-code-token-keyword: #ff9dbd;
-    --astro-code-token-string: #7fe3d5;
-    --astro-code-token-string-expression: #7fe3d5;
-    --astro-code-token-function: #b9bcff;
-    --astro-code-token-constant: #b9bcff;
-    --astro-code-token-parameter: var(--plate-ink);
-    --astro-code-token-punctuation: var(--plate-dim);
-    --astro-code-token-comment: var(--plate-dim);
-  }
-
   .lede {
-    margin-top: 20px;
-    max-width: 60ch;
+    max-width: 44em;
   }
 
-  ol {
+  .steps {
     display: grid;
-    gap: clamp(32px, 4vw, 48px);
-    margin: clamp(40px, 5vw, 72px) 0 0;
-    padding: 0;
-    list-style: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: start;
+    gap: 18px 40px;
+    margin-top: 40px;
+
+    --astro-code-foreground: var(--nube-code-text);
+    --astro-code-background: var(--nube-code-bg);
+    --astro-code-token-keyword: #9db2ff;
+    --astro-code-token-string: #7fe0b6;
+    --astro-code-token-string-expression: #7fe0b6;
+    --astro-code-token-function: #c6d3ff;
+    --astro-code-token-constant: #c6d3ff;
+    --astro-code-token-parameter: var(--nube-code-text);
+    --astro-code-token-punctuation: #9ba7c2;
+    --astro-code-token-comment: #9ba7c2;
   }
 
-  li {
+  fieldset {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 16px 32px;
-  }
-
-  li p {
-    margin: 10px 0 0;
-    max-width: 38ch;
-    color: var(--ink-2);
-  }
-
-  li :global(pre) {
+    gap: 8px;
     margin: 0;
-    padding: 22px 24px;
-    border-radius: 10px;
-    font: 400 13px / 1.7 var(--mono);
+    padding: 0;
+    border: 0;
   }
 
-  li :global(pre code) {
-    font-size: inherit;
+  label {
+    position: relative;
+    display: flex;
+    gap: 14px;
+    padding: 15px 16px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    font-size: 15px;
+    cursor: pointer;
   }
 
-  @media (max-width: 860px) {
-    li {
+  label:hover {
+    border-color: var(--nube-line);
+  }
+
+  label:has(:checked) {
+    border-color: var(--nube-line);
+    background: var(--nube-surface);
+  }
+
+  label:has(:focus-visible) {
+    outline: 2px solid var(--nube-link);
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  strong {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .number {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--nube-brand-soft);
+    color: var(--nube-on-brand-soft);
+    font-weight: 600;
+  }
+
+  /* Each code block takes the same place. Only the chosen one shows. */
+  .code {
+    display: none;
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .steps:has([value="1"]:checked) [data-step="1"],
+  .steps:has([value="2"]:checked) [data-step="2"],
+  .steps:has([value="3"]:checked) [data-step="3"] {
+    display: block;
+  }
+
+  .code :global(pre) {
+    min-height: 312px;
+    margin: 0;
+    padding: 20px 22px;
+    border: 1px solid var(--nube-line);
+    border-radius: 14px;
+    font: 400 13px / 1.75 var(--mono);
+  }
+
+  @media (max-width: 800px) {
+    .steps {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .code {
+      grid-column: 1;
     }
   }
 </style>

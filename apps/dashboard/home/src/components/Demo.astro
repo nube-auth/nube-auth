@@ -1,0 +1,292 @@
+---
+// One user, and what the app is told about them. Visitors change what happened. The answers are
+// trimmed from the real ones: GET /v1/license/:appId.
+import Icon from './Icon.astro';
+
+const license = (status: string) => `{
+  "status": "${status}",
+  "plan": { "slug": "pro" }
+}`;
+const cases = [
+  { id: 'paid', label: 'She paid', status: 'Active', code: 200, body: license('active'), result: 'Let her in' },
+  { id: 'failed', label: 'Payment failed', status: 'Suspended', code: 200, body: license('suspended'), result: 'Ask her to pay' },
+  { id: 'ended', label: 'You end her session', status: 'Signed out', code: 401, body: `{\n  "error": "Unauthorized"\n}`, result: 'Ask her to sign in' },
+];
+---
+
+<section class="demo" aria-label="Example: one user, and what your app is told">
+  <div class="flow">
+    <div class="card person">
+      <div class="who">
+        <span class="initials" aria-hidden="true">MO</span>
+        <p><strong>Mara Okafor</strong><br /><span class="muted small">mara@example.com</span></p>
+      </div>
+      <dl>
+        <dt>Signed in with</dt>
+        <dd><Icon name="google" /> Google</dd>
+        <dt>Plan</dt>
+        <dd>Pro, $12.00 a month</dd>
+        <dt>Status</dt>
+        <dd>{cases.map((item) => <span class:list={['status', { 'status-bad': item.id !== 'paid' }]} data-case={item.id}>{item.status}</span>)}</dd>
+      </dl>
+    </div>
+
+    <div class="link" aria-hidden="true"><img src="/icon.svg" alt="" width="78" height="78" /></div>
+
+    <div class="card answer" aria-live="polite">
+      {cases.map((item) => (
+        <div data-case={item.id}>
+          <p class="call">
+            <code>GET /v1/license/APP0x7k2</code>
+            <span class:list={['status', { 'status-bad': item.code !== 200 }]}>{item.code}</span>
+          </p>
+          <pre>{item.body}</pre>
+          <p class="result"><Icon name={item.id === 'paid' ? 'check' : 'alert'} /> {item.result}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  <fieldset>
+    <legend class="muted small">Change what happened to Mara, and see what your app is told.</legend>
+    <div class="choices">
+      {cases.map((item, index) => (
+        <label>
+          <input type="radio" name="case" value={item.id} checked={index === 0} />
+          <span>{item.label}</span>
+        </label>
+      ))}
+    </div>
+  </fieldset>
+</section>
+
+<style>
+  .demo {
+    margin-top: clamp(38px, 5vw, 64px);
+  }
+
+  .flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px minmax(0, 1.05fr);
+    align-items: center;
+    text-align: left;
+  }
+
+  .card {
+    padding: 22px;
+    box-shadow: 0 30px 60px -30px var(--glow-strong);
+  }
+
+  p,
+  dl,
+  dd,
+  pre {
+    margin: 0;
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  .initials {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--nube-brand-soft);
+    color: var(--nube-on-brand-soft);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 9px 16px;
+    margin-top: 18px;
+    font-size: 15px;
+  }
+
+  dt {
+    color: var(--nube-muted);
+  }
+
+  dd {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    gap: 7px;
+    text-align: right;
+  }
+
+  .link {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 100%;
+  }
+
+  .link::before {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 1px) 0 auto;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--nube-link) 0 7px, transparent 7px 15px);
+    opacity: 0.75;
+  }
+
+  /* The line stops at Nube Auth when the answer is no. */
+  .demo:not(:has([value="paid"]:checked)) .link::before {
+    right: 50%;
+  }
+
+  .link img {
+    position: relative;
+    border-radius: 20px;
+    box-shadow: 0 0 60px 6px var(--glow-strong);
+  }
+
+  .call,
+  .result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .call code {
+    color: var(--nube-muted);
+    font-size: 13px;
+  }
+
+  pre {
+    min-height: 130px;
+    margin: 12px 0 14px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    border: 1px solid var(--nube-line);
+    border-radius: 12px;
+    background: var(--nube-code-bg);
+    color: var(--nube-code-text);
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .result {
+    justify-content: start;
+    font-weight: 600;
+  }
+
+  [data-case] {
+    display: none;
+  }
+
+  .demo:has([value="paid"]:checked) [data-case="paid"],
+  .demo:has([value="failed"]:checked) [data-case="failed"],
+  .demo:has([value="ended"]:checked) [data-case="ended"] {
+    display: revert;
+  }
+
+  .demo:has([value="paid"]:checked) .status[data-case="paid"],
+  .demo:has([value="failed"]:checked) .status[data-case="failed"],
+  .demo:has([value="ended"]:checked) .status[data-case="ended"] {
+    display: inline-flex;
+  }
+
+  fieldset {
+    margin: 30px 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+
+  .choices {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid var(--nube-line);
+    border-radius: 13px;
+    background: var(--nube-inset);
+  }
+
+  .choices label {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .choices input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .choices span {
+    display: block;
+    padding: 7px 15px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--nube-muted);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .choices input:checked + span {
+    border-color: var(--nube-line);
+    background: var(--nube-surface);
+    color: var(--nube-foreground);
+  }
+
+  .choices input:focus-visible + span {
+    outline: 2px solid var(--nube-link);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .link::before {
+      animation: flow 1s linear infinite;
+    }
+  }
+
+  @keyframes flow {
+    from {
+      background-position: 0 0;
+    }
+
+    to {
+      background-position: 15px 0;
+    }
+  }
+
+  @media (max-width: 800px) {
+    .flow {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .link {
+      height: 130px;
+    }
+
+    .link::before {
+      inset: 0 auto 0 calc(50% - 1px);
+      width: 2px;
+      height: auto;
+      background: repeating-linear-gradient(var(--nube-link) 0 7px, transparent 7px 15px);
+      animation: none;
+    }
+
+    .demo:not(:has([value="paid"]:checked)) .link::before {
+      inset: 0 auto 50% calc(50% - 1px);
+    }
+  }
+</style>

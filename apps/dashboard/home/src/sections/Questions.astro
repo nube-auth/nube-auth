@@ -1,0 +1,80 @@
+---
+import config from '../config';
+
+const questions = [
+  {
+    question: 'Is it free?',
+    answer: 'Yes, while Nube Auth is in beta. The admin, the user pages and the API cost nothing.',
+  },
+  {
+    question: 'Who receives the money?',
+    answer: 'You do. You connect your own Stripe or Dodo Payments account, and your users pay you directly.',
+  },
+  {
+    question: 'Can I run it myself?',
+    answer: 'Yes. The code is open under the MIT license. Run it with Docker Compose, or on Cloudflare Workers.',
+    link: { href: `${config.docsUrl}/self-hosting/docker`, label: 'How to run it yourself' },
+  },
+  {
+    question: 'Does it work with desktop apps and browser extensions?',
+    answer: 'Yes. The docs cover native apps, command-line tools and browser extensions.',
+    link: { href: `${config.docsUrl}/integration/quickstart`, label: 'Integration guide' },
+  },
+];
+---
+
+<section class="wrap section">
+  <h2 class="section-title centered">Questions</h2>
+  <div class="list">
+    {questions.map((item, index) => (
+      <details class="card" open={index === 0}>
+        <summary>{item.question}</summary>
+        <p>{item.answer} {item.link && <a class="text-link" href={item.link.href}>{item.link.label}</a>}</p>
+      </details>
+    ))}
+  </div>
+</section>
+
+<style>
+  .list {
+    display: grid;
+    gap: 10px;
+    max-width: 760px;
+    margin: 36px auto 0;
+  }
+
+  details {
+    border-radius: 14px;
+  }
+
+  summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 17px 20px;
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: "+" / "";
+    color: var(--nube-muted);
+    font-size: 20px;
+    line-height: 1.2;
+  }
+
+  [open] summary::after {
+    content: "–" / "";
+  }
+
+  p {
+    margin: 0;
+    padding: 0 20px 18px;
+    color: var(--nube-muted);
+  }
+</style>

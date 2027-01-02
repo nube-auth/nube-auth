@@ -1,45 +1,40 @@
 @import "tailwindcss";
 @import "@nube-auth/components/styles/tokens.css";
 
-/* ==========================================================================
-   NubeAuth home
-
-   The site is drawn like a credential: cool security paper, passport inks and
-   one engraved seal, on the pass in the hero. Everything else stays quiet.
-   Indigo is the shared dashboard brand colour. tokens.css sets color-scheme
-   from the chosen theme, and light-dark() follows it.
-   ========================================================================== */
-
 :root {
-	--paper: light-dark(#ebf0f3, #13113a);
-	--sheet: light-dark(#ffffff, #1d1a50);
-	--ink: light-dark(#191650, #eeedff);
-	--ink-2: light-dark(#4b4a75, #b9b7e3);
-	--rule: light-dark(#ced7df, #37337a);
-	--indigo: light-dark(#4f46e5, #a5a9ff);
-	--rose: light-dark(#c22f68, #ff8fb4);
-	--teal: light-dark(#0b7a70, #5fdccb);
+	/* The blue light behind the first screen and under the large cards */
+	--glow: light-dark(rgb(47 85 234 / 0.13), rgb(76 112 255 / 0.24));
+	--glow-strong: light-dark(rgb(47 85 234 / 0.4), rgb(76 112 255 / 0.5));
 
-	/* Code and API answers sit on ink in both themes. */
-	--plate: light-dark(#191650, #0c0a2b);
-	--plate-ink: #e4e3ff;
-	--plate-dim: #a19fd6;
-
-	--sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
-	--mono: "Martian Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-	--gutter: clamp(20px, 4vw, 40px);
+	--sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+	--mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+	--gutter: clamp(18px, 4vw, 28px);
+	--radius: 18px;
 }
 
 html {
-	background: var(--paper);
-	scroll-padding-top: 88px;
+	background: var(--nube-canvas);
+	scroll-padding-top: 96px;
 }
 
 body {
+	position: relative;
 	margin: 0;
-	color: var(--ink);
-	font: 400 17px / 1.55 var(--sans);
+	overflow-x: clip;
+	color: var(--nube-foreground);
+	font: 400 16px / 1.55 var(--sans);
 	-webkit-font-smoothing: antialiased;
+}
+
+body::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: -1;
+	height: 900px;
+	background:
+		radial-gradient(760px 430px at 50% 360px, var(--glow), transparent 70%),
+		linear-gradient(light-dark(rgb(47 85 234 / 0.09), rgb(76 112 255 / 0.09)), transparent 60%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -49,47 +44,61 @@ body {
 }
 
 :focus-visible {
-	outline: 3px solid var(--indigo);
+	outline: 2px solid var(--nube-link);
 	outline-offset: 3px;
-	border-radius: 3px;
+	border-radius: 6px;
 }
 
 .wrap {
-	max-width: calc(1200px + 2 * var(--gutter));
+	max-width: calc(1084px + 2 * var(--gutter));
 	margin-inline: auto;
 	padding-inline: var(--gutter);
 }
 
-/* Headlines are the same family as the text, set wide like engraved lettering. */
-.display {
+.section {
+	padding-top: clamp(76px, 9vw, 120px);
+}
+
+.section-title {
 	margin: 0;
-	font-weight: 640;
-	font-stretch: 116%;
-	letter-spacing: -0.028em;
-	line-height: 1.04;
+	font-size: clamp(32px, 4.2vw, 44px);
+	font-weight: 600;
+	letter-spacing: -0.036em;
+	line-height: 1.1;
 	text-wrap: balance;
 }
 
-.display-2 {
-	font-size: clamp(30px, 3.9vw, 50px);
-}
-
-.display-3 {
-	font-size: clamp(22px, 2.3vw, 29px);
-	letter-spacing: -0.02em;
-	line-height: 1.15;
-}
-
 .lede {
-	margin: 0;
-	max-width: 52ch;
-	color: var(--ink-2);
-	font-size: clamp(17px, 1.5vw, 20px);
+	margin: 14px 0 0;
+	max-width: 36em;
+	color: var(--nube-muted);
+	font-size: 18px;
+}
+
+.centered {
+	text-align: center;
+}
+
+.centered .lede {
+	margin-inline: auto;
+}
+
+.card {
+	border: 1px solid var(--nube-line);
+	border-radius: var(--radius);
+	background: var(--nube-surface);
+}
+
+.muted {
+	color: var(--nube-muted);
+}
+
+.small {
+	font-size: 14px;
 }
 
 .text-link {
-	color: var(--indigo);
-	font-weight: 560;
+	color: var(--nube-link);
 	text-decoration: underline;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 3px;
@@ -99,9 +108,9 @@ body {
 	text-decoration-thickness: 2px;
 }
 
-code {
+code,
+pre {
 	font-family: var(--mono);
-	font-size: 0.82em;
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────── */
@@ -109,40 +118,79 @@ code {
 .actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 12px;
+	gap: 10px;
 }
 
 .btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	padding: 14px 22px;
-	border: 1.5px solid var(--ink);
-	border-radius: 6px;
-	color: var(--ink);
-	font-weight: 600;
+	gap: 8px;
+	min-height: 46px;
+	padding: 0 20px;
+	border: 1px solid var(--nube-line);
+	border-radius: 12px;
+	background: var(--nube-surface);
+	color: var(--nube-foreground);
+	font-weight: 500;
 	line-height: 1.2;
 	text-decoration: none;
-	cursor: pointer;
+	white-space: nowrap;
 }
 
 .btn:hover {
-	background: color-mix(in srgb, var(--ink) 9%, transparent);
+	background: var(--nube-brand-soft);
 }
 
 .btn-solid {
-	background: var(--ink);
-	color: var(--paper);
+	border-color: var(--nube-brand);
+	background: var(--nube-brand);
+	color: var(--nube-brand-foreground);
 }
 
 .btn-solid:hover {
-	border-color: var(--indigo);
-	background: var(--indigo);
+	background: color-mix(in srgb, var(--nube-brand) 88%, black);
 }
 
 .btn-small {
-	padding: 9px 15px;
+	min-height: 38px;
+	padding: 0 15px;
+	border-radius: 10px;
 	font-size: 15px;
+}
+
+/* ── Small parts of the example cards ─────────────────────────────────── */
+
+.icon {
+	flex: none;
+	width: 18px;
+	height: 18px;
+}
+
+.status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 1px 9px;
+	border-radius: 99px;
+	background: var(--nube-success-bg);
+	color: var(--nube-success-text);
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.status::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.status-bad {
+	background: var(--nube-danger-bg);
+	color: var(--nube-danger-text);
 }
 
 /* ── Inner pages: pricing, support, legal, 404 ────────────────────────── */
@@ -150,42 +198,41 @@ code {
 .page {
 	max-width: 760px;
 	margin-inline: auto;
-	padding: clamp(48px, 8vw, 96px) var(--gutter) clamp(72px, 10vw, 128px);
+	padding: clamp(48px, 8vw, 88px) var(--gutter) clamp(40px, 6vw, 72px);
 }
 
 .page h1 {
 	margin: 0 0 16px;
-	font-size: clamp(36px, 5.4vw, 60px);
-	font-weight: 640;
-	font-stretch: 116%;
-	letter-spacing: -0.028em;
-	line-height: 1.04;
+	font-size: clamp(38px, 5.6vw, 56px);
+	font-weight: 600;
+	letter-spacing: -0.042em;
+	line-height: 1.06;
+	text-wrap: balance;
 }
 
 .page h2 {
 	margin: 48px 0 12px;
-	font-size: 24px;
-	font-weight: 640;
-	font-stretch: 108%;
-	letter-spacing: -0.015em;
-	line-height: 1.25;
+	font-size: 23px;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	line-height: 1.3;
 }
 
 .page h3 {
 	margin: 28px 0 8px;
-	font-size: 18px;
-	font-weight: 640;
+	font-size: 17px;
+	font-weight: 600;
 }
 
 .page p,
 .page ul {
 	margin: 0 0 16px;
-	color: var(--ink-2);
+	color: var(--nube-muted);
 }
 
 .page strong {
-	color: var(--ink);
-	font-weight: 620;
+	color: var(--nube-foreground);
+	font-weight: 600;
 }
 
 .page ul {
@@ -198,13 +245,14 @@ code {
 }
 
 .page a:not(.btn) {
-	color: var(--indigo);
+	color: var(--nube-link);
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
 
 .page .page-lede {
-	font-size: 20px;
+	margin-bottom: 28px;
+	font-size: 19px;
 }
 
 .page .page-note {
