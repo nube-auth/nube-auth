@@ -14,7 +14,6 @@ import {
 	paymentTransactionQueries,
 	projectMemberQueries,
 	purchaseQueries,
-	type purchases,
 	sql,
 	subscriptions,
 	userQueries,
@@ -34,7 +33,7 @@ export const billingRouter = new Hono();
 // Helpers
 // ---------------------------------------------------------------------------
 
-type PurchaseRow = typeof purchases.$inferSelect;
+type PurchaseRow = NonNullable<Awaited<ReturnType<typeof purchaseQueries.findByPublicId>>>;
 
 function formatPurchase(
 	purchase: PurchaseRow,
@@ -50,8 +49,8 @@ function formatPurchase(
 		user_id: extras?.user?.public_id ?? null,
 		provider: extras?.providerConfig?.provider ?? null,
 		provider_purchase_id: purchase.provider_session_id,
-		amount: null, // Amount and currency live on payment_transactions, not purchases
-		currency: null,
+		amount: purchase.amount_cents === null ? null : purchase.amount_cents / 100,
+		currency: purchase.currency,
 		status: purchase.status,
 		created_at: new Date(purchase.created_at).toISOString(),
 		updated_at: new Date(purchase.updated_at).toISOString(),

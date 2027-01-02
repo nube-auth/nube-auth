@@ -90,6 +90,28 @@ describe("refunds", () => {
 		expect(await statusOf(purchase.id)).toBe("refunded");
 	});
 
+	it("the admin pages get what a purchase cost, and nothing for a checkout that was never paid", async () => {
+		const { s, purchase, refund } = await buy(refunded);
+		const { id: _, payment_transaction_id: __, ...checkoutOnly } = purchase;
+		await db()
+			.insert(purchases)
+			.values({ ...checkoutOnly, public_id: `REQ0${String(next()).padStart(9, "0")}`, status: "abandoned" });
+		// The payment stays the amount shown, not the refund that came after it.
+		expect((await refund(400)).status).toBe(201);
+
+		const paid = { id: purchase.public_id, amount: 9, currency: "usd" };
+		const list = (await (await s.admin.read("/v1/admin/billing/purchases")).json()) as {
+			data: { status: string }[];
+		};
+		expect(list.data).toHaveLength(2);
+		expect(list.data.find((p) => p.status === "completed")).toMatchObject(paid);
+		expect(list.data.find((p) => p.status === "abandoned")).toMatchObject({ amount: null, currency: null });
+		const one = await s.admin.read(`/v1/admin/billing/purchases/${purchase.public_id}`);
+		expect(await one.json()).toMatchObject({ data: paid });
+		const refunds = await s.admin.read("/v1/admin/billing/refunds");
+		expect(await refunds.json()).toMatchObject({ refunds: [{ amount: 4, purchase: paid }] });
+	});
+
 	it("two refunds at once never pay out more than was paid", async () => {
 		const { purchase, refund, refundCalls } = await buy(refunded);
 		await Promise.all([refund(900), refund(900), refund(900)]);
