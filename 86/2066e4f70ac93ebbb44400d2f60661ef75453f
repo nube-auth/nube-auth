@@ -1,0 +1,39 @@
+apps/packages/api/src/routes/license.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 7,38,91
+apps/packages/api/src/runtime/cloudflare/jobs.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 156-158,160-161,164-165,167-175
+apps/packages/api/src/utils/license.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 10-20
+  s_2cb6b6ad5c0380::t_bbc4be93fa5f08 9
+apps/packages/api/src/billing/jobs/expire-licenses.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 1-63
+apps/cf/api/test/jobs.test.ts
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 65-78
+  s_2cb6b6ad5c0380::t_a61042f53ad516 3
+apps/packages/api/src/routes/me.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 18,144,146-147,149
+apps/cf/api/src/index.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 2,20,29-32
+apps/packages/api/test/subscriptions.test.ts
+  s_2cb6b6ad5c0380::t_2c2764f08a47f4 11,17,19,22,186-191,197,201-209,214-229
+  s_2cb6b6ad5c0380::t_7762508a58d30f 192-196,198-200,210-213
+  s_2cb6b6ad5c0380::t_3d8fc06b5110c9 230-232
+apps/services/api/src/worker.ts
+  s_2cb6b6ad5c0380::t_49e1490497baa6 3,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "862066e4f70ac93ebbb44400d2f60661ef75453f",
+  "prompts": {},
+  "sessions": {
+    "s_2cb6b6ad5c0380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49aa730-c756-4986-ab8d-ff00579fb74c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
