@@ -58,7 +58,7 @@ Limits are counted per address and endpoint:
 - **Sign-in and email endpoints**: 10 requests per 5 minutes
 - **Other endpoints**: 100 requests per minute
 
-A backend that also sends its client secret as `X-Nube-App-Secret`, with the app's ID in `X-App-ID`, is counted per app instead and gets 1,000 requests in the same windows.
+A backend that also sends its client secret as `X-Nube-App-Secret`, with the app's ID in `X-Nube-App-Id`, is counted per app instead and gets 1,000 requests in the same windows.
 
 Responses carry the limit, and a refused request says when to try again:
 

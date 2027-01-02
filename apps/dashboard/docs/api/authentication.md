@@ -23,7 +23,7 @@ GET /v1/auth/start?provider=google&audience=app&app_id=APP0...&return_to=https:/
 | `price_id` | Optional. Goes to checkout for this price after sign-in |
 | `promo_code` | Optional. Applied to that checkout |
 
-The browser comes back to `return_to` with `?code=...`, or `?error=...` if sign-in failed. The browser that starts the flow has to finish it, within five minutes.
+The browser comes back to `return_to` with `?code=...`, or `?error=...` if sign-in failed. The browser that starts the flow has to finish it, within ten minutes.
 
 ---
 
