@@ -1,6 +1,8 @@
-import { createId, idPatterns, serializeError } from "@nube-auth/shared";
+import { createId, EmailSchema, idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
+import { hitCounter } from "#runtime/rate-limit.ts";
 import {
 	auditLogQueries,
 	getDb,
@@ -70,33 +72,36 @@ membersRouter.get("/:projectId/members", async (c: Context) => {
 	}
 });
 
+const InviteSchema = z.object({
+	email: z.string().trim().toLowerCase().pipe(EmailSchema.max(255)),
+	// Ownership is never given by invitation, the same as when changing a member's role.
+	role: z.enum(["member", "admin"]).default("member"),
+});
+/** Each one is an email to an address the sender chose. */
+const INVITES_PER_DAY = 50;
+
 /**
  * POST /:projectId/members
- * Invite a member or add existing user to project
+ * Invite someone. They become a member when they accept, also if they have an account already.
  */
 membersRouter.post("/:projectId/members", async (c: Context) => {
 	try {
 		const projectId = c.req.param("projectId");
-		const { email, role = "member" } = (await c.req.json()) as {
-			email?: string;
-			role?: string;
-		};
-
 		if (!projectId || !idPatterns.project.test(projectId)) {
 			return c.json({ error: "Invalid projectId" }, 400);
 		}
-
-		if (!email) {
-			return c.json({ error: "Missing required field: email" }, 400);
+		const parsed = InviteSchema.safeParse(await c.req.json().catch(() => null));
+		if (!parsed.success) {
+			const badEmail = parsed.error.issues[0]?.path[0] !== "role";
+			return c.json(
+				{ error: badEmail ? "Enter a valid email address" : "The role must be member or admin" },
+				400,
+			);
 		}
+		const { email, role } = parsed.data;
 
-		// Ownership is never given by invitation, the same as when changing a member's role.
-		if (!["member", "admin"].includes(role)) {
-			return c.json({ error: "Invalid role. Must be member or admin" }, 400);
-		}
-
-		const userId = c.get("auth")?.userId;
-		if (!userId) {
+		const requestingUser = c.get("auth")?.user;
+		if (!requestingUser) {
 			return c.json({ error: "Unauthorized" }, 401);
 		}
 
@@ -108,12 +113,6 @@ membersRouter.post("/:projectId/members", async (c: Context) => {
 			return c.json({ error: "Project not found" }, 404);
 		}
 
-		// Get requesting user
-		const requestingUser = c.get("auth")?.user;
-		if (!requestingUser) {
-			return c.json({ error: "User not found" }, 404);
-		}
-
 		// Check authorization: must be owner or admin
 		const requestingMember = await projectMemberQueries.findByProjectAndUser(db, project.id, requestingUser.id);
 		const requestingUserMember = requestingMember?.[0];
@@ -121,72 +120,21 @@ membersRouter.post("/:projectId/members", async (c: Context) => {
 			return c.json({ error: "Forbidden - only owner or admin can invite members" }, 403);
 		}
 
-		// Check if user already exists
 		const existingUser = await userQueries.findByEmail(db, email);
-
-		if (existingUser) {
-			// Check if already a member
-			const existingMember = await projectMemberQueries.findAnyByProjectAndUser(db, project.id, existingUser.id);
-			if (existingMember && existingMember.deleted_at == null) {
-				return c.json({ error: "User is already a member of this project" }, 409);
-			}
-			if (existingMember?.deleted_at) {
-				const restored = await projectMemberQueries.update(db, existingMember.id, {
-					deleted_at: null,
-					role,
-					updated_at: new Date(),
-				});
-				return c.json(
-					{
-						id: restored.public_id,
-						userId: existingUser.public_id,
-						email: existingUser.primary_email,
-						name: existingUser.name,
-						role: restored.role,
-						joinedAt: new Date(restored.created_at).toISOString(),
-					},
-					201,
-				);
-			}
-
-			// Add existing user as member
-			const newMember = await projectMemberQueries.create(db, {
-				public_id: createId("projectMember"),
-				project_id: project.id,
-				user_id: existingUser.id,
-				role,
-			});
-
-			// Audit log: member added
-			try {
-				await auditLogQueries.create(db, {
-					public_id: createId("auditLog"),
-					user_id: requestingUser.id,
-					project_id: project.id,
-					action: "project.member_added",
-					entity_type: "project_member",
-					entity_id: newMember.public_id,
-					changes: { userId: existingUser.public_id, email: existingUser.primary_email, role },
-					ip_address: getClientIp(c),
-				});
-			} catch (auditError) {
-				log.error({ err: serializeError(auditError as Error) }, "Failed to create audit log");
-			}
-
+		if (existingUser && (await projectMemberQueries.findByProjectAndUser(db, project.id, existingUser.id))[0]) {
+			return c.json({ error: "This person is already in the project" }, 409);
+		}
+		const open = await projectInvitationQueries.findByEmail(db, email);
+		if (open.some((invitation) => invitation.project_id === project.id)) {
 			return c.json(
-				{
-					id: newMember.public_id,
-					userId: existingUser.public_id,
-					email: existingUser.primary_email,
-					name: existingUser.name,
-					role: newMember.role,
-					joinedAt: new Date(newMember.created_at).toISOString(),
-				},
-				201,
+				{ error: "This address already has an open invitation. Cancel it first to send a new one." },
+				409,
 			);
 		}
+		if ((await hitCounter(`invites:${requestingUser.id}`, 24 * 60 * 60)).count > INVITES_PER_DAY) {
+			return c.json({ error: `You can send ${INVITES_PER_DAY} invitations a day. Try again tomorrow.` }, 429);
+		}
 
-		// Create invitation for new user
 		const invitation = await projectInvitationQueries.create(db, {
 			public_id: createId("invitation"),
 			project_id: project.id,

@@ -11,8 +11,11 @@ let n = 0;
 /** A per-process counter for unique names and slugs. */
 export const next = () => ++n;
 
-/** A signed-in admin dashboard user: a core session, a gateway admin session and its CSRF token. */
-export async function adminUser() {
+/**
+ * A signed-in admin dashboard user: a core session, a gateway admin session and its CSRF token.
+ * The session has just given a two-factor code, unless the test is about those.
+ */
+export async function adminUser({ gaveCode = true } = {}) {
 	const d = db();
 	const email = uniqueEmail("admin");
 	const [user] = await d
@@ -36,6 +39,7 @@ export async function adminUser() {
 			sessionType: "admin",
 			createdAt: Date.now(),
 			lastActivityAt: Date.now(),
+			...(gaveCode ? { twoFactorAt: Date.now() } : {}),
 		},
 		{},
 	);

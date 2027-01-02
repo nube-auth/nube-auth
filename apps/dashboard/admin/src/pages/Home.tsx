@@ -2,6 +2,7 @@ import { Button, EmptyState, IconType } from "@nube-auth/components";
 import { DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
 import { Link, useNavigate } from "react-router-dom";
 import { EntityIcon } from "../components/EntityIcon";
+import { MyInvitations } from "../components/MyInvitations";
 import { type AttentionItem, NeedsAttention, plural } from "../components/NeedsAttention";
 import { LoadFailed, PageHeader, PaidCard, Panel, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
@@ -30,6 +31,7 @@ export function HomePage() {
 		return (
 			<>
 				<PageHeader title={title} />
+				<MyInvitations />
 				<Panel title="Start here">
 					<EmptyState
 						icon={IconType.Folder}
@@ -46,6 +48,14 @@ export function HomePage() {
 	const sum = (pick: (row: NonNullable<typeof stats.data>[string]) => number) =>
 		stats.data ? Object.values(stats.data).reduce((total, row) => total + pick(row), 0) : "–";
 	const attention: AttentionItem[] = [];
+	if (me?.twoFactor === false)
+		attention.push({
+			icon: IconType.Shield,
+			title: "Two-factor codes are off",
+			detail: "You need them to see secrets, make refunds and change payment accounts.",
+			to: "/profile",
+			link: "Turn them on",
+		});
 	const failedEvents = billing.data?.data.webhooks.failed ?? 0;
 	if (failedEvents > 0)
 		attention.push({
@@ -81,6 +91,7 @@ export function HomePage() {
 	return (
 		<>
 			<PageHeader title={title}>All your projects together.</PageHeader>
+			<MyInvitations />
 
 			<dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
 				<StatCard

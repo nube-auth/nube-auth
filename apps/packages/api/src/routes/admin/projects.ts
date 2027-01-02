@@ -1,6 +1,14 @@
-import { createId, DEFAULT_PROJECT_ICON_ID, idPatterns, serializeError } from "@nube-auth/shared";
+import {
+	CreateProjectRequestSchema,
+	createId,
+	DEFAULT_PROJECT_ICON_ID,
+	idPatterns,
+	serializeError,
+	UpdateProjectRequestSchema,
+} from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
 import { auditLogQueries, getDb, projectMemberQueries, projectQueries } from "../../db/index.ts";
 import { getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -10,6 +18,10 @@ import { getProjectOverview } from "./project-overview.ts";
 const log = createLogger("admin-projects-routes");
 
 export const projectsRouter = new Hono();
+
+/** Any text works as a new project's slug: it is turned into one. */
+const CreateProjectSchema = CreateProjectRequestSchema.extend({ slug: z.string().max(255).optional() });
+const SLUG_TAKEN = "A project with this slug already exists. Please choose a different one.";
 
 projectsRouter.get("/:projectId/overview", getProjectOverview);
 
@@ -73,22 +85,9 @@ projectsRouter.get("/", async (c: Context) => {
  */
 projectsRouter.post("/", async (c: Context) => {
 	try {
-		const {
-			name,
-			slug: rawSlug,
-			description,
-			icon,
-		} = (await c.req.json()) as {
-			name?: string;
-			slug?: string;
-			description?: string;
-			icon?: string;
-		};
-
-		// Validate required fields
-		if (!name) {
-			return c.json({ error: "Missing required field: name" }, 400);
-		}
+		const parsed = CreateProjectSchema.safeParse(await c.req.json());
+		if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, 400);
+		const { name, slug: rawSlug, description, icon } = parsed.data;
 
 		// Get current user from context
 		const userId = c.get("auth")?.userId;
@@ -112,10 +111,7 @@ projectsRouter.post("/", async (c: Context) => {
 			slug = slugify(rawSlug);
 			const existing = await projectQueries.findBySlug(db, slug);
 			if (existing) {
-				return c.json(
-					{ error: "A project with this slug already exists. Please choose a different one." },
-					409,
-				);
+				return c.json({ error: SLUG_TAKEN }, 409);
 			}
 		} else {
 			slug = await generateProjectSlug((s) => projectQueries.findBySlug(db, s).then(Boolean), name);
@@ -211,12 +207,9 @@ projectsRouter.get("/:projectId", async (c: Context) => {
 projectsRouter.patch("/:projectId", async (c: Context) => {
 	try {
 		const projectId = c.req.param("projectId");
-		const { name, slug, description, icon } = (await c.req.json()) as {
-			name?: string;
-			slug?: string;
-			description?: string;
-			icon?: string;
-		};
+		const parsed = UpdateProjectRequestSchema.safeParse(await c.req.json());
+		if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request" }, 400);
+		const { name, slug, description, icon } = parsed.data;
 
 		if (!projectId || !idPatterns.project.test(projectId)) {
 			return c.json({ error: "Invalid projectId" }, 400);
@@ -246,6 +239,10 @@ projectsRouter.patch("/:projectId", async (c: Context) => {
 		const userMember = member?.[0];
 		if (!userMember || (userMember.role !== "owner" && userMember.role !== "admin")) {
 			return c.json({ error: "Forbidden" }, 403);
+		}
+
+		if (slug !== undefined && slug !== project.slug && (await projectQueries.findBySlug(db, slug))) {
+			return c.json({ error: SLUG_TAKEN }, 409);
 		}
 
 		// Update project

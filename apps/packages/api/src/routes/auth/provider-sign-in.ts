@@ -25,6 +25,7 @@ import { enqueueEmail } from "../../platform/background.ts";
 import { getClientCountry, getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
+import { joinProject } from "../../utils/join-project.ts";
 import { ensureLicenseForApp } from "../../utils/license.ts";
 import { enqueueSignupEmails } from "../../utils/signup-email.ts";
 
@@ -118,73 +119,17 @@ async function acceptInvitations(
 		}
 	}
 
-	// Check for and consume pending project invitations
+	// They came through the link in an invitation to a project. Without the link the dashboard asks them.
+	if (!params.invite) return;
 	try {
-		// First check if there's a specific project invitation code passed
-		if (params.invite) {
-			const projectInvitation = await projectInvitationQueries.findByPublicId(db, params.invite);
-			if (
-				projectInvitation?.status === "pending" &&
-				projectInvitation.deleted_at === null &&
-				projectInvitation.expires_at.getTime() > Date.now() &&
-				projectInvitation.email.toLowerCase() === profile.email.toLowerCase()
-			) {
-				// Check if user is not already a member
-				const existingMember = await projectMemberQueries.findByProjectAndUser(
-					db,
-					projectInvitation.project_id,
-					userId,
-				);
-
-				if (!existingMember || existingMember.length === 0) {
-					// Create project member entry
-					await projectMemberQueries.create(db, {
-						public_id: createId("projectMember"),
-						project_id: projectInvitation.project_id,
-						user_id: userId,
-						role: projectInvitation.role || "member",
-					});
-				}
-
-				// Mark project invitation as accepted
-				await projectInvitationQueries.update(db, projectInvitation.id, {
-					status: "accepted",
-					accepted_by_user_id: userId,
-					accepted_at: new Date(),
-				});
-			}
-		} else {
-			// Fallback: look up by email if no specific invitation code was passed
-			const pendingProjectInvitations = await projectInvitationQueries.findByEmail(
-				db,
-				profile.email.toLowerCase(),
-			);
-
-			for (const projectInvitation of pendingProjectInvitations) {
-				// Check if user is not already a member
-				const existingMember = await projectMemberQueries.findByProjectAndUser(
-					db,
-					projectInvitation.project_id,
-					userId,
-				);
-
-				if (!existingMember || existingMember.length === 0) {
-					// Create project member entry
-					await projectMemberQueries.create(db, {
-						public_id: createId("projectMember"),
-						project_id: projectInvitation.project_id,
-						user_id: userId,
-						role: projectInvitation.role || "member",
-					});
-				}
-
-				// Mark project invitation as accepted
-				await projectInvitationQueries.update(db, projectInvitation.id, {
-					status: "accepted",
-					accepted_by_user_id: userId,
-					accepted_at: new Date(),
-				});
-			}
+		const invitation = await projectInvitationQueries.findByPublicId(db, params.invite);
+		if (
+			invitation?.status === "pending" &&
+			invitation.deleted_at === null &&
+			invitation.expires_at.getTime() > Date.now() &&
+			invitation.email.toLowerCase() === profile.email.toLowerCase()
+		) {
+			await joinProject(db, invitation, userId);
 		}
 	} catch (projectInvitationError) {
 		log.error(

@@ -1,7 +1,9 @@
-import { Button, Card, Field, formatDate, Input, initialsOf, Label } from "@nube-auth/components";
+import { Button, Card, Chip, Field, formatDate, Input, initialsOf, Label } from "@nube-auth/components";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { PageHeader } from "../components/Page";
+import { PageHeader, Panel } from "../components/Page";
+import { useToast } from "../components/Toast";
+import { SetUpTwoFactor } from "../components/TwoFactor";
 import { fetchAPI, useMe } from "../hooks/api";
 
 export function ProfilePage() {
@@ -70,6 +72,45 @@ export function ProfilePage() {
 					))}
 				</dl>
 			</Card>
+			<TwoFactorPanel on={!!me.twoFactor} />
 		</>
+	);
+}
+
+function TwoFactorPanel({ on }: { on: boolean }) {
+	const queryClient = useQueryClient();
+	const { showToast } = useToast();
+	const [settingUp, setSettingUp] = useState(false);
+	const turnOff = useMutation({
+		mutationFn: () => fetchAPI("/v1/admin/me/two-factor", { method: "DELETE" }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: ["admin", "me"] });
+			showToast("Two-factor codes are off", "success");
+		},
+		onError: (error) => showToast(error.message, "error"),
+	});
+	return (
+		<Panel
+			title="Two-factor codes"
+			className="max-w-2xl"
+			action={
+				<Chip size="sm" variant={on ? "success" : "default"}>
+					{on ? "On" : "Off"}
+				</Chip>
+			}
+		>
+			<p className="mt-1 mb-4 text-muted">
+				A code from an app on your phone, asked for before you see a secret, make a refund, or change a payment
+				account or redirect address. You do not need one to sign in.
+			</p>
+			{on ? (
+				<Button variant="outline" disabled={turnOff.isPending} onClick={() => turnOff.mutate()}>
+					Turn off
+				</Button>
+			) : (
+				<Button onClick={() => setSettingUp(true)}>Turn on</Button>
+			)}
+			{settingUp && <SetUpTwoFactor onDone={() => setSettingUp(false)} />}
+		</Panel>
 	);
 }

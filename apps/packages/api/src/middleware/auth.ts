@@ -27,6 +27,10 @@ export interface AuthContext {
 	/** Public id of the sign-in behind the session: an identifier, never a credential. */
 	coreSessionId: string;
 	csrfToken: string | undefined;
+	/** When this session last gave a good two-factor code. */
+	twoFactorAt: number | undefined;
+	/** When an admin session ends, however much it is used. */
+	endsAt?: number;
 	entitlements: SessionEntitlements;
 }
 
@@ -76,6 +80,7 @@ function authContext(token: string, { user, core, session }: SignedIn): AuthCont
 		appId: session.appId,
 		coreSessionId: core.public_id,
 		csrfToken: session.metadata?.["csrfToken"] as string | undefined,
+		twoFactorAt: session.metadata?.["twoFactorAt"] as number | undefined,
 		entitlements: session.entitlements ?? {},
 	};
 }
@@ -114,10 +119,11 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 
 		const { session } = found;
 		const now = Date.now();
+		const auth = authContext(token, found);
 		const stale = now - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS;
 
 		if (isAdminRoute) {
-			// Only these end after two hours, or fifteen minutes without use.
+			// Only these end after two hours, or an hour without use.
 			if (session.appId !== "admin-dashboard") return c.json({ error: "Session not found" }, 401);
 			const createdAt = session.metadata?.["createdAt"];
 			const deadline = typeof createdAt === "number" ? createdAt + ADMIN_SESSION_TTL * 1000 : 0;
@@ -133,13 +139,16 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 			if (stale && !(await sessionStore.touchAdminSession(token, deadline, ADMIN_INACTIVITY_TIMEOUT))) {
 				return c.json({ error: "Session not found" }, 401);
 			}
+			auth.endsAt = deadline;
 		} else if (stale) {
 			await sessionStore.touch(token, SESSION_TTL);
 		}
 
-		c.set("auth", authContext(token, found));
+		c.set("auth", auth);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Session check failed");
+		// To the admin dashboard a 401 means signed out, and a failed check says nothing about that.
+		if (isAdminRoute) return c.json({ error: "Could not check your session. Try again." }, 503);
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 	return next();

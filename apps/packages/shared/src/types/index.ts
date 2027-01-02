@@ -123,7 +123,6 @@ export interface App {
 	session_ttl_days: number;
 	licensing_required: boolean;
 	default_plan_id: number | null;
-	// selected_payment_provider_id removed - use payment_routing_rules table
 	is_active: boolean;
 	created_at: number;
 	updated_at: number;

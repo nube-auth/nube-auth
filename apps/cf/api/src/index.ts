@@ -1,6 +1,7 @@
 import { app } from "@nube-auth/api/app.ts";
 import { expireLicenses } from "@nube-auth/api/billing/jobs/expire-licenses.ts";
 import { rescueDue, rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
+import { clearOldWebhookContent } from "@nube-auth/api/billing/services/webhook-logging.ts";
 import { handlers } from "@nube-auth/api/handlers.ts";
 import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
 import { purgeExpiredCodes } from "@nube-auth/api/platform/one-time-codes.ts";
@@ -17,7 +18,8 @@ export default {
 	/**
 	 * Every minute: retry failed jobs and run anything the immediate attempt did not finish, then
 	 * delete old jobs and expired sessions, single-use codes and rate-limit windows.
-	 * Every ten minutes it also rescues stuck provider webhooks and expires licenses.
+	 * Every ten minutes it also rescues stuck provider webhooks and expires licenses, and once a day it
+	 * clears the content of provider webhooks older than 90 days.
 	 */
 	async scheduled(controller, env) {
 		const db = createDb(env.DB);
@@ -35,6 +37,8 @@ export default {
 			purgeExpiredCodes(now),
 			purgeExpiredCounters(now.getTime()),
 			purgeOldJobs(db, now),
+			// Once a day: it reads every old event, and D1 counts the rows.
+			...(now.getUTCHours() === 3 && now.getUTCMinutes() === 0 ? [clearOldWebhookContent(now)] : []),
 		]);
 		for (const outcome of purged) {
 			if (outcome.status === "rejected") {

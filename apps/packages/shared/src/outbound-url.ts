@@ -25,13 +25,14 @@ function ipv4Parts(address: string): number[] | null {
 	return numbers;
 }
 
-function blockedIpv4(a: number, b: number): boolean {
+function blockedIpv4([a = 0, b = 0, c = 0]: number[]): boolean {
 	if (a === 0 || a === 10 || a === 127) return true;
+	// Protocol use, benchmarks, multicast and reserved.
+	if ((a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224) return true;
 	if (a === 169 && b === 254) return true;
 	if (a === 172 && b >= 16 && b <= 31) return true;
 	if (a === 192 && b === 168) return true;
 	if (a === 100 && b >= 64 && b <= 127) return true;
-	if (a === 255) return true;
 	return false;
 }
 
@@ -49,7 +50,7 @@ function ipv6Hextets(raw: string): string[] | null {
 function blockedEmbeddedV4(hextets: string[], start: number): boolean {
 	const value =
 		((Number.parseInt(hextets[start] ?? "0", 16) << 16) | Number.parseInt(hextets[start + 1] ?? "0", 16)) >>> 0;
-	return blockedIpv4((value >>> 24) & 255, (value >>> 16) & 255);
+	return blockedIpv4([value >>> 24, (value >>> 16) & 255, (value >>> 8) & 255]);
 }
 
 /** True for loopback, private, link-local, CGNAT, metadata, and embedded-private addresses. */
@@ -58,14 +59,14 @@ export function isBlockedIp(address: string): boolean {
 	if (!raw.includes(":")) {
 		const parts = ipv4Parts(raw);
 		if (!parts) return true;
-		return blockedIpv4(parts[0] ?? 0, parts[1] ?? 0);
+		return blockedIpv4(parts);
 	}
 
 	const mapped = raw.startsWith("::ffff:") ? raw.slice("::ffff:".length) : null;
 	if (mapped && !mapped.includes(":")) {
 		const parts = ipv4Parts(mapped);
 		if (!parts) return true;
-		return blockedIpv4(parts[0] ?? 0, parts[1] ?? 0);
+		return blockedIpv4(parts);
 	}
 
 	const hextets = ipv6Hextets(raw);
@@ -74,6 +75,10 @@ export function isBlockedIp(address: string): boolean {
 	if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff)) return true;
 	if (values.every((value) => value === 0)) return true;
 	if (values.slice(0, 7).every((value) => value === 0) && values[7] === 1) return true;
+	// ::ffff:7f00:1 and ::7f00:1 are 127.0.0.1: an IPv4 address in the last two parts.
+	if (values.slice(0, 5).every((value) => value === 0) && (values[5] === 0xffff || values[5] === 0)) {
+		return blockedEmbeddedV4(hextets, 6);
+	}
 	const first = values[0] ?? 0;
 	if ((first & 0xfe00) === 0xfc00) return true;
 	if ((first & 0xffc0) === 0xfe80) return true;
@@ -83,7 +88,7 @@ export function isBlockedIp(address: string): boolean {
 		const obscured =
 			((Number.parseInt(hextets[6] ?? "0", 16) << 16) | Number.parseInt(hextets[7] ?? "0", 16)) >>> 0;
 		const client = (obscured ^ 0xffffffff) >>> 0;
-		return blockedIpv4((client >>> 24) & 255, (client >>> 16) & 255);
+		return blockedIpv4([client >>> 24, (client >>> 16) & 255, (client >>> 8) & 255]);
 	}
 	if (hextets[0] === "64" && hextets[1] === "ff9b" && values.slice(2, 6).every((value) => value === 0)) {
 		return blockedEmbeddedV4(hextets, 6);

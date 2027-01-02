@@ -221,7 +221,11 @@ describe("admin routes through the gateway", () => {
 			email: member.email,
 			role: "member",
 		});
-		expect(added.status).toBeLessThan(300);
+		expect(added.status).toBe(201);
+		const { id } = (await added.json()) as { id: string };
+		// Invited is not yet in.
+		expect((await member.read(`/v1/admin/projects/${projectId}`)).status).toBe(403);
+		expect((await member.write("POST", `/v1/admin/me/invitations/${id}/accept`)).status).toBe(200);
 
 		expect((await member.read(`/v1/admin/projects/${projectId}`)).status).toBe(200);
 		expect((await member.read(`/v1/admin/projects/${projectId}/overview`)).status).toBe(200);

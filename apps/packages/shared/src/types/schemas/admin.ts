@@ -24,6 +24,13 @@ export const CreateProjectRequestSchema = z.object({
 	icon: z.string().optional(),
 });
 
+export const UpdateProjectRequestSchema = z.object({
+	name: NameSchema.optional(),
+	slug: SlugSchema.optional(),
+	description: DescriptionSchema,
+	icon: z.string().max(50).optional(),
+});
+
 export const ProjectDTOSchema = z.object({
 	id: PublicIdSchema,
 	name: NameSchema,

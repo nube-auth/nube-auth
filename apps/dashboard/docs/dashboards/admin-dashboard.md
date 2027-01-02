@@ -107,7 +107,7 @@ curl https://api.nubeauth.com/v1/app/APP0.../plans \
   -H "Authorization: Bearer YOUR_CLIENT_SECRET"
 ```
 
-Owners and admins can click **Show** to see the secret and the token. **Make a new one** replaces it, and the old one stops working at once.
+Owners and admins can click **Show** to see the secret or the token, with a [two-factor code](#two-factor-codes). **Make a new one** replaces it, and the old one stops working at once.
 
 ::: warning
 Never put the client secret or the service token in browser code or version control.
@@ -165,7 +165,7 @@ The provider marked **Takes payments** is the one your apps use. Change it with 
 
 **Team** in a project lists the members and their [roles](/dashboards/overview#roles).
 
-Owners and admins can click **Invite someone** and choose **Admin** or **Member**. Someone who already has a Nube Auth account is added at once. Anyone else gets an email, and joins when they sign in with that address within 7 days.
+Owners and admins can click **Invite someone** and choose **Admin** or **Member**. They get an email, and have 7 days to sign in with that address and join. Someone who is signed in already finds the invitation on **Home**. An address can have one open invitation for a project, and you can send 50 a day.
 
 Only the owner can change a role. The owner cannot be removed.
 
@@ -188,7 +188,7 @@ A full refund ends the license once the payment provider confirms it. A partial 
 
 ## Provider Events
 
-**Provider events** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details.
+**Provider events** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details. Its content is deleted after 90 days, and after that it cannot be tried again.
 
 A failed event is tried again by itself a few times. You can also:
 
@@ -207,3 +207,14 @@ one the provider uses. Correct the secret, then send the event again from the pr
 - [Integration Guide](/integration/quickstart)
 - [Plans & Tiers](/licensing/plans)
 - [REST API](/api/rest)
+
+## Two-Factor Codes
+
+The dashboard asks for a code from an authenticator app before it shows a secret, makes a refund, or changes a payment provider or redirect URI. You do not need a code to sign in.
+
+1. Open **Profile** in your account menu, and click **Turn on**
+2. Scan the QR code with an app such as Google Authenticator, 1Password or Apple Passwords, or type in the key below it
+3. Enter the code the app shows
+4. Save the recovery codes. Each one works once in place of a code, and you cannot see them again
+
+To move to a new phone, turn the codes off and on again. That needs a code too. If you have lost both the phone and the recovery codes, whoever runs Nube Auth [can remove them](/self-hosting/environment#lost-two-factor-codes).

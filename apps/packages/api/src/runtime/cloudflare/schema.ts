@@ -32,6 +32,21 @@ export const users = sqliteTable(
 	],
 );
 
+/** Authenticator codes of a user. Kept out of `users`, whose rows travel with every request. */
+export const two_factor = sqliteTable("two_factor", {
+	user_id: integer("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	secret_enc: text("secret_enc").notNull(),
+	/** NULL until the first good code: the codes are not on before that. */
+	confirmed_at: timestamp("confirmed_at"),
+	/** The time step of the last code used. A code never works twice. */
+	last_step: integer("last_step").notNull().default(0),
+	/** One SHA-256 per recovery code that is left. */
+	recovery_hashes: json<string[]>("recovery_hashes").notNull().default([]),
+	created_at: createdAt(),
+});
+
 /** OAuth/provider identities linked to users. */
 export const identities = sqliteTable(
 	"identities",

@@ -101,6 +101,20 @@ export const providerLinked = (name: string, providerName: string): Email => ({
 	},
 });
 
+export const twoFactorChanged = (name: string, on: boolean): Email => ({
+	templateSlug: "notification",
+	variables: {
+		name,
+		appName: "Nube Auth",
+		title: `Two-factor codes are ${on ? "on" : "off"} for your account`,
+		message: on
+			? "The admin dashboard now asks for a code from your authenticator app before it shows secrets, makes refunds or changes payment accounts. If this was not you, end your sessions at once."
+			: "The admin dashboard no longer has an authenticator app for your account. If this was not you, end your sessions at once.",
+		actionUrl: `${env.USER_DASHBOARD_URL}/sessions`,
+		actionLabel: "Check your sessions",
+	},
+});
+
 // --- Payments. These go to the customers of an app, in the app's name.
 
 export interface Customer {

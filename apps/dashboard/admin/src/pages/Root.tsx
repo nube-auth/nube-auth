@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import config from "../config";
 import { useMe } from "../hooks/api";
+import { nextPage } from "../lib/session";
 
 const OAUTH_ERRORS: Record<string, string> = {
 	access_denied: "Access denied. Please try again.",
@@ -24,7 +25,7 @@ function AdminLanding({ sessionCheckFailed }: { sessionCheckFailed: boolean }) {
 
 	const handleSignIn = () => {
 		setIsRedirecting(true);
-		const returnTo = inviteCode ? `/login?invite=${inviteCode}` : "/home";
+		const returnTo = inviteCode ? `/login?invite=${inviteCode}` : nextPage(searchParams.get("next"));
 		window.location.href = `${config.gatewayUrl}/v1/auth/start?provider=google&audience=admin&return_to=${encodeURIComponent(returnTo)}&invite=${encodeURIComponent(inviteCode)}`;
 	};
 
@@ -34,6 +35,7 @@ function AdminLanding({ sessionCheckFailed }: { sessionCheckFailed: boolean }) {
 			subtitle="Manage your apps, users and payments."
 			envTag={config.envTag}
 			errorMessage={errorMessage}
+			notice={searchParams.has("next") ? "You are signed out. Sign in to go on where you were." : null}
 			busy={isRedirecting}
 			onSignIn={handleSignIn}
 			termsUrl={`${config.homeUrl}/terms`}
@@ -45,12 +47,14 @@ function AdminLanding({ sessionCheckFailed }: { sessionCheckFailed: boolean }) {
 export function RootPage() {
 	const { data: user, isLoading, isError } = useMe();
 	const navigate = useNavigate();
+	const [searchParams] = useSearchParams();
+	const next = nextPage(searchParams.get("next"));
 
 	useEffect(() => {
 		if (!isLoading && user) {
-			navigate("/home", { replace: true });
+			navigate(next, { replace: true });
 		}
-	}, [user, isLoading, navigate]);
+	}, [user, isLoading, navigate, next]);
 
 	if (isLoading) {
 		return (

@@ -20,6 +20,18 @@ export function normalizeAppUri(uri: string): string {
 	}
 }
 
+const NEVER_AN_APP = ["javascript:", "data:", "vbscript:", "blob:", "file:"];
+
+/** Why an app may not register this address, or null if it may. Own schemes such as myapp:// are fine. */
+export function refuseNewRedirectUri(uri: string): string | null {
+	if (!URL.canParse(uri)) return `${uri} is not a complete address`;
+	const { protocol, hostname } = new URL(uri);
+	if (NEVER_AN_APP.includes(protocol)) return `People cannot be sent to a ${protocol} address after sign-in`;
+	const local = ["localhost", "127.0.0.1", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
+	if (protocol === "http:" && !local) return `${uri} must start with https://. Only localhost may use http://`;
+	return null;
+}
+
 export type RedirectCheck =
 	| { ok: true }
 	| { ok: false; reason: "not_registered" }

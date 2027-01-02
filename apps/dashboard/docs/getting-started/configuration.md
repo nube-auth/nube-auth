@@ -40,7 +40,7 @@ These are in **App settings → Sign-in**:
 | Setting | What it does |
 |---------|--------------|
 | **Session length** | From 1 to 365 days. A session that is used lasts longer |
-| **Redirect URIs** | Where users may be sent after sign-in. Scheme, host and path must match exactly |
+| **Redirect URIs** | Where users may be sent after sign-in. Scheme, host and path must match exactly. Use `https://`, `http://` only for localhost, or the own scheme of a desktop or mobile app |
 | **Allowed hosts** | Optional. Host names without a port, such as `yourapp.com`. When set, requests from other sites are refused |
 | **CORS origins** | Sites whose pages may call the API, such as `https://yourapp.com` |
 

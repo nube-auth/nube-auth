@@ -2,6 +2,7 @@
 
 import { expireLicenses } from "@nube-auth/api/billing/jobs/expire-licenses.ts";
 import { rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
+import { clearOldWebhookContent } from "@nube-auth/api/billing/services/webhook-logging.ts";
 import { handlers } from "@nube-auth/api/handlers.ts";
 import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
 import { purgeExpiredCodes } from "@nube-auth/api/platform/one-time-codes.ts";
@@ -19,6 +20,7 @@ const upkeep = await startSchedule("upkeep", TEN_MINUTES, async () => {
 	await expireLicenses();
 	await purgeExpiredSessions();
 	await purgeExpiredCodes();
+	await clearOldWebhookContent();
 });
 console.log(JSON.stringify({ msg: "worker running", jobs: Object.keys(handlers) }));
 

@@ -138,6 +138,17 @@ export const sessionStore = {
 		await getDb().delete(app_sessions).where(eq(app_sessions.token_hash, handle));
 	},
 
+	/** Notes something on a session that is under way. How long it lives does not change. */
+	async addMetadata(sessionId: string, metadata: Record<string, unknown>): Promise<void> {
+		const session = await this.getAppSession(sessionId);
+		if (!session) return;
+		const { lastSeenAt: _, ...data } = session;
+		await getDb()
+			.update(app_sessions)
+			.set({ data: { ...data, metadata: { ...data.metadata, ...metadata } } })
+			.where(eq(app_sessions.token_hash, sessionHandle(sessionId)));
+	},
+
 	/**
 	 * The session now ends ttlSeconds from now. Writes only when the last write is over a minute old, so a busy session costs at most
 	 * one write a minute; its expiry can therefore be up to a minute early.

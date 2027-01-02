@@ -6,7 +6,7 @@
 
 import { id } from "@nube-auth/shared";
 import { enqueueNow } from "#runtime/jobs.ts";
-import { and, type Database, eq, getDb, inArray, sql, webhook_logs } from "../../db/index.ts";
+import { and, type Database, eq, getDb, inArray, isNull, lt, ne, or, sql, webhook_logs } from "../../db/index.ts";
 
 type WebhookLog = typeof webhook_logs.$inferSelect;
 type Status = "not_started" | "picked" | "processing" | "completed" | "failed" | "signature_failed" | "skipped";
@@ -38,6 +38,36 @@ export function providerEventId(stored: string | null): string | null {
 /** Whether the event's signature was good. Only then may it ever be processed. */
 export const isVerified = (log: Pick<WebhookLog, "metadata">): boolean =>
 	(log.metadata as { stage?: string } | null)?.stage === "verified";
+
+const KEEP_CONTENT_MS = 90 * 24 * 60 * 60_000;
+const CLEARED = "Content cleared after 90 days";
+
+export const isCleared = (log: { metadata: unknown }): boolean =>
+	(log.metadata as { stage?: string } | null)?.stage === "cleared";
+
+/**
+ * Takes the content out of events older than 90 days, which holds customers' details. The line itself
+ * stays. Its stage is no longer "verified", so an event without content never runs again.
+ */
+export async function clearOldWebhookContent(now = new Date()): Promise<number> {
+	const cleared = await getDb()
+		.update(webhook_logs)
+		.set({
+			request_body: {},
+			request_headers: null,
+			signature: null,
+			metadata: { stage: "cleared" },
+			notes: CLEARED,
+		})
+		.where(
+			and(
+				lt(webhook_logs.received_at, new Date(now.getTime() - KEEP_CONTENT_MS)),
+				or(isNull(webhook_logs.notes), ne(webhook_logs.notes, CLEARED)),
+			),
+		)
+		.returning({ id: webhook_logs.id });
+	return cleared.length;
+}
 
 const columns = (webhook: IncomingWebhook) => ({
 	provider: webhook.provider,
