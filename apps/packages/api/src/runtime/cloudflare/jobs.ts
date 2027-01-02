@@ -153,13 +153,24 @@ export async function runNow(db: Db, handlers: JobHandlers, id: number) {
 	return job ? runClaimed(db, job, handlers, now) : "skipped";
 }
 
+/** How many run side by side. Only jobs that start at once are claimed, so none waits out its lease. */
+const CONCURRENCY = 5;
+
 /**
- * Cron tick. Runs jobs one at a time, so a struggling downstream API gets one request at a time.
- * Each job costs about two D1 queries; the Paid plan allows 1,000 per invocation.
+ * Cron tick. Runs up to `limit` due jobs, a few at a time, so a slow endpoint does not hold up the
+ * rest. Each job costs about two D1 queries; the Paid plan allows 1,000 per invocation.
  */
 export async function processDue(db: Db, handlers: JobHandlers, now = Date.now(), limit = 50) {
-	const claimed = await claimDue(db, now, limit);
+	const started = Date.now();
+	let claimed = 0;
 	let done = 0;
-	for (const job of claimed) if ((await runClaimed(db, job, handlers, now)) === "done") done++;
-	return { claimed: claimed.length, done, failed: claimed.length - done };
+	while (claimed < limit) {
+		// The lease counts from when a job is claimed, not from the start of the tick.
+		const batch = await claimDue(db, now + Date.now() - started, Math.min(CONCURRENCY, limit - claimed));
+		if (batch.length === 0) break;
+		claimed += batch.length;
+		const results = await Promise.all(batch.map((job) => runClaimed(db, job, handlers, now)));
+		done += results.filter((result) => result === "done").length;
+	}
+	return { claimed, done, failed: claimed - done };
 }

@@ -8,15 +8,18 @@ import {
 	plans,
 	price_provider_refs,
 	prices,
+	sessions,
 	subscriptions,
 	users,
 	webhook_logs,
 } from "#runtime/schema.ts";
 import { queued, runDueJobs } from "#test/harness.ts";
+import { expireLicenses } from "../src/billing/jobs/expire-licenses.ts";
 import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
+import { sessionStore } from "../src/platform/app-sessions.ts";
 import { next } from "./admin-helpers.ts";
 import { checkoutEvent, deliverStripeEvent, fakeStripe, setup, sign } from "./billing-helpers.ts";
-import { client } from "./gateway-helpers.ts";
+import { bearer, client } from "./gateway-helpers.ts";
 import { db, uniqueEmail } from "./helpers.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -177,6 +180,53 @@ describe("how long a payment lasts", () => {
 		const settled = { ...bought(), type: "checkout.session.async_payment_succeeded" };
 		expect(await deliverStripeEvent(s.configId, settled)).toBe("completed");
 		expect((await licenseOf(s))!.status).toBe("active");
+	});
+});
+
+describe("when the time is over", () => {
+	it("the license counts as expired at once, and is marked and reported at the next upkeep", async () => {
+		const { s } = await subscribed(inDays(20));
+		const token = `expiry-token-${next()}`;
+		const [core] = await db()
+			.insert(sessions)
+			.values({
+				public_id: `SES0${String(next()).padStart(9, "0")}`,
+				user_id: s.customer.id,
+				expires_at: inDays(1),
+			})
+			.returning();
+		await sessionStore.setAppSession(token, s.customer.public_id, s.appId, 3600, {
+			coreSessionId: core!.public_id,
+		});
+		const license = (await licenseOf(s))!;
+		const ask = async (path: string) => (await client().get(path, bearer(token))).json();
+		const answers = async () => [
+			((await ask("/v1/me/subscription")) as { hasActivePlan: boolean }).hasActivePlan,
+			((await ask(`/v1/license/${s.appId}`)) as { status: string }).status,
+			await ask(`/v1/license/check?licenseId=${license.public_id}&appId=${s.appId}&deviceId=d1`),
+		];
+		expect(await answers()).toMatchObject([true, "active", { valid: true }]);
+
+		await db()
+			.update(licenses)
+			.set({ valid_until: inDays(-1) })
+			.where(eq(licenses.id, license.id));
+		expect(await answers()).toMatchObject([false, "expired", { valid: false, reason: "expired" }]);
+
+		const reported = async () =>
+			(await queued("webhook.outbound")).filter(
+				(job) =>
+					job.payload["event"] === "license.expired" &&
+					JSON.stringify(job.payload).includes(license.public_id),
+			);
+		await expireLicenses();
+		await expireLicenses();
+		expect((await licenseOf(s))!.status).toBe("expired");
+		expect(await reported()).toHaveLength(1);
+
+		// The customer pays after all.
+		expect(await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded"))).toBe("completed");
+		expect(await answers()).toMatchObject([true, "active", { valid: true }]);
 	});
 });
 

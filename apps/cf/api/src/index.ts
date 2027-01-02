@@ -1,4 +1,5 @@
 import { app } from "@nube-auth/api/app.ts";
+import { expireLicenses } from "@nube-auth/api/billing/jobs/expire-licenses.ts";
 import { rescueDue, rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
 import { handlers } from "@nube-auth/api/handlers.ts";
 import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
@@ -16,7 +17,7 @@ export default {
 	/**
 	 * Every minute: retry failed jobs and run anything the immediate attempt did not finish, then
 	 * delete old jobs and expired sessions, single-use codes and rate-limit windows.
-	 * Every ten minutes it also rescues stuck provider webhooks.
+	 * Every ten minutes it also rescues stuck provider webhooks and expires licenses.
 	 */
 	async scheduled(controller, env) {
 		const db = createDb(env.DB);
@@ -25,7 +26,10 @@ export default {
 
 		const now = new Date(controller.scheduledTime);
 		// Provider webhooks stuck in their log (for example after a failed run) are queued again.
-		if (rescueDue(controller.scheduledTime)) await rescueWebhookLogs();
+		if (rescueDue(controller.scheduledTime)) {
+			await rescueWebhookLogs();
+			await expireLicenses(now);
+		}
 		const purged = await Promise.allSettled([
 			purgeExpiredSessions(now),
 			purgeExpiredCodes(now),

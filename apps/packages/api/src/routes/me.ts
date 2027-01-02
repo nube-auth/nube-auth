@@ -15,6 +15,7 @@ import {
 import { type AuthContext, getAuth } from "../middleware/auth.ts";
 import { sessionStore } from "../platform/app-sessions.ts";
 import { createLogger } from "../platform/logger.ts";
+import { isLicenseLive } from "../utils/license.ts";
 import {
 	canCancel,
 	cancelSubscription,
@@ -140,10 +141,12 @@ meRoutes.get("/subscription", async (c: Context) => {
 		const empty = { hasActivePlan: false, planSlug: null, status: null, billingInterval: null, periodEnd: null };
 		if (!app) return c.json(empty);
 
+		// A subscription counts while the license it pays for does: an unpaid one runs out.
 		const subscription = await subscriptionQueries.findActiveByUserAndApp(db, user.id, app.id);
-		if (!subscription) {
+		const paidFor = subscription && (await licenseQueries.findByInternalId_(db, subscription.license_id));
+		if (!subscription || !paidFor || !isLicenseLive(paidFor)) {
 			const license = await licenseQueries.findByUserAndApp(db, user.id, app.id);
-			if (license?.status !== "active") return c.json(empty);
+			if (!license || !isLicenseLive(license)) return c.json(empty);
 			const licensePrice = license.price_id ? await priceQueries.findByInternalId_(db, license.price_id) : null;
 			const licensePlan = licensePrice
 				? await planQueries.findByInternalId_(db, licensePrice.plan_id)

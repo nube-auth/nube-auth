@@ -1,5 +1,6 @@
 import { claimById, claimDue, enqueue, LEASE_MS, processDue } from "@nube-auth/api/runtime/cloudflare/jobs.ts";
 import { jobs } from "@nube-auth/api/runtime/cloudflare/schema.ts";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { db } from "../../../packages/api/test/helpers.ts";
 
@@ -59,6 +60,20 @@ describe("jobs table", () => {
 		expect(first).toHaveLength(1);
 		expect(second).toHaveLength(0);
 		expect(await db().select().from(jobs)).toHaveLength(1);
+	});
+
+	it("claims only what it runs at once, so slow jobs are not taken over while they wait", async () => {
+		for (let i = 0; i < 12; i++) await add("slow");
+		const reserved: number[] = [];
+		const ran: number[] = [];
+		const slow = async (job: { payload: unknown }) => {
+			ran.push((job as unknown as { id: number }).id);
+			reserved.push((await db().select().from(jobs).where(eq(jobs.status, "running"))).length);
+			return undefined;
+		};
+		expect(await processDue(db(), { slow }, 2_000)).toEqual({ claimed: 12, done: 12, failed: 0 });
+		expect(new Set(ran).size).toBe(12);
+		expect(Math.max(...reserved)).toBeLessThanOrEqual(5);
 	});
 
 	it("rolls back a whole db.batch when one statement fails", async () => {
