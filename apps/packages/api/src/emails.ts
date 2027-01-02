@@ -12,6 +12,8 @@ const log = createLogger("emails");
 
 export interface Email {
 	templateSlug: string;
+	/** Set on emails sent for an app. The others are about the Nube Auth account itself. */
+	sentFor?: string;
 	variables: { name: string; appName: string; title: string; message: string } & Record<string, string>;
 }
 
@@ -32,6 +34,7 @@ export const signInCode = (
 	expiresIn: string,
 ): Email => ({
 	templateSlug: "email-verify",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: `Sign in to ${to.appName}`,
@@ -59,6 +62,7 @@ export const accountWelcome = (name: string): Email => ({
 
 export const appWelcome = (name: string, appName: string): Email => ({
 	templateSlug: "welcome",
+	sentFor: appName,
 	variables: {
 		name,
 		appName,
@@ -112,6 +116,7 @@ export const subscriptionStarted = (
 	const price = money(sub.amount, sub.currency);
 	return {
 		templateSlug: "subscription-started",
+		sentFor: to.appName,
 		variables: {
 			...to,
 			title: sub.trialEnd
@@ -129,6 +134,7 @@ export const subscriptionStarted = (
 
 export const purchaseConfirmed = (to: Customer, order: { id: string; amount: number; currency: string }): Email => ({
 	templateSlug: "order-confirm",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: `Your ${to.planName} plan is active`,
@@ -145,6 +151,7 @@ export const paymentFailed = (
 	payment: { amount: number; currency: string; accessUntil: Date },
 ): Email => ({
 	templateSlug: "payment-failed",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: "Your payment did not go through",
@@ -157,6 +164,7 @@ export const paymentFailed = (
 /** `accessUntil` is null when access has already ended. */
 export const subscriptionCancelled = (to: Customer, accessUntil: Date | null): Email => ({
 	templateSlug: "subscription-cancelled",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: "Your subscription is canceled",
@@ -169,6 +177,7 @@ export const subscriptionCancelled = (to: Customer, accessUntil: Date | null): E
 
 export const subscriptionResumed = (to: Customer, renews: Date | null): Email => ({
 	templateSlug: "subscription-resumed",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: "Your subscription goes on",
@@ -179,6 +188,7 @@ export const subscriptionResumed = (to: Customer, renews: Date | null): Email =>
 
 export const refundApproved = (to: Customer, refund: { amount: number; currency: string }): Email => ({
 	templateSlug: "refund-approved",
+	sentFor: to.appName,
 	variables: {
 		...to,
 		title: "Your payment was refunded",
