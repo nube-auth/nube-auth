@@ -265,6 +265,18 @@ describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 		return { authorize, finish };
 	}
 
+	it("refuses a provider the app has switched off, and tells the app", async () => {
+		const app = await seedApp({ enabled_providers: ["google"] });
+		const start = (provider: string) =>
+			client().get(
+				`/v1/auth/start?provider=${provider}&audience=app&app_id=${app.public_id}&return_to=${encodeURIComponent(RETURN_TO)}`,
+			);
+		const refused = await start("github");
+		expect(refused.status).toBe(302);
+		expect(refused.headers.get("location")).toBe(`${RETURN_TO}?error=provider_not_enabled`);
+		expect((await start("google")).headers.get("location")).toContain("https://accounts.google.com/");
+	});
+
 	it("start → provider → callback → token", async () => {
 		const app = await seedApp({ enabled_providers: ["github"] });
 		const email = uniqueEmail("gh");

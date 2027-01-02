@@ -54,9 +54,10 @@ userRoutes.get("/:projectId/apps/:appId/users", async (c: Context) => {
 		// Get all users who have ever authenticated with this app (persistent, not session-based)
 		const appUserRows = await appUserQueries.findByAppId(db, app.id);
 
-		// Build a license map keyed by user_id for O(1) lookup
 		const appLicenses = await licenseQueries.findByAppId(db, app.id);
 		const licenseByUserId = new Map(appLicenses.map((l) => [l.user_id, l]));
+
+		const allByUserId = Map.groupBy(appLicenses, (license) => license.user_id);
 
 		// Build plan map to avoid repeated DB calls
 		const planIds = [...new Set(appLicenses.map((l) => l.plan_id))];
@@ -86,6 +87,14 @@ userRoutes.get("/:projectId/apps/:appId/users", async (c: Context) => {
 				plan: plan?.slug ?? null,
 				status: license ? licenseStatus(license) : "no_license",
 				licenseId: license?.public_id ?? null,
+				licenses: (allByUserId.get(user.id) ?? []).map((owned) => ({
+					licenseId: owned.public_id,
+					plan: planMap.get(owned.plan_id)?.name ?? "Unknown plan",
+					status: licenseStatus(owned),
+					source: owned.source,
+					validUntil: owned.valid_until ? new Date(owned.valid_until).toISOString() : null,
+					createdAt: new Date(owned.created_at).toISOString(),
+				})),
 				createdAt: Math.floor(new Date(row.created_at).getTime() / 1000),
 				lastSeenAt: Math.floor(new Date(row.last_seen_at).getTime() / 1000),
 				licenseValidUntil: license?.valid_until

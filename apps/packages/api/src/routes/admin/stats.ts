@@ -57,6 +57,7 @@ statsRouter.get("/stats", async (c: Context) => {
 				activeLicenses: number;
 				totalRevenue: number;
 				revenueByCurrency: Record<string, number>;
+				testRevenueByCurrency: Record<string, number>;
 			}
 		> = {};
 
@@ -80,24 +81,15 @@ statsRouter.get("/stats", async (c: Context) => {
 			}
 
 			const totalUsers = await appUserQueries.countByProjectId(db, project.id);
-			const revenueByCurrency = await paymentTransactionQueries.getRevenueByProjectIdGroupedByCurrency(
-				db,
-				project.id,
-			);
-
-			// totalRevenue is USD cents converted to dollars for the summary card
-			const totalRevenue = (revenueByCurrency["usd"] ?? 0) / 100;
+			const paid = await paymentTransactionQueries.paidByCurrency(db, { projectId: project.id });
 
 			stats[project.public_id] = {
 				totalApps: productionApps.length,
 				totalUsers,
 				totalLicenses,
 				activeLicenses,
-				totalRevenue,
-				// Each value is in dollars for the respective currency
-				revenueByCurrency: Object.fromEntries(
-					Object.entries(revenueByCurrency).map(([currency, cents]) => [currency, cents / 100]),
-				),
+				totalRevenue: paid.revenueByCurrency["usd"] ?? 0,
+				...paid,
 			};
 		}
 
@@ -181,14 +173,8 @@ statsRouter.get("/:projectId/stats", async (c: Context) => {
 		}
 
 		const totalUsers = await appUserQueries.countByProjectId(db, project.id);
-		const newUsersByWeek = await appUserQueries.countNewByWeek(db, project.id);
-		const revenueByCurrency = await paymentTransactionQueries.getRevenueByProjectIdGroupedByCurrency(
-			db,
-			project.id,
-		);
-
-		// totalRevenue is USD amount in dollars for the summary card
-		const totalRevenue = (revenueByCurrency["usd"] ?? 0) / 100;
+		const newUsersByWeek = await appUserQueries.countNewByWeek(db, { projectId: project.id });
+		const paid = await paymentTransactionQueries.paidByCurrency(db, { projectId: project.id });
 
 		return c.json({
 			projectId,
@@ -199,11 +185,8 @@ statsRouter.get("/:projectId/stats", async (c: Context) => {
 			licenseCounts,
 			licensesInUseByPlan: [...inUseByPlan.values()].sort((a, b) => b.count - a.count),
 			newUsersByWeek,
-			totalRevenue,
-			// Per-currency revenue in dollars (not cents)
-			revenueByCurrency: Object.fromEntries(
-				Object.entries(revenueByCurrency).map(([currency, cents]) => [currency, cents / 100]),
-			),
+			totalRevenue: paid.revenueByCurrency["usd"] ?? 0,
+			...paid,
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get project stats error");
@@ -255,8 +238,8 @@ statsRouter.get("/:projectId/apps/stats", async (c: Context) => {
 			),
 			Promise.all(
 				apps.map(async (a) => {
-					const rev = await paymentTransactionQueries.getRevenueByAppIdGroupedByCurrency(db, a.id);
-					return [a.id, rev] as [number, Record<string, number>];
+					const paid = await paymentTransactionQueries.paidByCurrency(db, { appId: a.id });
+					return [a.id, paid] as const;
 				}),
 			),
 		]);
@@ -272,23 +255,21 @@ statsRouter.get("/:projectId/apps/stats", async (c: Context) => {
 				activeLicenses: number;
 				revenue: number;
 				revenueByCurrency: Record<string, number>;
+				testRevenueByCurrency: Record<string, number>;
 			}
 		> = {};
 
 		for (const app of apps) {
 			const appLicenses = licensesByApp.get(app.id) ?? [];
 			const activeLicenses = appLicenses.filter((l) => l.status === "active" || l.status === "trialing").length;
-			const rev = revenueMap.get(app.id) ?? {};
-			const totalRevenue = (rev["usd"] ?? 0) / 100;
+			const paid = revenueMap.get(app.id) ?? { revenueByCurrency: {}, testRevenueByCurrency: {} };
 
 			appStats[app.public_id] = {
 				users: userCountMap.get(app.id) ?? 0,
 				licenses: appLicenses.length,
 				activeLicenses,
-				revenue: totalRevenue,
-				revenueByCurrency: Object.fromEntries(
-					Object.entries(rev).map(([currency, cents]) => [currency, cents / 100]),
-				),
+				revenue: paid.revenueByCurrency["usd"] ?? 0,
+				...paid,
 			};
 		}
 
@@ -357,11 +338,16 @@ statsRouter.get("/:projectId/apps/:appId/stats", async (c: Context) => {
 				licenseCounts[plan.slug] = (licenseCounts[plan.slug] || 0) + 1;
 			}
 		}
+		const licensesInUseByPlan = [...planMap.values()]
+			.map((plan) => ({
+				plan: plan.name,
+				count: activeLicenses.filter((license) => license.plan_id === plan.id).length,
+			}))
+			.filter((row) => row.count > 0)
+			.sort((a, b) => b.count - a.count);
 
-		const revenueByCurrency = await paymentTransactionQueries.getRevenueByAppIdGroupedByCurrency(db, app.id);
-
-		// totalRevenue is USD amount in dollars for the summary card
-		const totalRevenue = (revenueByCurrency["usd"] ?? 0) / 100;
+		const paid = await paymentTransactionQueries.paidByCurrency(db, { appId: app.id });
+		const newUsersByWeek = await appUserQueries.countNewByWeek(db, { appId: app.id });
 
 		return c.json({
 			appId,
@@ -370,11 +356,10 @@ statsRouter.get("/:projectId/apps/:appId/stats", async (c: Context) => {
 			totalUsers,
 			totalSessions,
 			licenseCounts,
-			totalRevenue,
-			// Per-currency revenue in dollars (not cents)
-			revenueByCurrency: Object.fromEntries(
-				Object.entries(revenueByCurrency).map(([currency, cents]) => [currency, cents / 100]),
-			),
+			licensesInUseByPlan,
+			newUsersByWeek,
+			totalRevenue: paid.revenueByCurrency["usd"] ?? 0,
+			...paid,
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Get app stats error");

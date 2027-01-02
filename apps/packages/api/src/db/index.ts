@@ -36,6 +36,7 @@ export {
 	sessionQueries,
 	subscriptionQueries,
 	testSessionQueries,
+	toPaid,
 	userQueries,
 	webhookLogQueries,
 } from "./queries.ts";

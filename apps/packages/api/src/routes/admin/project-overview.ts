@@ -10,9 +10,11 @@ import {
 	inArray,
 	isNull,
 	licenses,
+	payment_provider_configs,
 	payment_transactions,
 	project_members,
 	sql,
+	toPaid,
 	users,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -83,11 +85,16 @@ export async function getProjectOverview(c: Context) {
 				.select({
 					appId: licenses.app_id,
 					currency: payment_transactions.currency,
+					mode: payment_provider_configs.environment,
 					cents: sql<number>`sum(${payment_transactions.amount_cents})`,
 				})
 				.from(payment_transactions)
 				.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
 				.innerJoin(apps, eq(apps.id, licenses.app_id))
+				.innerJoin(
+					payment_provider_configs,
+					eq(payment_provider_configs.id, payment_transactions.provider_config_id),
+				)
 				.where(
 					and(
 						productionApps,
@@ -96,18 +103,12 @@ export async function getProjectOverview(c: Context) {
 						inArray(payment_transactions.type, ["purchase", "renewal"]),
 					),
 				)
-				.groupBy(licenses.app_id, payment_transactions.currency),
+				.groupBy(licenses.app_id, payment_transactions.currency, payment_provider_configs.environment),
 		]);
 
 		const usersByApp = new Map(appUsers.map((row) => [row.appId, row.count]));
 		const licensesByApp = new Map(licenseTotals.map((row) => [row.appId, row.count]));
-		// Amounts in different currencies are never added together.
-		const sumByCurrency = (rows: typeof revenue) => {
-			const totals: Record<string, number> = {};
-			for (const row of rows) totals[row.currency] = (totals[row.currency] ?? 0) + Number(row.cents) / 100;
-			return totals;
-		};
-		const revenueByCurrency = sumByCurrency(revenue);
+		const paid = toPaid(revenue);
 
 		return c.json({
 			project: {
@@ -120,7 +121,7 @@ export async function getProjectOverview(c: Context) {
 				updatedAt: project.updated_at,
 			},
 			apps: appRows.map((app) => {
-				const appRevenue = sumByCurrency(revenue.filter((row) => row.appId === app.id));
+				const appPaid = toPaid(revenue.filter((row) => row.appId === app.id));
 				return {
 					id: app.publicId,
 					name: app.name,
@@ -130,8 +131,8 @@ export async function getProjectOverview(c: Context) {
 						: {
 								users: usersByApp.get(app.id) ?? 0,
 								licenses: licensesByApp.get(app.id) ?? 0,
-								revenue: appRevenue["usd"] ?? 0,
-								revenueByCurrency: appRevenue,
+								revenue: appPaid.revenueByCurrency["usd"] ?? 0,
+								...appPaid,
 							},
 				};
 			}),
@@ -141,8 +142,8 @@ export async function getProjectOverview(c: Context) {
 				totalUsers: projectUsers?.count ?? 0,
 				totalLicenses: licenseTotals.reduce((sum, row) => sum + row.count, 0),
 				activeLicenses: licenseTotals.reduce((sum, row) => sum + row.active, 0),
-				totalRevenue: revenueByCurrency["usd"] ?? 0,
-				revenueByCurrency,
+				totalRevenue: paid.revenueByCurrency["usd"] ?? 0,
+				...paid,
 			},
 		});
 	} catch (error) {

@@ -1906,6 +1906,28 @@ export const promotionRedemptionQueries = {
 	},
 };
 
+/** Money per currency, in whole units such as dollars: real, and made with an account in test mode. */
+export interface Paid {
+	revenueByCurrency: Record<string, number>;
+	testRevenueByCurrency: Record<string, number>;
+}
+
+/** Adds up rows per currency. Different currencies, and real and test money, are never added together. */
+export function toPaid(rows: { currency: string; mode: string; cents: number | string }[]): Paid {
+	const paid: Paid = { revenueByCurrency: {}, testRevenueByCurrency: {} };
+	for (const row of rows) {
+		const totals = row.mode === "test" ? paid.testRevenueByCurrency : paid.revenueByCurrency;
+		totals[row.currency] = (totals[row.currency] ?? 0) + Number(row.cents) / 100;
+	}
+	return paid;
+}
+
+/** People whose name or email has this text in it. */
+function userIdsMatching(text: string) {
+	const pattern = `%${text.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
+	return sql`(SELECT id FROM users WHERE lower(primary_email) LIKE ${pattern} ESCAPE '\\' OR lower(name) LIKE ${pattern} ESCAPE '\\')`;
+}
+
 function purchaseIdsInApps(appIds: number[]) {
 	return sql`${payment_transactions.purchase_id} IN (SELECT id FROM purchases WHERE app_id IN (${idList(appIds)}))`;
 }
@@ -1942,6 +1964,10 @@ export const purchaseQueries = {
 		return results[0];
 	},
 
+	async findByInternalIds_(db: DbClient, ids: number[]) {
+		return ids.length ? selectPurchases(db).where(inIds(purchases.id, ids)) : [];
+	},
+
 	async findAll(
 		db: DbClient,
 		filters: {
@@ -1949,6 +1975,7 @@ export const purchaseQueries = {
 			appIds?: number[] | undefined;
 			status?: string | undefined;
 			providerConfigId?: number | undefined;
+			customer?: string | undefined;
 			startDate?: Date | undefined;
 			endDate?: Date | undefined;
 			limit?: number | undefined;
@@ -1957,6 +1984,7 @@ export const purchaseQueries = {
 	) {
 		if (filters.appIds && filters.appIds.length === 0) return { items: [], total: 0 };
 		const conditions = [];
+		if (filters.customer) conditions.push(sql`${purchases.subject_id} IN ${userIdsMatching(filters.customer)}`);
 		if (filters.appIds) conditions.push(inIds(purchases.app_id, filters.appIds));
 		if (filters.appId) conditions.push(eq(purchases.app_id, filters.appId));
 		if (filters.status) conditions.push(eq(purchases.status, filters.status));
@@ -2029,6 +2057,7 @@ export const paymentTransactionQueries = {
 			provider?: string | undefined;
 			providerConfigId?: number | undefined;
 			appIds?: number[] | undefined;
+			customer?: string | undefined;
 			startDate?: Date | undefined;
 			endDate?: Date | undefined;
 			limit?: number | undefined;
@@ -2037,6 +2066,10 @@ export const paymentTransactionQueries = {
 	) {
 		if (filters.appIds && filters.appIds.length === 0) return { items: [], total: 0 };
 		const conditions = [];
+		if (filters.customer)
+			conditions.push(
+				sql`${payment_transactions.purchase_id} IN (SELECT id FROM purchases WHERE subject_id IN ${userIdsMatching(filters.customer)})`,
+			);
 		if (filters.appIds) conditions.push(purchaseIdsInApps(filters.appIds));
 		if (filters.type) conditions.push(eq(payment_transactions.type, filters.type));
 		if (filters.status) conditions.push(eq(payment_transactions.status, filters.status));
@@ -2078,82 +2111,37 @@ export const paymentTransactionQueries = {
 		return results[0]!;
 	},
 
-	/** Get revenue stats grouped by type */
-	async revenueByType(
+	/** Successful payments and refunds in cents, per type, provider, currency and account mode. */
+	async totals(
 		db: DbClient,
-		filters: {
-			startDate?: Date | undefined;
-			endDate?: Date | undefined;
-			provider?: string | undefined;
-			appIds?: number[] | undefined;
-		} = {},
+		filters: { appIds: number[]; startDate?: Date | undefined; endDate?: Date | undefined },
 	) {
-		if (filters.appIds && filters.appIds.length === 0) return [];
-		const conditions = [eq(payment_transactions.status, "success")];
-		if (filters.appIds) conditions.push(purchaseIdsInApps(filters.appIds));
+		if (filters.appIds.length === 0) return [];
+		const conditions = [eq(payment_transactions.status, "success"), purchaseIdsInApps(filters.appIds)];
 		if (filters.startDate) conditions.push(gte(payment_transactions.transaction_date, filters.startDate));
 		if (filters.endDate) conditions.push(lte(payment_transactions.transaction_date, filters.endDate));
-		if (filters.provider) conditions.push(eq(payment_transactions.provider, filters.provider));
-
-		return db
+		const rows = await db
 			.select({
 				type: payment_transactions.type,
-				total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
-				count: sql<number>`count(*)`,
-			})
-			.from(payment_transactions)
-			.where(and(...conditions))
-			.groupBy(payment_transactions.type);
-	},
-
-	/** Get revenue stats grouped by provider */
-	async revenueByProvider(
-		db: DbClient,
-		filters: { startDate?: Date | undefined; endDate?: Date | undefined; appIds?: number[] | undefined } = {},
-	) {
-		if (filters.appIds && filters.appIds.length === 0) return [];
-		const conditions = [eq(payment_transactions.status, "success")];
-		if (filters.appIds) conditions.push(purchaseIdsInApps(filters.appIds));
-		if (filters.startDate) conditions.push(gte(payment_transactions.transaction_date, filters.startDate));
-		if (filters.endDate) conditions.push(lte(payment_transactions.transaction_date, filters.endDate));
-
-		return db
-			.select({
 				provider: payment_transactions.provider,
-				total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
-				count: sql<number>`count(*)`,
-			})
-			.from(payment_transactions)
-			.where(and(...conditions))
-			.groupBy(payment_transactions.provider);
-	},
-
-	/** Get revenue stats grouped by currency */
-	async revenueByCurrency(
-		db: DbClient,
-		filters: {
-			startDate?: Date | undefined;
-			endDate?: Date | undefined;
-			provider?: string | undefined;
-			appIds?: number[] | undefined;
-		} = {},
-	) {
-		if (filters.appIds && filters.appIds.length === 0) return [];
-		const conditions = [eq(payment_transactions.status, "success")];
-		if (filters.appIds) conditions.push(purchaseIdsInApps(filters.appIds));
-		if (filters.startDate) conditions.push(gte(payment_transactions.transaction_date, filters.startDate));
-		if (filters.endDate) conditions.push(lte(payment_transactions.transaction_date, filters.endDate));
-		if (filters.provider) conditions.push(eq(payment_transactions.provider, filters.provider));
-
-		return db
-			.select({
 				currency: payment_transactions.currency,
-				total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
+				mode: payment_provider_configs.environment,
+				cents: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
 				count: sql<number>`count(*)`,
 			})
 			.from(payment_transactions)
+			.innerJoin(
+				payment_provider_configs,
+				eq(payment_provider_configs.id, payment_transactions.provider_config_id),
+			)
 			.where(and(...conditions))
-			.groupBy(payment_transactions.currency);
+			.groupBy(
+				payment_transactions.type,
+				payment_transactions.provider,
+				payment_transactions.currency,
+				payment_provider_configs.environment,
+			);
+		return rows.map((row) => ({ ...row, cents: Number(row.cents), count: Number(row.count) }));
 	},
 
 	/** Count transactions in last N days */
@@ -2170,94 +2158,36 @@ export const paymentTransactionQueries = {
 		return result[0]?.count ?? 0;
 	},
 
-	/** Sum completed revenue (in cents) for a specific app — excludes test data */
-	async getTotalRevenueByAppId(db: DbClient, appId: number): Promise<number> {
-		const result = await db
-			.select({ total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)` })
-			.from(payment_transactions)
-			.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
-			.where(
-				and(
-					eq(licenses.app_id, appId),
-					eq(licenses.is_test, false),
-					eq(payment_transactions.status, "success"),
-					inArray(payment_transactions.type, ["purchase", "renewal"]),
-				),
-			);
-		return Number(result[0]?.total ?? 0);
-	},
-
-	/** Sum completed revenue (in cents) for all apps in a project — excludes test data */
-	async getTotalRevenueByProjectId(db: DbClient, projectId: number): Promise<number> {
-		const result = await db
-			.select({ total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)` })
-			.from(payment_transactions)
-			.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
-			.innerJoin(apps, eq(apps.id, licenses.app_id))
-			.where(
-				and(
-					eq(apps.project_id, projectId),
-					eq(apps.is_test, false),
-					eq(licenses.is_test, false),
-					eq(payment_transactions.status, "success"),
-					inArray(payment_transactions.type, ["purchase", "renewal"]),
-				),
-			);
-		return Number(result[0]?.total ?? 0);
-	},
-
 	/**
-	 * Revenue grouped by currency (in cents) for a specific app — excludes test data.
-	 * Returns a map of { usd: 12345, eur: 5000, ... }.
-	 * Callers should divide by 100 to convert to dollars before displaying.
+	 * What was paid for an app or a project, per currency, without playground data. Payments through an
+	 * account in test mode are no money, so they are kept apart.
 	 */
-	async getRevenueByAppIdGroupedByCurrency(db: DbClient, appId: number): Promise<Record<string, number>> {
+	async paidByCurrency(db: DbClient, scope: { appId: number } | { projectId: number }): Promise<Paid> {
 		const rows = await db
 			.select({
 				currency: payment_transactions.currency,
-				total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
+				mode: payment_provider_configs.environment,
+				cents: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
 			})
 			.from(payment_transactions)
 			.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
+			.innerJoin(apps, eq(apps.id, licenses.app_id))
+			.innerJoin(
+				payment_provider_configs,
+				eq(payment_provider_configs.id, payment_transactions.provider_config_id),
+			)
 			.where(
 				and(
-					eq(licenses.app_id, appId),
+					"appId" in scope
+						? eq(licenses.app_id, scope.appId)
+						: and(eq(apps.project_id, scope.projectId), eq(apps.is_test, false)),
 					eq(licenses.is_test, false),
 					eq(payment_transactions.status, "success"),
 					inArray(payment_transactions.type, ["purchase", "renewal"]),
 				),
 			)
-			.groupBy(payment_transactions.currency);
-
-		return Object.fromEntries(rows.map((r) => [r.currency, Number(r.total)]));
-	},
-
-	/**
-	 * Revenue grouped by currency (in cents) for all apps in a project — excludes test data.
-	 * Returns a map of { usd: 12345, eur: 5000, ... }.
-	 * Callers should divide by 100 to convert to dollars before displaying.
-	 */
-	async getRevenueByProjectIdGroupedByCurrency(db: DbClient, projectId: number): Promise<Record<string, number>> {
-		const rows = await db
-			.select({
-				currency: payment_transactions.currency,
-				total: sql<number>`coalesce(sum(${payment_transactions.amount_cents}), 0)`,
-			})
-			.from(payment_transactions)
-			.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
-			.innerJoin(apps, eq(apps.id, licenses.app_id))
-			.where(
-				and(
-					eq(apps.project_id, projectId),
-					eq(apps.is_test, false),
-					eq(licenses.is_test, false),
-					eq(payment_transactions.status, "success"),
-					inArray(payment_transactions.type, ["purchase", "renewal"]),
-				),
-			)
-			.groupBy(payment_transactions.currency);
-
-		return Object.fromEntries(rows.map((r) => [r.currency, Number(r.total)]));
+			.groupBy(payment_transactions.currency, payment_provider_configs.environment);
+		return toPaid(rows);
 	},
 };
 
@@ -2500,13 +2430,22 @@ export const appUserQueries = {
 		return Number(result[0]?.count ?? 0);
 	},
 
-	/** People who first signed in to the project in each of the last `weeks` weeks, oldest first. */
-	async countNewByWeek(db: DbClient, projectId: number, weeks = 12, now = Date.now()): Promise<number[]> {
+	/** People who first signed in to the app or project in each of the last `weeks` weeks, oldest first. */
+	async countNewByWeek(
+		db: DbClient,
+		scope: { appId: number } | { projectId: number },
+		weeks = 12,
+		now = Date.now(),
+	): Promise<number[]> {
 		const joined = db
 			.select({ at: sql`min(${app_users.created_at})`.as("joined_at") })
 			.from(app_users)
 			.innerJoin(apps, eq(apps.id, app_users.app_id))
-			.where(and(eq(apps.project_id, projectId), eq(apps.is_test, false)))
+			.where(
+				"appId" in scope
+					? eq(app_users.app_id, scope.appId)
+					: and(eq(apps.project_id, scope.projectId), eq(apps.is_test, false)),
+			)
 			.groupBy(app_users.user_id)
 			.as("joined");
 		const weeksAgo = (n: number) => sql.param(new Date(now - n * 7 * 86_400_000), app_users.created_at);

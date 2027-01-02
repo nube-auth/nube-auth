@@ -13,7 +13,7 @@ import {
 	log,
 	MAX_WEBHOOKS_PER_APP,
 	parseWebhookUrl,
-	SUPPORTED_EVENTS,
+	SENT_EVENTS,
 	UpdateWebhookSchema,
 } from "./shared.ts";
 
@@ -59,7 +59,7 @@ recordRoutes.get("/", async (c: Context) => {
 		return c.json({
 			webhooks: webhooks.map((wh) => formatWebhook(wh)),
 			total: webhooks.length,
-			supportedEvents: SUPPORTED_EVENTS,
+			supportedEvents: SENT_EVENTS,
 		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "List webhooks error");

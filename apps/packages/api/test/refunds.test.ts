@@ -1,6 +1,14 @@
+import { createId } from "@nube-auth/shared";
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { licenses, payment_transactions, prices, purchases, subscriptions } from "#runtime/schema.ts";
+import {
+	licenses,
+	payment_provider_configs,
+	payment_transactions,
+	prices,
+	purchases,
+	subscriptions,
+} from "#runtime/schema.ts";
 import { queued } from "#test/harness.ts";
 import { next } from "./admin-helpers.ts";
 import { deliverStripeEvent, fakeStripe, setup } from "./billing-helpers.ts";
@@ -107,9 +115,67 @@ describe("refunds", () => {
 		expect(list.data.find((p) => p.status === "completed")).toMatchObject(paid);
 		expect(list.data.find((p) => p.status === "abandoned")).toMatchObject({ amount: null, currency: null });
 		const one = await s.admin.read(`/v1/admin/billing/purchases/${purchase.public_id}`);
-		expect(await one.json()).toMatchObject({ data: paid });
+		expect(await one.json()).toMatchObject({
+			data: { ...paid, test: true, refundable_cents: 500, user: { email: s.admin.email } },
+		});
 		const refunds = await s.admin.read("/v1/admin/billing/refunds");
 		expect(await refunds.json()).toMatchObject({ refunds: [{ amount: 4, purchase: paid }] });
+	});
+
+	it("keeps currencies, and real and test money, apart in the billing totals", async () => {
+		const { s, purchase } = await buy(refunded);
+		const license = await licenseOf(s);
+		const [live] = await db()
+			.insert(payment_provider_configs)
+			.values({
+				public_id: createId("paymentConfig"),
+				project_id: s.appRow.project_id,
+				provider: "stripe",
+				environment: "production",
+				credentials: "unused",
+				created_by_user_id: s.admin.user.id,
+			})
+			.returning();
+		const payment = (type: string, currency: string, amount_cents: number, transaction_date = new Date()) => ({
+			public_id: `REQ0${String(next()).padStart(9, "0")}`,
+			purchase_id: purchase.id,
+			license_id: license.id,
+			provider_config_id: live!.id,
+			provider: "stripe",
+			provider_transaction_id: `pi_${next()}`,
+			type,
+			status: "success",
+			currency,
+			amount_cents,
+			transaction_date,
+		});
+		await db()
+			.insert(payment_transactions)
+			.values([
+				payment("purchase", "usd", 1200),
+				payment("renewal", "eur", 500),
+				payment("refund", "usd", 200),
+				payment("purchase", "usd", 7700, new Date("2020-03-04T22:00:00Z")),
+			]);
+		const stats = async (query = "") =>
+			((await (await s.admin.read(`/v1/admin/billing/stats${query}`)).json()) as { data: unknown }).data;
+		expect(await stats("?start_date=2021-01-01")).toMatchObject({
+			live: { paid: { usd: 12, eur: 5 }, refunded: { usd: 2 }, byType: { renewal: { eur: 5 } }, payments: 2 },
+			test: { paid: { usd: 9 }, refunded: {} },
+		});
+		// The last day counts to its end.
+		expect(await stats("?start_date=2020-03-04&end_date=2020-03-04")).toMatchObject({
+			live: { paid: { usd: 77 } },
+		});
+
+		const found = async (customer: string) =>
+			(
+				(await (
+					await s.admin.read(`/v1/admin/billing/purchases?customer=${encodeURIComponent(customer)}`)
+				).json()) as { data: unknown[] }
+			).data.length;
+		expect(await found(s.admin.email.slice(0, 8).toUpperCase())).toBe(1);
+		expect(await found("%")).toBe(0);
 	});
 
 	it("two refunds at once never pay out more than was paid", async () => {

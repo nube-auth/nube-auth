@@ -26,7 +26,7 @@ export class RefundError extends Error {
 }
 
 /** The payment a purchase was completed by, and what is left of it to refund. */
-async function refundableOf(db: Database, purchase: typeof purchases.$inferSelect) {
+export async function refundableOf(db: Database, purchase: typeof purchases.$inferSelect) {
 	const transactions = await db
 		.select()
 		.from(payment_transactions)

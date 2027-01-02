@@ -42,6 +42,7 @@ describe("admin routes through the gateway", () => {
 			activeLicenses: 0,
 			totalRevenue: 0,
 			revenueByCurrency: {},
+			testRevenueByCurrency: {},
 		});
 	});
 
@@ -88,16 +89,17 @@ describe("admin routes through the gateway", () => {
 			activeLicenses: 1,
 			totalRevenue: 0,
 			revenueByCurrency: {},
+			testRevenueByCurrency: {},
 		});
 		expect(overview.apps).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({
 					id: first.id,
-					stats: { users: 1, licenses: 2, revenue: 0, revenueByCurrency: {} },
+					stats: { users: 1, licenses: 2, revenue: 0, revenueByCurrency: {}, testRevenueByCurrency: {} },
 				}),
 				expect.objectContaining({
 					id: second.id,
-					stats: { users: 1, licenses: 0, revenue: 0, revenueByCurrency: {} },
+					stats: { users: 1, licenses: 0, revenue: 0, revenueByCurrency: {}, testRevenueByCurrency: {} },
 				}),
 				expect.objectContaining({ id: testApp.id, stats: null }),
 			]),
@@ -136,6 +138,37 @@ describe("admin routes through the gateway", () => {
 		};
 		expect(stats.newUsersByWeek).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
 		expect(stats.licensesInUseByPlan).toEqual([{ plan: "Pro", app: one.name, count: 1 }]);
+		const ofApp = await (await admin.read(`/v1/admin/projects/${projectId}/apps/${two.public_id}/stats`)).json();
+		expect(ofApp).toMatchObject({ newUsersByWeek: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], licensesInUseByPlan: [] });
+	});
+
+	it("lists every license a user has, and names the app and the customer in the list of all licenses", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const app = await createApp(admin, projectId);
+		const database = db();
+		const row = (await database.select().from(apps).where(eq(apps.public_id, app.id)))[0]!;
+		const customer = await adminUser();
+		await database.insert(app_users).values({ app_id: row.id, user_id: customer.user.id });
+		const [plan] = await database
+			.insert(plans)
+			.values({ public_id: createId("plan"), app_id: row.id, name: "Pro", slug: `pro-${next()}` })
+			.returning();
+		const license = { plan_id: plan!.id, app_id: row.id, user_id: customer.user.id };
+		await database.insert(licenses).values([
+			{ ...license, public_id: createId("license"), source_ref: "a", status: "active" },
+			{ ...license, public_id: createId("license"), source_ref: "b", status: "suspended" },
+		]);
+		const { users } = (await (await admin.read(`/v1/admin/projects/${projectId}/apps/${app.id}/users`)).json()) as {
+			users: { licenses: { plan: string; status: string }[] }[];
+		};
+		expect(users[0]!.licenses.map((owned) => `${owned.plan} ${owned.status}`).sort()).toEqual([
+			"Pro active",
+			"Pro suspended",
+		]);
+		const all = (await (await admin.read("/v1/admin/licenses")).json()) as { licenses: unknown[] };
+		expect(all.licenses).toHaveLength(2);
+		expect(all.licenses[0]).toMatchObject({ appName: row.name, projectId, userEmail: customer.email });
 	});
 
 	it("needs a session cookie, and refuses app bearer tokens", async () => {

@@ -43,6 +43,21 @@ export const SUPPORTED_EVENTS = [
 	"oauth.disconnected",
 ] as const;
 
+/** Names the API still accepts, for endpoints made before, but nothing sends. */
+const NEVER_SENT = new Set<string>([
+	"user.updated",
+	"user.deleted",
+	"session.revoked",
+	"session.expired",
+	"session.all_revoked",
+	"license.trial_started",
+	"license.trial_ended",
+	"oauth.disconnected",
+]);
+
+/** The events to choose from. */
+export const SENT_EVENTS = SUPPORTED_EVENTS.filter((event) => !NEVER_SENT.has(event));
+
 export const CreateWebhookSchema = z.object({
 	url: z.string().url().max(2048),
 	events: z

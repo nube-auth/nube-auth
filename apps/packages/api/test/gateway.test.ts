@@ -145,15 +145,18 @@ describe("per-app CORS and allowed hosts", () => {
 		expect(response.headers.get("access-control-allow-origin")).toBeNull();
 	});
 
-	it("refuses auth requests from hosts the app has not allowed", async () => {
-		const app = await seedApp({ allowed_hosts: ["app.customer.test"] });
-		const blocked = await client().get(`/v1/auth/status?app=${app.public_id}`, { origin: "https://evil.test" });
-		expect(blocked.status).toBe(403);
-		const fine = await client().get(`/v1/auth/status?app=${app.public_id}`, {
-			origin: "https://app.customer.test",
-		});
-		expect(fine.status).toBe(401); // allowed through; no session
-	});
+	it.each(["app.customer.test", "https://app.customer.test/", "app.customer.test:3000"])(
+		"refuses auth requests from hosts the app has not allowed (saved as %s)",
+		async (saved) => {
+			const app = await seedApp({ allowed_hosts: [saved] });
+			const blocked = await client().get(`/v1/auth/status?app=${app.public_id}`, { origin: "https://evil.test" });
+			expect(blocked.status).toBe(403);
+			const fine = await client().get(`/v1/auth/status?app=${app.public_id}`, {
+				origin: "https://app.customer.test",
+			});
+			expect(fine.status).toBe(401); // allowed through; no session
+		},
+	);
 });
 
 describe("health", () => {

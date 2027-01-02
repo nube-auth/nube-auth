@@ -247,8 +247,9 @@ describe("billing", () => {
 		const overview = await s.admin.read(`/v1/admin/projects/${s.projectId}/overview`);
 		expect(overview.status).toBe(200);
 		expect(await overview.json()).toMatchObject({
-			stats: { totalRevenue: 9, revenueByCurrency: { usd: 9 } },
-			apps: [{ id: s.appId, stats: { revenue: 9, revenueByCurrency: { usd: 9 } } }],
+			// The account is in test mode, so this is no real money.
+			stats: { totalRevenue: 0, revenueByCurrency: {}, testRevenueByCurrency: { usd: 9 } },
+			apps: [{ id: s.appId, stats: { revenue: 0, testRevenueByCurrency: { usd: 9 } } }],
 		});
 
 		// Stripe redelivers: nothing new is recorded.

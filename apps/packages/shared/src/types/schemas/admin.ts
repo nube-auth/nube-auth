@@ -253,6 +253,7 @@ export const ProjectOverviewResponseSchema = z.object({
 					/** Dollars only. revenueByCurrency has every currency. */
 					revenue: z.number(),
 					revenueByCurrency: z.record(z.string(), z.number()),
+					testRevenueByCurrency: z.record(z.string(), z.number()),
 				})
 				.nullable(),
 		}),
@@ -269,6 +270,7 @@ export const ProjectOverviewResponseSchema = z.object({
 		activeLicenses: z.number(),
 		totalRevenue: z.number(),
 		revenueByCurrency: z.record(z.string(), z.number()),
+		testRevenueByCurrency: z.record(z.string(), z.number()),
 	}),
 });
 
@@ -279,6 +281,10 @@ export const ProjectOverviewResponseSchema = z.object({
 export const LicenseDTOSchema = z.object({
 	id: PublicIdSchema,
 	appId: PublicIdSchema,
+	appName: z.string().nullable(),
+	projectId: PublicIdSchema.nullable(),
+	userName: z.string().nullable(),
+	userEmail: z.string().nullable(),
 	plan: z.string(),
 	status: z.enum(["active", "trialing", "expired", "canceled", "suspended"]),
 	validUntil: z.coerce.date().nullable().optional(),
