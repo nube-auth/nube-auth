@@ -8,7 +8,7 @@ export function normalizeDomain(domain) {
 	return String(domain || DEFAULT_DOMAIN)
 		.trim()
 		.replace(/^https?:\/\//, "")
-		.replace(/\/+$/, "")
+		.replace(/\/.*/s, "")
 		.replace(/^\.+/, "");
 }
 
