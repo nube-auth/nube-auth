@@ -14,6 +14,7 @@ import {
 	sessionQueries,
 	userQueries,
 } from "../db/index.ts";
+import { signInCode } from "../emails.ts";
 import { enqueueEmail } from "../platform/background.ts";
 import { getClientCountry, getClientIp } from "../platform/client-info.ts";
 import { createLogger } from "../platform/logger.ts";
@@ -234,14 +235,12 @@ emailRoutes.post("/start", async (c: Context) => {
 		// Send email with both verification code and magic link button
 		await enqueueEmail({
 			to: email,
-			templateSlug: "email-verify",
-			variables: {
-				name: name || email.split("@")[0] || "there",
-				appName,
-				verifyUrl: magicUrl,
-				code: otp,
-				expiresIn: `${Math.ceil(env.EMAIL_CODE_TTL_SECONDS / 60)} minutes`,
-			},
+			...signInCode(
+				{ name: name || email.split("@")[0] || "there", appName },
+				otp,
+				magicUrl,
+				`${Math.ceil(env.EMAIL_CODE_TTL_SECONDS / 60)} minutes`,
+			),
 		});
 
 		return c.json({

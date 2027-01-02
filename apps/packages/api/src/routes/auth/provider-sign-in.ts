@@ -3,6 +3,7 @@
 import { GitHubOAuthAdapter, GoogleOAuthAdapter } from "@nube-auth/auth";
 import { createId, type SessionEntitlements, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
+import { waitUntil } from "#runtime/context.ts";
 import { env } from "../../config/env.ts";
 import {
 	appQueries,
@@ -19,6 +20,8 @@ import {
 	sessionQueries,
 	userQueries,
 } from "../../db/index.ts";
+import { providerLinked } from "../../emails.ts";
+import { enqueueEmail } from "../../platform/background.ts";
 import { getClientCountry, getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
@@ -213,6 +216,8 @@ export async function signInWithProvider(
 	if (identity && !user) throw new Error("The identity's user no longer exists");
 
 	const isNewUser = !user;
+	/** Their account was opened another way until now, so they should hear of the new one. */
+	const linksProvider = !identity && user?.primary_email_verified === true;
 	user ??= await userQueries.create(db, {
 		public_id: createId("user"),
 		primary_email: profile.email,
@@ -262,6 +267,19 @@ export async function signInWithProvider(
 		...(app ? { app_id: app.id } : {}),
 	});
 
+	if (linksProvider && user.primary_email) {
+		waitUntil(
+			enqueueEmail({
+				to: user.primary_email,
+				...providerLinked(
+					user.name || user.primary_email.split("@")[0] || "there",
+					provider === "google" ? "Google" : "GitHub",
+				),
+			}).catch((err: unknown) => {
+				log.error({ err: serializeError(err as Error) }, "Failed to enqueue the linked provider email");
+			}),
+		);
+	}
 	if (isNewUser) {
 		enqueueSignupEmails({
 			email: user.primary_email ?? "",

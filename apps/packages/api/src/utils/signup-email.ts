@@ -2,8 +2,8 @@
  * Signup email helpers
  *
  * On a user's very first signup, two emails are sent:
- *  1. account-welcome — Nube Auth account welcome with the user dashboard link.
- *  2. app-signup     — app-specific welcome (only when signing up through an app).
+ *  1. the Nube Auth account welcome, with the user dashboard link.
+ *  2. the app's own welcome (only when signing up through an app).
  *
  * These are enqueued fire-and-forget; delivery + retries are handled by the
  * email worker.
@@ -11,7 +11,7 @@
 
 import { serializeError } from "@nube-auth/shared";
 import { waitUntil } from "#runtime/context.ts";
-import { env } from "../config/env.ts";
+import { accountWelcome, appWelcome } from "../emails.ts";
 import { enqueueEmail } from "../platform/background.ts";
 import { createLogger } from "../platform/logger.ts";
 
@@ -42,13 +42,9 @@ export function enqueueSignupEmails(params: SignupEmailParams): void {
 	waitUntil(
 		enqueueEmail({
 			to: email,
-			templateSlug: "account-welcome",
-			variables: {
-				userName,
-				dashboardUrl: env.USER_DASHBOARD_URL,
-			},
+			...accountWelcome(userName),
 		}).catch((err: unknown) => {
-			log.error({ err: serializeError(err as Error), email }, "Failed to enqueue account-welcome email");
+			log.error({ err: serializeError(err as Error), email }, "Failed to enqueue the account welcome email");
 		}),
 	);
 
@@ -57,13 +53,12 @@ export function enqueueSignupEmails(params: SignupEmailParams): void {
 		waitUntil(
 			enqueueEmail({
 				to: email,
-				templateSlug: "app-signup",
-				variables: {
-					userName,
-					appName,
-				},
+				...appWelcome(userName, appName),
 			}).catch((err: unknown) => {
-				log.error({ err: serializeError(err as Error), email, appName }, "Failed to enqueue app-signup email");
+				log.error(
+					{ err: serializeError(err as Error), email, appName },
+					"Failed to enqueue the app welcome email",
+				);
 			}),
 		);
 	}

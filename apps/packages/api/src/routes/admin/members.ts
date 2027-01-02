@@ -11,6 +11,7 @@ import {
 	userQueries,
 	users,
 } from "../../db/index.ts";
+import { teamInvite } from "../../emails.ts";
 import { enqueueEmail } from "../../platform/background.ts";
 import { getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -216,14 +217,12 @@ membersRouter.post("/:projectId/members", async (c: Context) => {
 		try {
 			await enqueueEmail({
 				to: email,
-				templateSlug: "project-invite",
-				variables: {
-					projectName: project.name,
+				...teamInvite({
 					inviterName: requestingUser.name || requestingUser.primary_email || "A team member",
+					teamName: project.name,
 					role,
-					invitationCode: invitation.public_id,
-					expiresInDays: 7,
-				},
+					id: invitation.public_id,
+				}),
 			});
 
 			log.info({ email, projectId: project.public_id }, "Team invitation email enqueued");

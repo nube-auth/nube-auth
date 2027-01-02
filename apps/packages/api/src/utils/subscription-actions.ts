@@ -10,6 +10,7 @@ import type { subscriptions } from "#runtime/schema.ts";
 import { adapterForProviderConfig, licenseManager } from "../billing/index.ts";
 import type { Database } from "../db/index.ts";
 import { licenseHistoryQueries, licenseQueries, planQueries, priceQueries, subscriptionQueries } from "../db/index.ts";
+import { emailCustomer, subscriptionCancelled, subscriptionResumed } from "../emails.ts";
 import { createLogger } from "../platform/logger.ts";
 import { fireWebhookEvent } from "../platform/outbound-webhooks.ts";
 
@@ -147,6 +148,11 @@ export async function cancelSubscription(
 		);
 	}
 
+	const price = await priceQueries.findByInternalId_(db, sub.price_id);
+	await emailCustomer(db, { userId: user.id, appId: app.id, planId: price?.plan_id }, (to) =>
+		subscriptionCancelled(to, endNow ? null : accessUntil),
+	);
+
 	log.info({ subId: sub.public_id, userId: user.public_id, actor }, "Subscription canceled");
 
 	return {
@@ -236,6 +242,11 @@ export async function resumeSubscription(
 			"Failed to emit subscription.resumed outbound event",
 		);
 	}
+
+	const price = await priceQueries.findByInternalId_(db, sub.price_id);
+	await emailCustomer(db, { userId: user.id, appId: app.id, planId: price?.plan_id }, (to) =>
+		subscriptionResumed(to, sub.billing_period_end),
+	);
 
 	log.info({ subId: sub.public_id, userId: user.public_id, actor }, "Subscription resumed");
 

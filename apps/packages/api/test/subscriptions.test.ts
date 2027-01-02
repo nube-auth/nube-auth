@@ -17,6 +17,7 @@ import { queued, runDueJobs } from "#test/harness.ts";
 import { expireLicenses } from "../src/billing/jobs/expire-licenses.ts";
 import { rescueWebhookLogs } from "../src/billing/jobs/webhook-rescue.ts";
 import { sessionStore } from "../src/platform/app-sessions.ts";
+import { cancelSubscription, resumeSubscription } from "../src/utils/subscription-actions.ts";
 import { next } from "./admin-helpers.ts";
 import { checkoutEvent, deliverStripeEvent, fakeStripe, setup, sign } from "./billing-helpers.ts";
 import { bearer, client } from "./gateway-helpers.ts";
@@ -491,5 +492,50 @@ describe("checkout", () => {
 		expect(await used("production")).toEqual(["sk_live_second", "price_production"]);
 		// With no default, a real customer should not end up in the test account.
 		expect(await used("none")).toEqual(["sk_live_second", "price_production"]);
+	});
+});
+
+describe("the emails a customer gets", () => {
+	const emailsTo = async (s: Monthly) =>
+		(await queued("email.send"))
+			.filter((job) => job.payload["to"] === s.customer.primary_email)
+			.map((job) => job.payload["templateSlug"]);
+
+	it("one when it starts, none for a renewal, and one for the first failed payment", async () => {
+		const { s } = await subscribed(inDays(0));
+		expect(await emailsTo(s)).toEqual(["subscription-started"]);
+		await deliverStripeEvent(s.configId, invoice(s, "payment_succeeded"));
+		expect(await emailsTo(s)).toEqual(["subscription-started"]);
+		await deliverStripeEvent(s.configId, invoice(s, "payment_failed"));
+		await deliverStripeEvent(s.configId, invoice(s, "payment_failed"));
+		expect(await emailsTo(s)).toEqual(["subscription-started", "payment-failed"]);
+	});
+
+	it("one when it is canceled and resumed, and none again when the provider reports the end", async () => {
+		const { s } = await subscribed(inDays(20), ({ method, path }) =>
+			method === "POST" && path.startsWith("/v1/subscriptions/")
+				? { body: { id: "sub_x", object: "subscription", status: "active" } }
+				: undefined,
+		);
+		const appRef = { id: s.appRow.id, public_id: s.appId, multiple_licenses: false };
+		const about = async () =>
+			({ app: appRef, user: s.customer, sub: (await subscriptionOf(s))!, actor: "user" }) as const;
+		expect(await cancelSubscription(db(), await about())).toMatchObject({ ok: true });
+		expect(await resumeSubscription(db(), await about())).toMatchObject({ ok: true });
+		expect(await cancelSubscription(db(), await about())).toMatchObject({ ok: true });
+		await deliverStripeEvent(s.configId, ended(s));
+		expect(await emailsTo(s)).toEqual([
+			"subscription-started",
+			"subscription-cancelled",
+			"subscription-resumed",
+			"subscription-cancelled",
+		]);
+	});
+
+	it("one when the provider ends it", async () => {
+		const { s } = await subscribed();
+		await deliverStripeEvent(s.configId, ended(s));
+		await deliverStripeEvent(s.configId, ended(s));
+		expect(await emailsTo(s)).toEqual(["subscription-started", "subscription-cancelled"]);
 	});
 });
