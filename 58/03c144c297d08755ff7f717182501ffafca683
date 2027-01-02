@@ -1,0 +1,151 @@
+apps/dashboard/admin/src/pages/AppPromotions.tsx
+  s_2bbd77f4d930f6::t_9796edb0bed297 6-7,15-18,23,29-30,32-34,50-51,53,55-69,71-76,78-86,88-89,91-98,101-104,106-109,111-142,144-158,160-164,166-169,171-177,179-185,187-206,208-281,283-287,289-326,328-332,334,336-339,341-344,346,348-350,352-354,356,358-360,362,364-394,396-401,405,408-409,412-416,418-473,475-477,479-480,482-484,486,488-492,494-496,498-526
+apps/dashboard/admin/src/pages/AppLicenses.tsx
+  s_2bbd77f4d930f6::t_9796edb0bed297 15-18,23-24,35-36,38-43,60-82,85-90,92-93,96-115,117-118,120-121,124-126,130,132-133,136-137,139-144,146-147,150-151,155,157-182,184-223,225-226,229-306,308-312,314-316,318-325,327-336,338-340,342-344,346,348-351,353-364,366-367,369-371,374-375,377-379,381,385-391,393-395,397-398,401-403,405-410,414,417-418,421,427-447,450-451,453-454,456,459-460,462,464-465,468,472,474-475,478,483-486,488-501,504-505,507-511,515-520,523-524,527-530,532-533,535-536,538-550,552-560,568-569,573-587,595-644,647-648,650,652-659,661,663,665-670,672-674,676-677,679
+  s_2bbd77f4d930f6::t_83ceacfb224552 368,376,452,463,473
+apps/dashboard/admin/src/pages/AppDetail.tsx
+  s_2bbd77f4d930f6::t_30045651be9177 120
+  s_2bbd77f4d930f6::t_d442155c81cdfd 1-6,8-10,13,15-19,21,23-28,31-76,81-98,100-109,111-119,121-144,146-147,149-182,184
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 110
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 78
+apps/dashboard/admin/src/lib/revenue.ts
+  s_2bbd77f4d930f6::t_b9cd227183df7f 11-16
+apps/dashboard/docs/sessions/token-refresh.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10
+apps/dashboard/admin/src/pages/Home.tsx
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 1-8,11-15,17-18,20-79,82-85,91-94,96,98-108,110-130,134-145,147
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 86-90,131-133
+apps/dashboard/admin/src/pages/WebhookMonitoring.tsx
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 226
+  s_2bbd77f4d930f6::t_363abd2149d2ab 6-11,17-23,25-26,29-38,40-42,44-53,55,57,59-64,66-71,73,75-76,78-80,82-117,119-128,130-143,145-150,152-201,203-212,214-219,221-223,225,227-229,231-239,241-249,251,253-267,269-282,284,286-290,292-300,302-306
+  s_2bbd77f4d930f6::t_fca2fde5028d59 151
+  s_2bbd77f4d930f6::t_69171edd17f574 301
+apps/dashboard/docs/index.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 43
+apps/dashboard/admin/src/pages/Profile.tsx
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 1,3-4,9-13,15-16,18-24,27-68,70-71,73
+apps/dashboard/admin/src/pages/RefundProcessing.tsx
+  s_2bbd77f4d930f6::t_fca2fde5028d59 98
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 121-123
+  s_2bbd77f4d930f6::t_363abd2149d2ab 5-10,17-22,24,27-28,30-33,35-75,77-78,80-84,86-90,92-97,99-111,113-120,124-125,130-138,140-142,144-149
+  s_2bbd77f4d930f6::t_dd1cca99a8fcac 112,126-128,139
+apps/dashboard/admin/src/pages/AppSetup.tsx
+  s_2bbd77f4d930f6::t_fdc31ce258ec81 47,89,93,99
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 11,14,17-19,21-24,27,29-31,34-37,39-46,48-68,70,74-88,90-92,94-98,100-127,132-147,149-160,162-164
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 128-131
+apps/dashboard/admin/src/components/Select.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 23-24,34,50
+apps/dashboard/docs/api/rest.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 31
+apps/dashboard/docs/getting-started/configuration.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 33,37,43-44
+apps/dashboard/admin/src/pages/AppSettings.tsx
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 6-7,17-19,22-23,26,29,31-33,35-48,50-77,79-89,93-186,188-203,207-215,220-232,234-244,246-266,268-276,278-281,284-304,306-307,310-311,313-314,317-319,321,323
+  s_2bbd77f4d930f6::t_30045651be9177 187
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 205-206,217-219,282-283
+apps/packages/components/src/lib/format.ts
+  s_2bbd77f4d930f6::t_b9cd227183df7f 14-24
+apps/dashboard/admin/src/pages/BillingDashboard.tsx
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 240-242,306-308
+  s_2bbd77f4d930f6::t_dd1cca99a8fcac 226,245-248,254,298,316-318,325
+  s_2bbd77f4d930f6::t_83ceacfb224552 261
+  s_2bbd77f4d930f6::t_363abd2149d2ab 2,7-12,22-36,38-54,57-65,67-69,71-73,75-82,84,86-105,107-110,112-118,121-132,134-140,142-151,153-160,162-165,167-186,188-192,194-195,197-198,200-207,209-214,216-225,227-239,243-244,249-253,255-260,262-279,281-285,287-297,299-305,309-315,320-324,326-335
+  s_2bbd77f4d930f6::t_fca2fde5028d59 199
+  s_2bbd77f4d930f6::t_d46f9c5ba526f0 319
+apps/dashboard/docs/authentication/oauth-providers.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 15
+  s_2bbd77f4d930f6::t_83ceacfb224552 38
+apps/dashboard/admin/src/pages/ProjectStats.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 2,6,53-57
+apps/dashboard/admin/src/pages/Licenses.tsx
+  s_2bbd77f4d930f6::t_fca2fde5028d59 102
+  s_2bbd77f4d930f6::t_363abd2149d2ab 5,12-15,17,20,22-27,29-52,55-56,58-68,70-96,98-101,103-155
+apps/dashboard/admin/src/pages/Onboarding.tsx
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 1-6,9-40,43-47,53-54,58-72,74-76,78-84
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 48-52,55-57
+apps/packages/components/src/base/forms/combobox.tsx
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 194
+apps/packages/components/src/base/display/table.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 25
+apps/dashboard/admin/src/App.tsx
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 129
+apps/dashboard/docs/licensing/plans.md
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 106
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10,110
+  s_2bbd77f4d930f6::t_83ceacfb224552 28
+apps/dashboard/admin/src/pages/ProjectDetail.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 5,58
+apps/dashboard/docs/getting-started/installation.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10
+apps/dashboard/admin/src/pages/TransactionExport.tsx
+  s_2bbd77f4d930f6::t_fca2fde5028d59 225
+  s_2bbd77f4d930f6::t_363abd2149d2ab 2,7-13,20-23,26,28,30,32-37,39-70,72-98,100-101,103,105-114,116-118,120-133,135,139-143,145-153,155-157,159-160,162-166,168-192,195-204,206-209,212-224,226-271
+  s_2bbd77f4d930f6::t_dd1cca99a8fcac 144,161
+  s_2bbd77f4d930f6::t_23572b519137eb 167
+apps/dashboard/admin/src/pages/AppDevelopers.tsx
+  s_2bbd77f4d930f6::t_60bc2f13bccb4d 101
+  s_2bbd77f4d930f6::t_e0baeeef3839f6 158-161,164-231,233
+  s_2bbd77f4d930f6::t_0dc70c94ef154a 1-5,7-8,10,12-16,19-22,24-42,45-82,84-100,102-112,114-156,234-240,243-264
+apps/dashboard/admin/src/components/Page.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 4,54-60,109
+apps/dashboard/docs/authentication/magic-links.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 8
+apps/dashboard/docs/integration/quickstart.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 19,100,194
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 184
+apps/dashboard/docs/integration/browser-extension.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 34,171
+apps/dashboard/docs/licensing/overview.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 67
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 92
+apps/dashboard/docs/getting-started/quickstart.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 13
+apps/dashboard/admin/src/components/IconPicker.tsx
+  s_2bbd77f4d930f6::t_b9cd227183df7f 18-19,24,79
+  s_2bbd77f4d930f6::t_52338440047648 76,78,117,122,152,160,167
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 149
+apps/dashboard/docs/dashboards/admin-dashboard.md
+  s_2bbd77f4d930f6::t_44cd29a5b579a8 33,35,37,44-46,48,52,56,58,60-62,68,70,72,74-78,82,84-85,89,91-92,109,117,119,121,123,125,134,173,175,179-184,186
+apps/packages/components/src/index.ts
+  s_2bbd77f4d930f6::t_b9cd227183df7f 45-52
+apps/dashboard/admin/src/pages/AppSubscriptions.tsx
+  s_2bbd77f4d930f6::t_d442155c81cdfd 13-15,20,26-29,31,34-35,37-38,40-42,44-51,53-60,62-64,66-86,92-156,161-190,192-195,197-212,214-224,228-243,245-247,249-254,257-258,260-261,264-266
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 87-91,157-160
+apps/dashboard/admin/src/pages/AppUsers.tsx
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 74-76,118-121,163-165,265-268,306-314
+  s_2bbd77f4d930f6::t_d442155c81cdfd 13-16,28-31,33,35,37,39,41-42,44-51,53-68,72-73,77,79-92,94-117,122-162,167-181,184-187,195-213,215-247,249-250,252-264,269-303,305,317-330,333-404
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 189-193,248
+apps/dashboard/admin/src/pages/AppWebhooks.tsx
+  s_2bbd77f4d930f6::t_edfecf2a2b1907 547,565-581
+  s_2bbd77f4d930f6::t_23572b519137eb 247
+  s_2bbd77f4d930f6::t_18cb1da6f8f782 6-7,15-17,22-23,29,32-33,35-36,52-95,97-101,103-246,248-252,255-291,293-319,321,323-324,326,328-401,403-407,413-421,423-426,430-443,446-495,499,501-503,506-519,521-545,548-554,556-564,582-585,587-596,598-617
+apps/dashboard/admin/src/hooks/api.ts
+  s_2bbd77f4d930f6::t_9586c92b175647 159-160,278-279
+  s_2bbd77f4d930f6::t_d72c740acc13b3 817-818
+  s_2bbd77f4d930f6::t_b9cd227183df7f 354,356,412-413,430-432,434-435,453-461,463,803,815-816,820,823,836-846,848-851,853-859,862-866,871,877,897-899,911,917,933-941,943-947,967,999,1051,1057,1075,1102,1313-1314,1343-1344,1371-1375,1404-1408
+  s_2bbd77f4d930f6::t_4a42f8ca5c44e7 85,343-353
+  s_2bbd77f4d930f6::t_bbe7dd2e8b236e 1190-1191
+  s_2bbd77f4d930f6::t_b7ba8b3bcee999 355,357
+apps/dashboard/admin/src/pages/AppApiKeys.tsx
+  s_2bbd77f4d930f6::t_ca9c480ec698ec 1-4,6,9-29,32-35,37,39-70,73-145,148-155,157,159
+apps/dashboard/admin/src/pages/AppOAuth.tsx
+  s_2bbd77f4d930f6::t_ba00503ac75cb1 1,3-5,8,10-12,15-16,18,20-33,38-64,66-67,69-77,79-100
+apps/dashboard/admin/src/pages/AppPaymentSettings.tsx
+  s_2bbd77f4d930f6::t_35046e9d7bc4ee 1-6,8-27,30,32-45,48-68,70-78,80-101,103-109,112-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5803c144c297d08755ff7f717182501ffafca683",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
