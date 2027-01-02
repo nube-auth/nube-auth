@@ -2,7 +2,7 @@ import { Avatar, AvatarFallback, Button, Chip, EmptyState, Icon, IconType, initi
 import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { EntityIcon } from "../components/EntityIcon";
-import { CopyButton, LoadFailed, PageHeader, Panel, StatCard } from "../components/Page";
+import { CopyButton, LoadFailed, PageHeader, PaidCard, Panel, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useProjectOverview } from "../hooks/api";
 import { revenueAmounts } from "../lib/revenue";
@@ -23,7 +23,6 @@ export function ProjectDetailPage() {
 	}
 
 	const { project, apps, members, stats } = overview;
-	const [paid, ...otherCurrencies] = revenueAmounts(stats.revenueByCurrency);
 	const newApp = (
 		<Button onClick={() => navigate(`/projects/${projectId}/apps/new`)}>
 			<Icon icon={IconType.Add} size={16} />
@@ -56,11 +55,7 @@ export function ProjectDetailPage() {
 					value={stats.activeLicenses}
 					detail={`${stats.totalLicenses} given in total`}
 				/>
-				<StatCard
-					label="Paid so far"
-					value={paid}
-					detail={otherCurrencies.length > 0 && `and ${otherCurrencies.join(", ")}`}
-				/>
+				<PaidCard live={stats.revenueByCurrency} test={stats.testRevenueByCurrency} />
 			</dl>
 
 			<div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

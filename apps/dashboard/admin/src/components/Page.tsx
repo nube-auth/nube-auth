@@ -1,6 +1,7 @@
 import { Button, Card, Icon, IconType, type IconTypeName } from "@nube-auth/components";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { revenueAmounts, testNote } from "../lib/revenue";
 import { EntityIcon } from "./EntityIcon";
 import { useToast } from "./Toast";
 
@@ -48,6 +49,13 @@ export function StatCard({ label, value, detail }: { label: string; value: React
 			{detail && <dd className="text-sm text-muted">{detail}</dd>}
 		</Card>
 	);
+}
+
+/** What was paid, one amount per currency, with test payments named as such. */
+export function PaidCard({ live, test }: { live: Record<string, number>; test: Record<string, number> }) {
+	const [first, ...others] = revenueAmounts(live);
+	const notes = [others.length > 0 && `and ${others.join(", ")}.`, "Before refunds.", testNote(test)];
+	return <StatCard label="Paid so far" value={first} detail={notes.filter(Boolean).join(" ")} />;
 }
 
 /** A titled card. Lists and charts on an overview go in one. */
@@ -98,7 +106,7 @@ export function EntityLink({
 			</span>
 			<span className="min-w-0">
 				<span className="block font-medium">{name}</span>
-				{detail && <span className="block text-sm text-muted">{detail}</span>}
+				{detail && <span className="line-clamp-1 text-sm text-muted">{detail}</span>}
 			</span>
 		</Link>
 	);

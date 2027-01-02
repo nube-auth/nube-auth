@@ -1,9 +1,6 @@
 import {
 	Alert,
 	Button,
-	Card,
-	CardBody,
-	Chip,
 	DataTable,
 	DataTableRow,
 	Dialog,
@@ -13,420 +10,397 @@ import {
 	DialogPopup,
 	DialogTitle,
 	EmptyState,
+	Field,
+	FieldLabel,
+	formatDate,
+	formatValidUntil,
 	Icon,
 	IconType,
-	Input,
-	Menu,
 	MenuItem,
-	MenuPopup,
-	MenuSeparator,
-	MenuTrigger,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { PageTitle } from "../components/Page";
+import { GiveLicenseDialog } from "../components/GrantLicense";
+import { Pager, Person, SearchField, StatusChip } from "../components/List";
+import { plural } from "../components/NeedsAttention";
+import { CopyButton, LoadFailed, PageHeader } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
+import { RowMenu } from "../components/RowMenu";
 import { Select } from "../components/Select";
+import { SidePanel } from "../components/SidePanel";
 import { useToast } from "../components/Toast";
-import {
-	type AppUser,
-	useApp,
-	useAppUsers,
-	useProject,
-	useRemoveAppUser,
-	useUpdateV2License,
-	useV2Plans,
-} from "../hooks/api";
+import { type AppUser, useAppUsers, useRemoveAppUser, useUpdateV2License, useV2Plans } from "../hooks/api";
+
+type OwnedLicense = AppUser["licenses"][number];
+
+const PAGE = 50;
+const SHOWN = 2;
 
 export function AppUsersPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
-	const { data, isLoading: usersLoading } = useAppUsers(projectId || "", appId || "");
-	const { data: plansData } = useV2Plans(appId || "");
-	const updateLicense = useUpdateV2License(appId || "");
-	const removeAppUserMutation = useRemoveAppUser(projectId || "", appId || "");
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
+	const { data, isPending, refetch } = useAppUsers(projectId, appId);
+	const [search, setSearch] = useState("");
+	const [status, setStatus] = useState("");
+	const [plan, setPlan] = useState("");
+	const [offset, setOffset] = useState(0);
+	const [openId, setOpenId] = useState<string | null>(null);
 
-	const [searchQuery, setSearchQuery] = useState("");
-	const [filterStatus, setFilterStatus] = useState<string>("all");
-	const [editingUser, setEditingUser] = useState<AppUser | null>(null);
-	const [editPlanId, setEditPlanId] = useState("");
-	const [editStatus, setEditStatus] = useState("active");
-	const [userToRemove, setUserToRemove] = useState<{ id: string; name: string; email: string } | null>(null);
-	const { showToast } = useToast();
-
-	const users = data?.users || [];
-
-	const plans = plansData?.plans ?? [];
-
-	// Filter users based on search and status
-	const filteredUsers = users.filter((user) => {
-		const matchesSearch =
-			user.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-			user.email.toLowerCase().includes(searchQuery.toLowerCase());
-
-		const matchesStatus = filterStatus === "all" || user.status === filterStatus;
-
-		return matchesSearch && matchesStatus;
-	});
-
-	const handleSuspendToggle = async (licenseId: string, currentStatus: string) => {
-		try {
-			await updateLicense.mutateAsync({
-				licenseId,
-				data: { status: currentStatus === "suspended" ? "active" : "suspended" },
-			});
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to update user status", "error");
-		}
+	const users = data?.users ?? [];
+	const plans = [...new Set(users.flatMap((user) => user.licenses.map((license) => license.plan)))].sort();
+	const text = search.trim().toLowerCase();
+	const found = users.filter(
+		(user) =>
+			`${user.name ?? ""} ${user.email}`.toLowerCase().includes(text) &&
+			(!status ||
+				(status === "no_license"
+					? user.licenses.length === 0
+					: user.licenses.some((license) => license.status === status))) &&
+			(!plan || user.licenses.some((license) => license.plan === plan)),
+	);
+	const open = users.find((user) => user.id === openId);
+	const filter = (set: (value: string) => void) => (value: string) => {
+		set(value);
+		setOffset(0);
 	};
-
-	const openEdit = (user: AppUser) => {
-		updateLicense.reset();
-		setEditingUser(user);
-		setEditPlanId(plans.find((plan) => plan.slug === user.plan)?.planId ?? "");
-		setEditStatus(user.status === "suspended" ? "suspended" : "active");
-	};
-
-	const handleEditSave = async () => {
-		if (!editingUser?.licenseId) return;
-		try {
-			await updateLicense.mutateAsync({
-				licenseId: editingUser.licenseId,
-				data: { status: editStatus, ...(editPlanId ? { planId: editPlanId } : {}) },
-			});
-			setEditingUser(null);
-		} catch {
-			// The dialog stays open and shows updateLicense.error.
-		}
-	};
-
-	const handleRemoveUser = async () => {
-		if (!userToRemove) return;
-
-		try {
-			const result = await removeAppUserMutation.mutateAsync(userToRemove.id);
-			showToast(result.message, "success");
-			setUserToRemove(null);
-		} catch (error: unknown) {
-			if (error && typeof error === "object" && "message" in error) {
-				showToast(`Failed to remove user: ${(error as { message: string }).message}`, "error");
-			} else {
-				showToast("Failed to remove user", "error");
-			}
-		}
-	};
-
-	const isUpdating = updateLicense.isPending;
-	const isAnyUserActionPending = removeAppUserMutation.isPending || isUpdating;
-
-	if (projectLoading || appLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project || !app) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<span>Project or App not found</span>
-			</Alert>
-		);
-	}
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>Users</PageTitle>
+		<>
+			<PageHeader title="Users">
+				{data
+					? `${plural(users.length, "person", "people")} signed in to this app.`
+					: "People who signed in to this app."}
+			</PageHeader>
 
-			{/* Page Header */}
-			<div className="flex items-center justify-between gap-4">
-				<Text className="text-muted">Manage users and their licenses for {app.name}</Text>
-			</div>
+			{isPending ? (
+				<PageLoader />
+			) : !data ? (
+				<LoadFailed onRetry={refetch}>The users did not load.</LoadFailed>
+			) : users.length === 0 ? (
+				<DataTable
+					isEmpty
+					emptyState={
+						<EmptyState
+							icon={IconType.UserMultiple}
+							title="No users yet"
+							description="People show up here after they sign in to your app."
+						/>
+					}
+				/>
+			) : (
+				<>
+					<div className="flex flex-wrap gap-2">
+						<SearchField value={search} onChange={filter(setSearch)} label="Name or email" />
+						<Select
+							label="License status"
+							value={status}
+							onChange={filter(setStatus)}
+							className="w-44"
+							options={[
+								{ value: "", label: "Any status" },
+								{ value: "active", label: "Active" },
+								{ value: "trialing", label: "Trial" },
+								{ value: "suspended", label: "Suspended" },
+								{ value: "canceled", label: "Canceled" },
+								{ value: "expired", label: "Expired" },
+								{ value: "no_license", label: "No license" },
+							]}
+						/>
+						<Select
+							label="Plan"
+							value={plan}
+							onChange={filter(setPlan)}
+							className="w-44"
+							options={[
+								{ value: "", label: "Any plan" },
+								...plans.map((name) => ({ value: name, label: name })),
+							]}
+						/>
+					</div>
+					<DataTable
+						isEmpty={found.length === 0}
+						emptyState={<p className="py-8 text-center text-muted">Nobody matches.</p>}
+					>
+						<TableHeader>
+							<tr>
+								<TableHead>User</TableHead>
+								<TableHead>Licenses</TableHead>
+								<TableHead className="max-md:hidden">Last seen</TableHead>
+								<TableHead className="max-lg:hidden">Joined</TableHead>
+							</tr>
+						</TableHeader>
+						<TableBody>
+							{found.slice(offset, offset + PAGE).map((user) => (
+								<DataTableRow key={user.id} onClick={() => setOpenId(user.id)}>
+									<TableCell className="w-full max-w-0">
+										<button
+											type="button"
+											aria-haspopup="dialog"
+											className="w-full cursor-pointer rounded text-left outline-primary focus-visible:outline-2"
+											onClick={(event) => {
+												event.stopPropagation();
+												setOpenId(user.id);
+											}}
+										>
+											<Person name={user.name} email={user.email} />
+										</button>
+									</TableCell>
+									<TableCell>
+										{user.licenses.length === 0 ? (
+											<span className="text-muted">None</span>
+										) : (
+											<ul className="flex flex-col gap-1.5 whitespace-nowrap">
+												{user.licenses.slice(0, SHOWN).map((license) => (
+													<li key={license.licenseId} className="flex items-center gap-2">
+														{license.plan} <StatusChip status={license.status} />
+													</li>
+												))}
+												{user.licenses.length > SHOWN && (
+													<li className="text-sm text-muted">
+														{user.licenses.length - SHOWN} more
+													</li>
+												)}
+											</ul>
+										)}
+									</TableCell>
+									<TableCell className="whitespace-nowrap text-muted max-md:hidden">
+										{formatDate(user.lastSeenAt * 1000)}
+									</TableCell>
+									<TableCell className="whitespace-nowrap text-muted max-lg:hidden">
+										{formatDate(user.createdAt * 1000)}
+									</TableCell>
+								</DataTableRow>
+							))}
+						</TableBody>
+					</DataTable>
+					<Pager offset={offset} limit={PAGE} total={found.length} onChange={setOffset} />
+				</>
+			)}
 
-			{/* Filters */}
-			<div className="flex items-center gap-3">
-				<div className="w-full max-w-100">
-					<Input
-						type="text"
-						placeholder="Search by name or email..."
-						value={searchQuery}
-						onChange={(e) => setSearchQuery(e.target.value)}
-					/>
+			{open && <UserPanel projectId={projectId} appId={appId} user={open} onClose={() => setOpenId(null)} />}
+		</>
+	);
+}
+
+function endOf({ status, validUntil }: OwnedLicense) {
+	const end = formatValidUntil(validUntil);
+	if (end === "Lifetime") return "No end date.";
+	return status === "expired" ? `Ended ${end}.` : `Valid until ${end}.`;
+}
+
+function UserPanel({
+	projectId,
+	appId,
+	user,
+	onClose,
+}: {
+	projectId: string;
+	appId: string;
+	user: AppUser;
+	onClose: () => void;
+}) {
+	const { showToast } = useToast();
+	const update = useUpdateV2License(appId);
+	const remove = useRemoveAppUser(projectId, appId);
+	const [giving, setGiving] = useState(false);
+	const [changing, setChanging] = useState<OwnedLicense | null>(null);
+	const [removing, setRemoving] = useState(false);
+	const name = user.name || user.email;
+	const failed = (error: unknown) => showToast(error instanceof Error ? error.message : "That did not work", "error");
+
+	return (
+		<SidePanel
+			title={
+				<>
+					<span className="block truncate">{name}</span>
+					{user.name && <span className="block truncate text-sm font-normal text-muted">{user.email}</span>}
+				</>
+			}
+			onClose={onClose}
+			footer={
+				<>
+					<Button onClick={() => setGiving(true)}>Give a license</Button>
+					<Button variant="danger" onClick={() => setRemoving(true)}>
+						Remove from app
+					</Button>
+				</>
+			}
+		>
+			<section aria-labelledby="user-licenses">
+				<h3 id="user-licenses" className="font-semibold">
+					Licenses
+				</h3>
+				{user.licenses.length === 0 ? (
+					<p className="mt-2 text-muted">None. Give one to let them use what you sell.</p>
+				) : (
+					<ul className="mt-2 divide-y divide-border">
+						{user.licenses.map((license) => (
+							<li key={license.licenseId} className="flex items-start gap-3 py-3">
+								<div className="min-w-0 flex-1">
+									<div className="flex flex-wrap items-center gap-2 font-medium">
+										{license.plan} <StatusChip status={license.status} />
+									</div>
+									<p className="text-sm text-muted">
+										{endOf(license)} Given {formatDate(license.createdAt)}.
+									</p>
+									<p className="font-mono text-[13px] text-muted">{license.licenseId}</p>
+								</div>
+								<RowMenu label={`Actions for the ${license.plan} license`}>
+									<MenuItem onClick={() => setChanging(license)}>
+										<Icon icon={IconType.Edit} />
+										Change plan
+									</MenuItem>
+									<MenuItem
+										disabled={update.isPending}
+										onClick={() => {
+											const status = license.status === "suspended" ? "active" : "suspended";
+											update.mutate(
+												{ licenseId: license.licenseId, data: { status } },
+												{
+													onSuccess: () =>
+														showToast(
+															`${license.plan} is ${status === "active" ? "active again" : "suspended"}`,
+															"success",
+														),
+													onError: failed,
+												},
+											);
+										}}
+									>
+										<Icon icon={IconType.Shield} />
+										{license.status === "suspended" ? "Make active again" : "Suspend"}
+									</MenuItem>
+								</RowMenu>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+			<section aria-labelledby="user-facts">
+				<h3 id="user-facts" className="font-semibold">
+					Account
+				</h3>
+				<dl className="mt-2 divide-y divide-border text-sm">
+					{[
+						["Email checked", user.primaryEmailVerified ? "Yes" : "No"],
+						["Joined", formatDate(user.createdAt * 1000)],
+						["Last seen", formatDate(user.lastSeenAt * 1000)],
+						["User ID", user.id],
+					].map(([label, value]) => (
+						<div key={label} className="flex justify-between gap-4 py-2.5">
+							<dt className="text-muted">{label}</dt>
+							<dd className="break-all">{value}</dd>
+						</div>
+					))}
+				</dl>
+				<div className="mt-3">
+					<CopyButton value={user.id} label="Copy user ID" />
 				</div>
+			</section>
 
-				{/* Status Filter */}
-				<div className="min-w-40">
-					<Select
-						value={filterStatus}
-						onChange={(value) => setFilterStatus(value)}
-						placeholder="All Status"
-						options={[
-							{ value: "all", label: "All Status" },
-							{ value: "active", label: "Active" },
-							{ value: "suspended", label: "Suspended" },
-							{ value: "expired", label: "Expired" },
-							{ value: "no_license", label: "No license" },
-						]}
-					/>
-				</div>
-			</div>
-
-			{/* Empty State */}
-			{!usersLoading && filteredUsers.length === 0 && users.length === 0 && (
-				<EmptyState
-					icon={IconType.UserMultiple}
-					title="No users yet"
-					description="Users will appear here after they sign in to your app."
+			{giving && (
+				<GiveLicenseDialog
+					projectId={projectId}
+					appId={appId}
+					userId={user.id}
+					onClose={() => setGiving(false)}
 				/>
 			)}
-
-			{/* No Search Results */}
-			{!usersLoading && filteredUsers.length === 0 && users.length > 0 && (
-				<Card>
-					<CardBody className="text-center py-10">
-						<Text className="text-muted">No users found matching your search criteria.</Text>
-					</CardBody>
-				</Card>
+			{changing && (
+				<ChangePlanDialog appId={appId} license={changing} who={name} onClose={() => setChanging(null)} />
 			)}
-
-			{/* Users Table */}
-			{!usersLoading && filteredUsers.length > 0 && (
-				<DataTable>
-					<TableHeader>
-						<tr>
-							<TableHead>User</TableHead>
-							<TableHead align="center">Plan</TableHead>
-							<TableHead align="center">Status</TableHead>
-							<TableHead align="center">Joined</TableHead>
-							<TableHead align="center">License Valid Until</TableHead>
-							<TableHead align="right">Actions</TableHead>
-						</tr>
-					</TableHeader>
-					<TableBody>
-						{filteredUsers.map((user) => (
-							<DataTableRow key={user.id}>
-								<TableCell>
-									<div className="flex items-center gap-3">
-										<div className="w-8 h-8 bg-linear-to-br from-primary to-primary/70 rounded-full flex items-center justify-center text-white text-sm font-semibold shrink-0">
-											{(user.name || user.email).charAt(0).toUpperCase()}
-										</div>
-										<div>
-											<Text className="font-medium mb-0.5">
-												{user.name || "Anonymous"}
-												{user.primaryEmailVerified && (
-													<Icon
-														icon={IconType.Check}
-														size={14}
-														className="text-primary ml-1 inline"
-													/>
-												)}
-											</Text>
-											<Text className="text-xs text-muted">{user.email}</Text>
-										</div>
-									</div>
-								</TableCell>
-								<TableCell align="center">
-									<Chip variant={user.plan === "pro" ? "primary" : "default"} size="sm" pill>
-										{user.plan}
-									</Chip>
-								</TableCell>
-								<TableCell align="center">
-									<Chip variant={user.status === "active" ? "success" : "danger"} size="sm" pill>
-										{user.status}
-									</Chip>
-								</TableCell>
-								<TableCell align="center">
-									<Text className="text-muted">
-										{new Date(user.createdAt * 1000).toLocaleDateString()}
-									</Text>
-								</TableCell>
-								<TableCell align="center">
-									{user.licenseValidUntil ? (
-										(() => {
-											const now = Math.floor(Date.now() / 1000);
-											const daysUntilExpiry = Math.floor(
-												(user.licenseValidUntil - now) / (24 * 60 * 60),
-											);
-											const isExpired = daysUntilExpiry < 0;
-											const isExpiringSoon = daysUntilExpiry >= 0 && daysUntilExpiry <= 7;
-
-											return (
-												<div className="flex items-center justify-center gap-1.5">
-													<Text
-														className={
-															isExpired
-																? "text-danger"
-																: isExpiringSoon
-																	? "text-warning"
-																	: "text-muted"
-														}
-													>
-														{new Date(user.licenseValidUntil * 1000).toLocaleDateString()}
-													</Text>
-													{isExpired && (
-														<Chip variant="danger" size="sm">
-															EXPIRED
-														</Chip>
-													)}
-													{isExpiringSoon && !isExpired && (
-														<Chip variant="warning" size="sm">
-															{daysUntilExpiry}d left
-														</Chip>
-													)}
-												</div>
-											);
-										})()
-									) : (
-										<Text className="text-muted">Lifetime</Text>
-									)}
-								</TableCell>
-								<TableCell align="right">
-									<div className="flex gap-2 justify-end items-center">
-										<Menu>
-											<MenuTrigger
-												render={
-													<Button
-														variant="outline"
-														size="sm"
-														disabled={isAnyUserActionPending}
-													>
-														<Icon icon={IconType.Menu} size={14} /> More actions
-													</Button>
-												}
-											/>
-											<MenuPopup align="end" size="compact">
-												{user.licenseId && (
-													<>
-														<MenuItem
-															onClick={() =>
-																handleSuspendToggle(user.licenseId ?? "", user.status)
-															}
-															disabled={isAnyUserActionPending}
-														>
-															<Icon
-																icon={
-																	user.status === "suspended"
-																		? IconType.Check
-																		: IconType.Shield
-																}
-																size={14}
-															/>
-															{user.status === "suspended" ? "Activate" : "Suspend"}
-														</MenuItem>
-														<MenuItem
-															onClick={() => openEdit(user)}
-															disabled={isAnyUserActionPending}
-														>
-															<Icon icon={IconType.Edit} size={14} />
-															Edit license
-														</MenuItem>
-														<MenuSeparator />
-													</>
-												)}
-
-												<MenuItem
-													onClick={() => {
-														setUserToRemove({
-															id: user.id,
-															name: user.name || "",
-															email: user.email,
-														});
-													}}
-													disabled={isAnyUserActionPending}
-													className="text-danger"
-												>
-													<Icon icon={IconType.Delete} size={14} className="text-danger" />
-													Remove from app
-												</MenuItem>
-											</MenuPopup>
-										</Menu>
-									</div>
-								</TableCell>
-							</DataTableRow>
-						))}
-					</TableBody>
-				</DataTable>
-			)}
-
-			{/* Edit User Modal */}
-			{editingUser && (
-				<Dialog open={!!editingUser} onOpenChange={(open: boolean) => !open && setEditingUser(null)}>
-					<DialogPopup>
-						<DialogHeader>
-							<DialogTitle>Edit User License</DialogTitle>
-							<Text className="text-muted mt-2">
-								Update license plan and status for {editingUser.name || editingUser.email}
-							</Text>
-						</DialogHeader>
-
-						<DialogBody>
-							{updateLicense.error && (
-								<Alert variant="danger" className="mb-4">
-									<Icon icon={IconType.AlertCircle} size={20} />
-									<span>{updateLicense.error.message}</span>
-								</Alert>
-							)}
-
-							<div className="space-y-4">
-								<div>
-									<label className="block text-sm font-semibold text-muted mb-2">License Plan</label>
-									<Select
-										value={editPlanId}
-										onChange={setEditPlanId}
-										placeholder="Select plan..."
-										options={plans.map((plan) => ({ value: plan.planId, label: plan.name }))}
-										disabled={isUpdating}
-										className={`w-full px-3 py-2.5 border border-border rounded-lg bg-bg-content text-text-primary text-14px ${
-											isUpdating ? "opacity-60" : "opacity-100"
-										}`}
-									/>
-								</div>
-
-								<div>
-									<label className="block text-sm font-semibold text-muted mb-2">Status</label>
-									<Select
-										value={editStatus}
-										onChange={setEditStatus}
-										options={[
-											{ value: "active", label: "Active" },
-											{ value: "suspended", label: "Suspended" },
-										]}
-										disabled={isUpdating}
-										className={`w-full px-3 py-2.5 border border-border rounded-lg bg-bg-content text-text-primary text-14px ${
-											isUpdating ? "opacity-60" : "opacity-100"
-										}`}
-									/>
-								</div>
-							</div>
-						</DialogBody>
-
-						<DialogFooter>
-							<Button variant="secondary" onClick={() => setEditingUser(null)} disabled={isUpdating}>
-								Cancel
-							</Button>
-							<Button variant="primary" onClick={handleEditSave} disabled={isUpdating}>
-								{isUpdating && <Icon icon={IconType.Refresh} size={16} className="animate-spin" />}
-								{isUpdating ? "Saving..." : "Save Changes"}
-							</Button>
-						</DialogFooter>
-					</DialogPopup>
-				</Dialog>
-			)}
-
 			<ConfirmModal
-				isOpen={!!userToRemove}
-				onClose={() => setUserToRemove(null)}
-				onConfirm={handleRemoveUser}
-				title="Remove User From App"
-				message={`Remove ${userToRemove?.name || userToRemove?.email} from this app? Their app sessions, app license, and app membership record will be removed, and a running subscription is canceled at the payment provider. Their global account will remain.`}
-				confirmText="Remove User"
+				isOpen={removing}
+				onClose={() => setRemoving(false)}
+				onConfirm={async () => {
+					try {
+						await remove.mutateAsync(user.id);
+						showToast(`${name} was removed`, "success");
+						onClose();
+					} catch (error) {
+						failed(error);
+					}
+				}}
+				title={`Remove ${name}?`}
+				message="Their sessions in this app end, their licenses are removed, and running subscriptions are canceled at the payment provider. Their Nube Auth account stays, and they can sign in again."
+				confirmText="Remove"
 				variant="danger"
 			/>
-		</div>
+		</SidePanel>
+	);
+}
+
+function ChangePlanDialog({
+	appId,
+	license,
+	who,
+	onClose,
+}: {
+	appId: string;
+	license: OwnedLicense;
+	who: string;
+	onClose: () => void;
+}) {
+	const { showToast } = useToast();
+	const { data } = useV2Plans(appId);
+	const { mutate: update, isPending, error } = useUpdateV2License(appId);
+	const plans = (data?.plans ?? []).filter((plan) => plan.isActive);
+	const [planId, setPlanId] = useState("");
+	const chosen = planId || plans.find((plan) => plan.name === license.plan)?.planId || "";
+
+	return (
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup>
+				<DialogHeader>
+					<DialogTitle>Change plan</DialogTitle>
+				</DialogHeader>
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						update(
+							{ licenseId: license.licenseId, data: { planId: chosen } },
+							{
+								onSuccess: () => {
+									showToast("Plan changed", "success");
+									onClose();
+								},
+							},
+						);
+					}}
+				>
+					<DialogBody className="space-y-5">
+						<p className="text-muted">
+							For {who}. This changes what the license allows, not what a subscription costs.
+						</p>
+						<Field>
+							<FieldLabel>Plan</FieldLabel>
+							<Select
+								value={chosen}
+								onChange={setPlanId}
+								options={plans.map((plan) => ({ value: plan.planId, label: plan.name }))}
+								className="w-full"
+							/>
+						</Field>
+						{error && (
+							<Alert variant="danger" role="alert">
+								{error.message}
+							</Alert>
+						)}
+					</DialogBody>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={onClose}>
+							Cancel
+						</Button>
+						<Button type="submit" disabled={isPending || !chosen}>
+							{isPending ? "Saving…" : "Change plan"}
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogPopup>
+		</Dialog>
 	);
 }

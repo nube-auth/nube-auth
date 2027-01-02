@@ -8,3 +8,9 @@ export function revenueAmounts(byCurrency: Record<string, number> = {}): string[
 		.map(([currency, amount]) => formatMoney(amount * 100, currency));
 	return amounts.length ? amounts : [formatMoney(0, "usd")];
 }
+
+/** Says what was paid in test mode, or nothing if that is zero. */
+export function testNote(byCurrency: Record<string, number> = {}): string {
+	const paid = Object.values(byCurrency).some((amount) => amount !== 0);
+	return paid ? `${revenueAmounts(byCurrency).join(" and ")} more in test mode.` : "";
+}

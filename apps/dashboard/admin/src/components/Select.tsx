@@ -20,6 +20,8 @@ interface SelectProps {
 	disabled?: boolean;
 	placeholder?: string;
 	className?: string;
+	/** Its name for screen readers, where no visible label belongs to it. */
+	label?: string;
 }
 
 export const Select: React.FC<SelectProps> = ({
@@ -29,6 +31,7 @@ export const Select: React.FC<SelectProps> = ({
 	disabled = false,
 	placeholder = "Select...",
 	className,
+	label,
 }) => {
 	const handleValueChange = (newValue: unknown) => {
 		if (typeof newValue === "string") {
@@ -44,7 +47,7 @@ export const Select: React.FC<SelectProps> = ({
 			onValueChange={handleValueChange}
 			disabled={disabled}
 		>
-			<SelectTrigger className={className}>
+			<SelectTrigger className={className} aria-label={label}>
 				<SelectValue placeholder={placeholder} />
 			</SelectTrigger>
 			<SelectPopup>

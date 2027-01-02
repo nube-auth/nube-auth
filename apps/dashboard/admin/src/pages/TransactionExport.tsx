@@ -1,413 +1,274 @@
 import {
+	Alert,
 	Button,
 	Card,
-	CardBody,
-	Chip,
 	DataTable,
-	DataTableHeader,
 	DataTableRow,
-	Heading,
-	Input,
-	Label,
+	EmptyState,
+	Field,
+	FieldLabel,
+	formatDate,
+	formatMoney,
+	Icon,
+	IconType,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { PageTitle } from "../components/Page";
+import { DateRange } from "../components/DateRange";
+import { Person, StatusChip, TestChip } from "../components/List";
+import { LoadFailed, PageHeader } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
-import { useBillingTransactions } from "../hooks/api";
+import { type BillingTransaction, fetchAllTransactions, useBillingTransactions } from "../hooks/api";
 import { providerLabel, providerOptions } from "../lib/providers";
+import { TRANSACTION_TYPES } from "./BillingDashboard";
+
+const NO_FILTERS = { type: "", status: "", provider: "", start_date: "", end_date: "" };
+
+/** A spreadsheet runs a cell that starts like a formula, and customers choose their own names. */
+function csvCell(value: string | number | null | undefined) {
+	let text = String(value ?? "");
+	if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+	return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** New columns go at the end, so spreadsheets built on the old ones keep working. */
+function toCsv(transactions: BillingTransaction[]) {
+	const header = [
+		"ID",
+		"Date",
+		"Type",
+		"Status",
+		"Amount",
+		"Currency",
+		"Provider",
+		"Purchase ID",
+		"Created At",
+		"Customer email",
+		"App",
+		"Test",
+	];
+	const rows = transactions.map((txn) => [
+		txn.id,
+		new Date(txn.created_at).toLocaleString(),
+		txn.type,
+		txn.status,
+		txn.amount,
+		txn.currency,
+		txn.provider,
+		txn.purchase_id,
+		new Date(txn.created_at).toISOString(),
+		txn.purchase?.user?.email,
+		txn.purchase?.app?.name,
+		txn.purchase?.test ? "yes" : "no",
+	]);
+	return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
+}
+
+function toJson(transactions: BillingTransaction[], filters: typeof NO_FILTERS) {
+	const content = {
+		exportedAt: new Date().toISOString(),
+		totalCount: transactions.length,
+		transactionsCount: transactions.length,
+		filters: {
+			type: filters.type || null,
+			status: filters.status || null,
+			provider: filters.provider || null,
+			start_date: filters.start_date || null,
+			end_date: filters.end_date || null,
+		},
+		transactions: transactions.map((txn) => ({
+			id: txn.id,
+			date: new Date(txn.created_at).toISOString(),
+			type: txn.type,
+			status: txn.status,
+			amount: txn.amount,
+			currency: txn.currency,
+			provider: txn.provider,
+			purchase_id: txn.purchase_id,
+			created_at: txn.created_at,
+			updated_at: txn.updated_at,
+			customer_email: txn.purchase?.user?.email ?? null,
+			app: txn.purchase?.app?.name ?? null,
+			test: txn.purchase?.test ?? false,
+		})),
+	};
+	return JSON.stringify(content, null, 2);
+}
+
+const payments = (count: number) => `${count} ${count === 1 ? "payment" : "payments"}`;
 
 export function TransactionExportPage() {
-	const [filters, setFilters] = useState({
-		type: "",
-		status: "",
-		provider: "",
-		limit: 1000,
-		offset: 0,
-		start_date: "",
-		end_date: "",
-	});
-
-	const [exportFormat, setExportFormat] = useState<"csv" | "json">("csv");
-	const [isExporting, setIsExporting] = useState(false);
-
+	const [filters, setFilters] = useState(NO_FILTERS);
+	const [format, setFormat] = useState("csv");
+	const [collecting, setCollecting] = useState(false);
+	const [error, setError] = useState("");
 	const { showToast } = useToast();
-	const transactionsQuery = useBillingTransactions(filters);
+	// The newest ten, and with them the number that match.
+	const { data, isPending, refetch } = useBillingTransactions({ ...filters, limit: 10 });
+	const total = data?.pagination.total ?? 0;
+	const filtered = Object.values(filters).some(Boolean);
 
-	const formatCurrency = (amount: number, currency = "USD") => {
-		return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
-	};
-
-	const formatDate = (date: string) => {
-		return new Date(date).toLocaleString();
-	};
-
-	const handleExport = async () => {
-		if (!transactionsQuery.data || transactionsQuery.data.data.length === 0) {
-			showToast("No transactions to export", "error");
-			return;
-		}
-
-		setIsExporting(true);
-
+	const download = async () => {
+		setCollecting(true);
+		setError("");
 		try {
-			const transactions = transactionsQuery.data.data;
-
-			if (exportFormat === "csv") {
-				// Create CSV content
-				const headers = [
-					"ID",
-					"Date",
-					"Type",
-					"Status",
-					"Amount",
-					"Currency",
-					"Provider",
-					"Purchase ID",
-					"Created At",
-				];
-
-				const rows = transactions.map((txn) => [
-					txn.id,
-					formatDate(txn.created_at),
-					txn.type,
-					txn.status,
-					txn.amount,
-					txn.currency,
-					txn.provider,
-					txn.purchase_id,
-					new Date(txn.created_at).toISOString(),
-				]);
-
-				const csvContent = [
-					headers.join(","),
-					...rows.map((row) =>
-						row
-							.map((cell) => {
-								// Escape quotes and wrap in quotes if contains comma
-								const stringCell = String(cell);
-								if (stringCell.includes(",") || stringCell.includes('"') || stringCell.includes("\n")) {
-									return `"${stringCell.replace(/"/g, '""')}"`;
-								}
-								return stringCell;
-							})
-							.join(","),
-					),
-				].join("\n");
-
-				// Download CSV
-				const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-				const link = document.createElement("a");
-				link.href = URL.createObjectURL(blob);
-				link.download = `transactions-export-${new Date().toISOString().split("T")[0]}.csv`;
-				link.click();
-				URL.revokeObjectURL(link.href);
-
-				showToast(`Exported ${transactions.length} transactions as CSV`, "success");
-			} else if (exportFormat === "json") {
-				// Create JSON content
-				const jsonContent = {
-					exportedAt: new Date().toISOString(),
-					totalCount: transactionsQuery.data.pagination?.total || transactions.length,
-					transactionsCount: transactions.length,
-					filters: {
-						type: filters.type || null,
-						status: filters.status || null,
-						provider: filters.provider || null,
-						start_date: filters.start_date || null,
-						end_date: filters.end_date || null,
-					},
-					transactions: transactions.map((txn) => ({
-						id: txn.id,
-						date: new Date(txn.created_at).toISOString(),
-						type: txn.type,
-						status: txn.status,
-						amount: txn.amount,
-						currency: txn.currency,
-						provider: txn.provider,
-						purchase_id: txn.purchase_id,
-						created_at: txn.created_at,
-						updated_at: txn.updated_at,
-					})),
-				};
-
-				// Download JSON
-				const blob = new Blob([JSON.stringify(jsonContent, null, 2)], {
-					type: "application/json;charset=utf-8;",
-				});
-				const link = document.createElement("a");
-				link.href = URL.createObjectURL(blob);
-				link.download = `transactions-export-${new Date().toISOString().split("T")[0]}.json`;
-				link.click();
-				URL.revokeObjectURL(link.href);
-
-				showToast(`Exported ${transactions.length} transactions as JSON`, "success");
-			}
-		} catch (error) {
-			showToast(error instanceof Error ? error.message : "Export failed", "error");
+			const all = await fetchAllTransactions(filters);
+			const link = document.createElement("a");
+			link.href = URL.createObjectURL(
+				new Blob([format === "csv" ? toCsv(all) : toJson(all, filters)], {
+					type: `${format === "csv" ? "text/csv" : "application/json"};charset=utf-8;`,
+				}),
+			);
+			link.download = `transactions-export-${new Date().toISOString().split("T")[0]}.${format}`;
+			link.click();
+			URL.revokeObjectURL(link.href);
+			showToast(`Downloaded ${payments(all.length)}`, "success");
+		} catch (failure) {
+			const why = failure instanceof Error ? failure.message : "Something went wrong";
+			setError(`Nothing was downloaded. ${why}`);
 		} finally {
-			setIsExporting(false);
+			setCollecting(false);
 		}
 	};
+
+	const filter = (
+		label: string,
+		name: "type" | "status" | "provider",
+		options: { value: string; label: string }[],
+	) => (
+		<Field className="w-full sm:w-40">
+			<FieldLabel>{label}</FieldLabel>
+			<Select
+				value={filters[name]}
+				onChange={(value) => setFilters({ ...filters, [name]: value })}
+				options={options}
+				className="w-full"
+			/>
+		</Field>
+	);
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>Export</PageTitle>
+		<>
+			<PageHeader title="Export">Download payments as a file, test payments included.</PageHeader>
 
-			<Text className="text-muted">Export and analyze transaction history in CSV or JSON format</Text>
-
-			<Card>
-				<CardBody className="p-5 space-y-5">
-					<Heading level={3} size="md" className="mb-0">
-						Export Settings
-					</Heading>
-
-					{/* Format Selection */}
-					<div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-						<div className="lg:col-span-2 rounded-md border border-border bg-surface-secondary p-4">
-							<Label className="text-sm font-medium mb-3 block">Export Format</Label>
-							<div className="flex gap-2 flex-wrap">
-								<Button
-									variant={exportFormat === "csv" ? "primary" : "secondary"}
-									size="sm"
-									onClick={() => setExportFormat("csv")}
-								>
-									CSV (Spreadsheet)
-								</Button>
-								<Button
-									variant={exportFormat === "json" ? "primary" : "secondary"}
-									size="sm"
-									onClick={() => setExportFormat("json")}
-								>
-									JSON (Data)
-								</Button>
-							</div>
-							<Text className="mt-3 text-xs text-muted">
-								Use CSV for spreadsheets and JSON for integrations or audits.
-							</Text>
-						</div>
-						<div className="rounded-md border border-border bg-surface-secondary p-4 flex flex-col justify-center">
-							<div className="text-xs text-muted mb-1">Current Format</div>
-							<div className="text-2xl font-semibold text-text-primary">{exportFormat.toUpperCase()}</div>
-							<div className="text-xs text-muted mt-2">
-								{transactionsQuery.data?.data?.length || 0} rows selected for export
-							</div>
-						</div>
-					</div>
-
-					<div className="h-px bg-border-primary" />
-
-					{/* Filters */}
-					<Heading level={4} size="sm" className="mt-0 mb-4">
-						Filters
-					</Heading>
-					<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4 mb-4">
-						<div>
-							<Label className="text-xs mb-1.5">Transaction Type</Label>
-							<Select
-								value={filters.type}
-								onChange={(value) => setFilters({ ...filters, type: value, offset: 0 })}
-								placeholder="All Types"
-								options={[
-									{ value: "", label: "All Types" },
-									{ value: "purchase", label: "Purchase" },
-									{ value: "renewal", label: "Renewal" },
-									{ value: "refund", label: "Refund" },
-									{ value: "chargeback", label: "Chargeback" },
-									{ value: "manual_adjustment", label: "Manual Adjustment" },
-								]}
-							/>
-						</div>
-
-						<div>
-							<Label className="text-xs mb-1.5">Status</Label>
-							<Select
-								value={filters.status}
-								onChange={(value) => setFilters({ ...filters, status: value, offset: 0 })}
-								placeholder="All Statuses"
-								options={[
-									{ value: "", label: "All Statuses" },
-									{ value: "pending", label: "Pending" },
-									{ value: "completed", label: "Completed" },
-									{ value: "failed", label: "Failed" },
-								]}
-							/>
-						</div>
-
-						<div>
-							<Label className="text-xs mb-1.5">Provider</Label>
-							<Select
-								value={filters.provider}
-								onChange={(value) => setFilters({ ...filters, provider: value, offset: 0 })}
-								placeholder="All Providers"
-								options={[{ value: "", label: "All Providers" }, ...providerOptions]}
-							/>
-						</div>
-
-						<div>
-							<Label className="text-xs mb-1.5">Start Date</Label>
-							<Input
-								type="date"
-								value={filters.start_date}
-								onChange={(e) => setFilters({ ...filters, start_date: e.target.value, offset: 0 })}
-							/>
-						</div>
-
-						<div>
-							<Label className="text-xs mb-1.5">End Date</Label>
-							<Input
-								type="date"
-								value={filters.end_date}
-								onChange={(e) => setFilters({ ...filters, end_date: e.target.value, offset: 0 })}
-							/>
-						</div>
-					</div>
-
-					<div className="flex gap-2">
-						<Button
-							onClick={() =>
-								setFilters({
-									type: "",
-									status: "",
-									provider: "",
-									limit: 1000,
-									offset: 0,
-									start_date: "",
-									end_date: "",
-								})
-							}
-							variant="outline"
-							size="sm"
-						>
-							Clear Filters
+			<Card className="flex flex-col gap-4 px-5 py-4">
+				<div className="flex flex-wrap items-end gap-3">
+					<Field className="w-full sm:w-40">
+						<FieldLabel>Format</FieldLabel>
+						<Select
+							value={format}
+							onChange={setFormat}
+							options={[
+								{ value: "csv", label: "CSV" },
+								{ value: "json", label: "JSON" },
+							]}
+							className="w-full"
+						/>
+					</Field>
+					{filter("Type", "type", [
+						{ value: "", label: "Any type" },
+						...Object.entries(TRANSACTION_TYPES).map(([value, label]) => ({ value, label })),
+					])}
+					{filter("Status", "status", [
+						{ value: "", label: "Any status" },
+						{ value: "success", label: "Done" },
+						{ value: "pending", label: "Pending" },
+						{ value: "failed", label: "Failed" },
+						{ value: "disputed", label: "Disputed" },
+					])}
+					{filter("Provider", "provider", [{ value: "", label: "Any provider" }, ...providerOptions])}
+					<DateRange
+						from={filters.start_date}
+						to={filters.end_date}
+						onChange={({ from, to }) => setFilters({ ...filters, start_date: from, end_date: to })}
+					/>
+					{filtered && (
+						<Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+							Clear filters
 						</Button>
-					</div>
-
-					<div className="h-px bg-border-primary" />
-
-					{/* Export Summary */}
-					{transactionsQuery.data && (
-						<div className="p-3 bg-surface-secondary rounded-md">
-							<div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
-								<div>
-									<div className="text-xs text-muted mb-1">Total Transactions</div>
-									<div className="text-lg font-semibold text-text-primary">
-										{transactionsQuery.data.pagination?.total || transactionsQuery.data.data.length}
-									</div>
-								</div>
-								<div>
-									<div className="text-xs text-muted mb-1">Ready to Export</div>
-									<div className="text-lg font-semibold text-text-primary">
-										{transactionsQuery.data.data.length}
-									</div>
-								</div>
-								<div>
-									<div className="text-xs text-muted mb-1">Format</div>
-									<div className="text-lg font-semibold text-text-primary">
-										{exportFormat.toUpperCase()}
-									</div>
-								</div>
-							</div>
-						</div>
 					)}
-
-					{/* Export Button */}
-					<Button
-						onClick={handleExport}
-						disabled={isExporting || !transactionsQuery.data || transactionsQuery.data.data.length === 0}
-						variant="primary"
-						className="w-full"
-					>
-						{isExporting
-							? "Exporting..."
-							: `↓ Export ${transactionsQuery.data?.data?.length || 0} Transactions as ${exportFormat.toUpperCase()}`}
+				</div>
+				{error && (
+					<Alert variant="danger" role="alert">
+						{error}
+					</Alert>
+				)}
+				<div className="flex flex-wrap items-center gap-3">
+					<Button disabled={collecting || total === 0} onClick={download}>
+						<Icon icon={IconType.Download} size={16} />
+						{collecting ? `Collecting ${payments(total)}…` : `Download ${payments(total)}`}
 					</Button>
-				</CardBody>
+					<p role="status" className="text-sm text-muted">
+						{data && `${payments(total)} match.`}
+					</p>
+				</div>
 			</Card>
 
-			{/* Preview Table */}
-			<DataTable
-				header={
-					<DataTableHeader title={`Preview (${transactionsQuery.data?.data?.length || 0} transactions)`} />
-				}
-				isEmpty={!transactionsQuery.data || transactionsQuery.data.data.length === 0}
-				emptyState={
-					<div className="py-16 px-6 text-center">
-						<div className="text-5xl mb-4">📊</div>
-						<Heading level={2} size="md" className="mb-2">
-							No transactions found
-						</Heading>
-						<Text className="text-sm text-muted">Adjust your filters to find transactions to export</Text>
-					</div>
-				}
-				footer={
-					transactionsQuery.data &&
-					transactionsQuery.data.data.length > 10 && (
-						<Text className="text-muted text-sm text-center">
-							Showing 10 of {transactionsQuery.data.data.length} transactions. Download to see all
-							records.
-						</Text>
-					)
-				}
-			>
-				<TableHeader>
-					<tr>
-						<TableHead>Date</TableHead>
-						<TableHead>Type</TableHead>
-						<TableHead>Status</TableHead>
-						<TableHead align="right">Amount</TableHead>
-						<TableHead>Provider</TableHead>
-					</tr>
-				</TableHeader>
-				<TableBody>
-					{(transactionsQuery.data?.data || []).slice(0, 10).map((txn) => (
-						<DataTableRow key={txn.id}>
-							<TableCell>
-								<Text className="text-muted whitespace-nowrap">{formatDate(txn.created_at)}</Text>
-							</TableCell>
-							<TableCell>
-								<Chip variant="primary" size="sm" pill>
-									{txn.type}
-								</Chip>
-							</TableCell>
-							<TableCell>
-								<Chip
-									variant={
-										txn.status === "success"
-											? "success"
-											: txn.status === "pending"
-												? "warning"
-												: "danger"
-									}
-									size="sm"
-									pill
-								>
-									{txn.status === "success" && "✓ "}
-									{txn.status === "pending" && "⏱ "}
-									{txn.status === "failed" && "✗ "}
-									{txn.status}
-								</Chip>
-							</TableCell>
-							<TableCell align="right">
-								<Text className="font-semibold text-text-primary">
-									{formatCurrency(txn.amount, txn.currency)}
-								</Text>
-							</TableCell>
-							<TableCell>
-								<Chip variant="info" size="sm" pill>
-									{providerLabel(txn.provider)}
-								</Chip>
-							</TableCell>
-						</DataTableRow>
-					))}
-				</TableBody>
-			</DataTable>
-		</div>
+			<section aria-labelledby="newest" className="flex flex-col gap-3">
+				<h2 id="newest" className="text-lg font-semibold">
+					Newest 10
+				</h2>
+				{isPending ? (
+					<PageLoader />
+				) : !data ? (
+					<LoadFailed onRetry={refetch}>The payments did not load.</LoadFailed>
+				) : (
+					<DataTable
+						isEmpty={data.data.length === 0}
+						emptyState={
+							<EmptyState
+								icon={IconType.Download}
+								title="Nothing to download"
+								description={
+									filtered ? "No payment matches these filters." : "There are no payments yet."
+								}
+							/>
+						}
+					>
+						<TableHeader>
+							<tr>
+								<TableHead>Customer</TableHead>
+								<TableHead className="max-md:hidden">Type</TableHead>
+								<TableHead>Amount</TableHead>
+								<TableHead className="max-lg:hidden">Provider</TableHead>
+								<TableHead className="max-sm:hidden">Date</TableHead>
+								<TableHead>Status</TableHead>
+							</tr>
+						</TableHeader>
+						<TableBody>
+							{data.data.map((txn) => (
+								<DataTableRow key={txn.id}>
+									<TableCell className="w-full max-w-0">
+										<Person name={txn.purchase?.user?.name} email={txn.purchase?.user?.email} />
+									</TableCell>
+									<TableCell className="whitespace-nowrap max-md:hidden">
+										{TRANSACTION_TYPES[txn.type]}
+									</TableCell>
+									<TableCell className="whitespace-nowrap font-medium tabular-nums">
+										{formatMoney(Math.round(txn.amount * 100), txn.currency)}
+									</TableCell>
+									<TableCell className="max-lg:hidden">{providerLabel(txn.provider)}</TableCell>
+									<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+										{formatDate(txn.created_at)}
+									</TableCell>
+									<TableCell>
+										<div className="flex flex-wrap gap-1">
+											<StatusChip status={txn.status} />
+											{txn.purchase?.test && <TestChip />}
+										</div>
+									</TableCell>
+								</DataTableRow>
+							))}
+						</TableBody>
+					</DataTable>
+				)}
+			</section>
+		</>
 	);
 }
 

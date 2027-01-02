@@ -2,796 +2,165 @@ import {
 	Alert,
 	Button,
 	Card,
-	CardBody,
 	Checkbox,
 	Field,
 	FieldDescription,
-	FieldLabel,
-	Heading,
 	Icon,
 	IconType,
 	Input,
-	Spinner,
-	Text,
-	Textarea,
+	Label,
 } from "@nube-auth/components";
 import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
-import type React from "react";
-import { useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { IconPicker } from "../components/IconPicker";
-import { PageTitle } from "../components/Page";
-import { PageLoader } from "../components/PageLoader";
-import { useCreateApp, useProject } from "../hooks/api";
+import { PageHeader } from "../components/Page";
+import { useToast } from "../components/Toast";
+import { useCreateApp } from "../hooks/api";
 
-const AVAILABLE_PROVIDERS = [
-	{
-		id: "google",
-		name: "Google",
-		icon: <Icon icon={IconType.Google} size={20} />,
-	},
-	{
-		id: "github",
-		name: "GitHub",
-		icon: <Icon icon={IconType.GitHub} size={20} />,
-	},
-] as const;
+const PROVIDERS = [
+	{ id: "google", name: "Google", icon: IconType.Google },
+	{ id: "github", name: "GitHub", icon: IconType.GitHub },
+];
 
 export function AppSetupPage() {
-	const { projectId } = useParams<{ projectId: string }>();
+	const { projectId = "" } = useParams<{ projectId: string }>();
 	const navigate = useNavigate();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const createAppMutation = useCreateApp(projectId || "");
-	const [step, setStep] = useState(1);
-
-	const [formData, setFormData] = useState({
+	const { showToast } = useToast();
+	const { mutate: create, isPending, error } = useCreateApp(projectId);
+	const [form, setForm] = useState({
 		name: "",
-		slug: "",
-		description: "",
 		icon: DEFAULT_APP_ICON_ID,
-		redirectUris: [""],
-		allowedHosts: [""],
-		sessionTtlDays: 30,
-		enabledProviders: ["google", "github"] as string[],
-		requiresLicensing: false,
-		multipleLicenses: false,
-		defaultLicensePlan: {
-			name: "Free Plan",
-			description: "Default free plan for new users",
-		},
+		redirectUri: "",
+		providers: ["google", "github"],
+		sells: false,
+		planName: "Free",
 	});
+	const change = (changes: Partial<typeof form>) => setForm({ ...form, ...changes });
 
-	// Close modal on Escape key
-	useEffect(() => {
-		const handleEsc = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
-				navigate(`/projects/${projectId}`);
-			}
-		};
-
-		window.addEventListener("keydown", handleEsc);
-		return () => window.removeEventListener("keydown", handleEsc);
-	}, [navigate, projectId]);
-
-	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-		const { name, value, type } = e.target;
-		if (type === "checkbox") {
-			setFormData((prev) => ({
-				...prev,
-				[name]: (e.target as HTMLInputElement).checked,
-			}));
-		} else if (type === "number") {
-			setFormData((prev) => ({
-				...prev,
-				[name]: parseInt(value, 10),
-			}));
-		} else {
-			setFormData((prev) => ({
-				...prev,
-				[name]: value,
-			}));
-		}
-	};
-
-	const toggleProvider = (providerId: string) => {
-		setFormData((prev) => {
-			const isEnabled = prev.enabledProviders.includes(providerId);
-			return {
-				...prev,
-				enabledProviders: isEnabled
-					? prev.enabledProviders.filter((id) => id !== providerId)
-					: [...prev.enabledProviders, providerId],
-			};
-		});
-	};
-
-	const handleArrayFieldChange = (field: string, index: number, value: string) => {
-		setFormData((prev) => {
-			const arr = [...(prev[field as keyof typeof formData] as string[])];
-			arr[index] = value;
-			return {
-				...prev,
-				[field]: arr,
-			};
-		});
-	};
-
-	const addArrayField = (field: string) => {
-		setFormData((prev) => ({
-			...prev,
-			[field]: [...(prev[field as keyof typeof formData] as string[]), ""],
-		}));
-	};
-
-	const removeArrayField = (field: string, index: number) => {
-		setFormData((prev) => {
-			const arr = [...(prev[field as keyof typeof formData] as string[])];
-			arr.splice(index, 1);
-			return {
-				...prev,
-				[field]: arr,
-			};
-		});
-	};
-
-	const handleSubmit = (e: React.FormEvent) => {
-		e.preventDefault();
-		const dataToSend: any = {
-			name: formData.name,
-			// Omit slug entirely — server auto-generates as "{appSlug}-{planName}" with collision handling.
-			// Only include if the user explicitly typed a custom slug.
-			...(formData.slug ? { slug: formData.slug } : {}),
-			description: formData.description,
-			icon: formData.icon,
-			redirectUris: formData.redirectUris.filter((uri) => uri.trim()),
-			allowedHosts: formData.allowedHosts.filter((host) => host.trim()),
-			sessionTtlDays: formData.sessionTtlDays || 30,
-			enabledProviders: formData.enabledProviders,
-			requiresLicensing: formData.requiresLicensing,
-			multipleLicenses: formData.requiresLicensing && formData.multipleLicenses,
-		};
-
-		if (formData.requiresLicensing) {
-			// The plan's slug is generated by the server as "{appSlug}-{planName}". It is a free
-			// plan given at sign-up; paid prices are added on the Licenses & Plans page.
-			dataToSend.defaultLicensePlan = {
-				name: formData.defaultLicensePlan.name,
-				description: formData.defaultLicensePlan.description,
-				price: 0,
-			};
-		}
-
-		createAppMutation.mutate(dataToSend, {
-			onSuccess: (app) => {
-				navigate(`/projects/${projectId}/apps/${app.id}`);
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		create(
+			{
+				name: form.name,
+				icon: form.icon,
+				redirectUris: [form.redirectUri.trim()],
+				allowedHosts: [],
+				sessionTtlDays: 30,
+				enabledProviders: form.providers as ("google" | "github")[],
+				requiresLicensing: form.sells,
+				multipleLicenses: false,
+				...(form.sells
+					? {
+							defaultLicensePlan: {
+								name: form.planName,
+								price: 0,
+								currency: "usd",
+								billing_period: "none" as const,
+							},
+						}
+					: {}),
 			},
-		});
+			{
+				onSuccess: (app) => {
+					showToast("App created", "success");
+					navigate(`/projects/${projectId}/apps/${app.id}`);
+				},
+			},
+		);
 	};
-
-	if (projectLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project) {
-		return <Alert variant="danger">Project not found</Alert>;
-	}
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>New app</PageTitle>
-
-			{/* 2 Column Layout */}
-			<div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-10 max-w-[1600px]">
-				<div>
-					<div className="mb-8">
-						<Text className="text-muted">
-							Configure your application's authentication settings and OAuth providers.
-						</Text>
-
-						{/* Step Indicator */}
-						<div className="flex gap-2 items-center mt-6">
-							{[1, 2, 3, 4].map((num) => (
-								<div key={num} className="flex items-center gap-2">
-									<button
-										type="button"
-										onClick={() => setStep(num)}
-										className={`w-9 h-9 rounded-full border-2 font-semibold cursor-pointer text-14px transition-all ${
-											step >= num
-												? "bg-primary border-primary text-white"
-												: "bg-transparent border-border-secondary text-muted"
-										}`}
-									>
-										{num}
-									</button>
-									{num < 4 && (
-										<div
-											className={`w-8 h-0.5 transition-all ${
-												step > num ? "bg-primary" : "bg-border-secondary"
-											}`}
-										/>
-									)}
-								</div>
-							))}
-						</div>
+		<>
+			<PageHeader title="New app">You can change all of this later in App settings.</PageHeader>
+			<Card className="max-w-xl p-5">
+				<form onSubmit={submit} className="flex flex-col gap-6">
+					<Field>
+						<Label htmlFor="new-app-name">Name</Label>
+						<Input
+							id="new-app-name"
+							required
+							value={form.name}
+							onChange={(event) => change({ name: event.target.value })}
+						/>
+					</Field>
+					<IconPicker selectedIconId={form.icon} onSelect={(icon) => change({ icon })} />
+					<Field>
+						<Label htmlFor="new-app-uri">Redirect URI</Label>
+						<Input
+							id="new-app-uri"
+							type="url"
+							required
+							placeholder="https://example.com/auth/callback"
+							value={form.redirectUri}
+							onChange={(event) => change({ redirectUri: event.target.value })}
+						/>
+						<FieldDescription>
+							Where people come back to after they sign in. While you build, it can be on localhost.
+						</FieldDescription>
+					</Field>
+					<fieldset className="flex flex-col gap-3">
+						<legend className="mb-2 font-medium">People sign in with</legend>
+						{PROVIDERS.map((provider) => (
+							<Label key={provider.id} className="flex cursor-pointer items-center gap-3">
+								<Checkbox
+									checked={form.providers.includes(provider.id)}
+									onCheckedChange={(checked) =>
+										change({
+											providers: checked
+												? [...form.providers, provider.id]
+												: form.providers.filter((id) => id !== provider.id),
+										})
+									}
+								/>
+								<Icon icon={provider.icon} size={18} />
+								{provider.name}
+							</Label>
+						))}
+						{form.providers.length === 0 && (
+							<p role="alert" className="text-sm text-danger">
+								Choose at least one.
+							</p>
+						)}
+					</fieldset>
+					<div className="flex flex-col gap-3">
+						<Label className="flex cursor-pointer items-center gap-3 font-medium">
+							<Checkbox
+								checked={form.sells}
+								onCheckedChange={(checked) => change({ sells: checked === true })}
+							/>
+							This app has plans, free or paid
+						</Label>
+						{form.sells && (
+							<Field className="pl-8">
+								<Label htmlFor="new-app-plan">First plan</Label>
+								<Input
+									id="new-app-plan"
+									required
+									value={form.planName}
+									onChange={(event) => change({ planName: event.target.value })}
+								/>
+								<FieldDescription>
+									It is free, and everyone gets it when they first sign in. Add paid plans later.
+								</FieldDescription>
+							</Field>
+						)}
 					</div>
-
-					<Card>
-						<CardBody className="p-8">
-							<form onSubmit={handleSubmit} className="flex flex-col gap-8">
-								{/* Step 1: Basic Information */}
-								{step === 1 && (
-									<div className="space-y-6">
-										<Field>
-											<FieldLabel htmlFor="name">
-												App Name <span className="text-danger">*</span>
-											</FieldLabel>
-											<Input
-												type="text"
-												id="name"
-												name="name"
-												placeholder="e.g., My Web App, Mobile Client"
-												required
-												value={formData.name}
-												onChange={handleInputChange}
-											/>
-											<FieldDescription>
-												A friendly name to identify your application
-											</FieldDescription>
-										</Field>
-
-										<Field>
-											<FieldLabel htmlFor="slug">App Slug</FieldLabel>
-											<Input
-												type="text"
-												id="slug"
-												name="slug"
-												placeholder="auto-generated from name if empty"
-												value={formData.slug}
-												onChange={handleInputChange}
-											/>
-											<FieldDescription>
-												URL-safe identifier. Auto-generated if left empty.
-											</FieldDescription>
-										</Field>
-
-										<Field>
-											<IconPicker
-												selectedIconId={formData.icon}
-												onSelect={(icon) => setFormData({ ...formData, icon })}
-												label="App Icon"
-											/>
-										</Field>
-
-										<Field>
-											<FieldLabel htmlFor="description">Description</FieldLabel>
-											<Textarea
-												id="description"
-												name="description"
-												placeholder="What is this app for?"
-												value={formData.description}
-												onChange={handleInputChange}
-												rows={4}
-											/>
-											<FieldDescription>
-												Optional description of your application
-											</FieldDescription>
-										</Field>
-
-										<div className="flex gap-3 justify-end mt-8">
-											<Button
-												type="button"
-												onClick={() => navigate(`/projects/${projectId}`)}
-												variant="secondary"
-											>
-												Cancel
-											</Button>
-											<Button
-												type="button"
-												onClick={() => setStep(2)}
-												variant="primary"
-												disabled={!formData.name.trim()}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-
-								{/* Step 2: OAuth Providers & Redirect */}
-								{step === 2 && (
-									<div className="space-y-6">
-										{/* OAuth Providers Section */}
-										<Field>
-											<FieldLabel>
-												OAuth Providers <span className="text-danger">*</span>
-											</FieldLabel>
-											<FieldDescription>
-												Select which OAuth providers users can use to authenticate
-											</FieldDescription>
-
-											<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-												{AVAILABLE_PROVIDERS.map((provider) => {
-													const isEnabled = formData.enabledProviders.includes(provider.id);
-													return (
-														<button
-															key={provider.id}
-															type="button"
-															onClick={() => toggleProvider(provider.id)}
-															className={`p-4 rounded-xl border-2 cursor-pointer transition-all text-left relative ${
-																isEnabled
-																	? "border-primary bg-primary-light"
-																	: "border-border-primary bg-surface-secondary hover:border-border-secondary"
-															}`}
-														>
-															<div className="flex items-center gap-3">
-																<div className="flex items-center justify-center w-8 h-8">
-																	{provider.icon}
-																</div>
-																<div className="flex-1">
-																	<div className="text-15px font-semibold text-text-primary mb-1">
-																		{provider.name}
-																	</div>
-																	<div className="text-12px text-muted">
-																		Platform managed
-																	</div>
-																</div>
-																<div
-																	className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-																		isEnabled
-																			? "border-primary bg-primary"
-																			: "border-border-secondary bg-transparent"
-																	}`}
-																>
-																	{isEnabled && (
-																		<Icon
-																			icon={IconType.Check}
-																			size={14}
-																			className="text-white"
-																		/>
-																	)}
-																</div>
-															</div>
-														</button>
-													);
-												})}
-											</div>
-											{formData.enabledProviders.length === 0 && (
-												<Text className="text-13px text-danger mt-2">
-													⚠️ Select at least one OAuth provider
-												</Text>
-											)}
-										</Field>
-
-										<Field>
-											<FieldLabel>
-												Redirect URIs <span className="text-danger">*</span>
-											</FieldLabel>
-											<div className="flex flex-col gap-2 mb-3">
-												{formData.redirectUris.map((uri, index) => (
-													<div key={`redirectUri-${index}`} className="flex gap-2">
-														<Input
-															type="url"
-															placeholder="e.g., http://localhost:3000/callback"
-															value={uri}
-															onChange={(e) =>
-																handleArrayFieldChange(
-																	"redirectUris",
-																	formData.redirectUris.indexOf(uri),
-																	e.target.value,
-																)
-															}
-														/>
-														{formData.redirectUris.length > 1 && (
-															<Button
-																type="button"
-																onClick={() =>
-																	removeArrayField(
-																		"redirectUris",
-																		formData.redirectUris.indexOf(uri),
-																	)
-																}
-																variant="plain"
-																size="sm"
-															>
-																<Icon
-																	icon={IconType.Cancel}
-																	size={16}
-																	className="text-danger"
-																/>
-															</Button>
-														)}
-													</div>
-												))}
-											</div>
-											<Button
-												type="button"
-												onClick={() => addArrayField("redirectUris")}
-												variant="secondary"
-												size="sm"
-												className="mb-3"
-											>
-												<Icon icon={IconType.Add} size={16} />
-												Add Redirect URI
-											</Button>
-											<FieldDescription>
-												URLs where users will be redirected after authentication
-											</FieldDescription>
-										</Field>
-
-										<Field>
-											<FieldLabel>Allowed Hosts</FieldLabel>
-											<div className="flex flex-col gap-2 mb-3">
-												{formData.allowedHosts.map((host, index) => (
-													<div key={`allowedHost-${index}`} className="flex gap-2">
-														<Input
-															type="text"
-															placeholder="e.g., localhost:3000, example.com"
-															value={host}
-															onChange={(e) =>
-																handleArrayFieldChange(
-																	"allowedHosts",
-																	formData.allowedHosts.indexOf(host),
-																	e.target.value,
-																)
-															}
-														/>
-														{formData.allowedHosts.length > 1 && (
-															<Button
-																type="button"
-																onClick={() =>
-																	removeArrayField(
-																		"allowedHosts",
-																		formData.allowedHosts.indexOf(host),
-																	)
-																}
-																variant="plain"
-																size="sm"
-															>
-																<Icon
-																	icon={IconType.Cancel}
-																	size={16}
-																	className="text-danger"
-																/>
-															</Button>
-														)}
-													</div>
-												))}
-											</div>
-											<Button
-												type="button"
-												onClick={() => addArrayField("allowedHosts")}
-												variant="secondary"
-												size="sm"
-												className="mb-3"
-											>
-												<Icon icon={IconType.Add} size={16} />
-												Add Allowed Host
-											</Button>
-											<FieldDescription>
-												Domains from which requests to your app will be accepted
-											</FieldDescription>
-										</Field>
-										<div className="flex gap-3 justify-between mt-8">
-											<Button type="button" onClick={() => setStep(1)} variant="secondary">
-												Back
-											</Button>
-											<Button
-												type="button"
-												onClick={() => setStep(3)}
-												variant="primary"
-												disabled={
-													formData.redirectUris.filter((uri) => uri.trim()).length === 0 ||
-													formData.enabledProviders.length === 0
-												}
-											>
-												Next
-											</Button>
-										</div>
-									</div>
-								)}
-
-								{/* Step 3: Advanced Settings */}
-								{step === 3 && (
-									<div className="space-y-6">
-										<Field>
-											<FieldLabel htmlFor="sessionTtlDays">Session TTL (days)</FieldLabel>
-											<Input
-												type="number"
-												id="sessionTtlDays"
-												name="sessionTtlDays"
-												min="1"
-												max="365"
-												value={formData.sessionTtlDays}
-												onChange={handleInputChange}
-											/>
-											<FieldDescription>
-												How long user sessions remain active (1-365 days). Default: 30 days.
-											</FieldDescription>
-										</Field>
-
-										{/* Summary Section */}
-										<div className="p-4 rounded-xl bg-surface-secondary border border-border-primary">
-											<h3 className="text-14px font-semibold mb-3 text-text-primary">
-												Configuration Summary
-											</h3>
-											<div className="flex flex-col gap-2 text-13px">
-												<div className="flex justify-between">
-													<span className="text-muted">App Name:</span>
-													<span className="text-text-primary font-medium">
-														{formData.name}
-													</span>
-												</div>
-												<div className="flex justify-between">
-													<span className="text-muted">OAuth Providers:</span>
-													<span className="text-text-primary font-medium">
-														{formData.enabledProviders.length > 0
-															? formData.enabledProviders
-																	.map(
-																		(id) =>
-																			AVAILABLE_PROVIDERS.find((p) => p.id === id)
-																				?.name,
-																	)
-																	.join(", ")
-															: "None"}
-													</span>
-												</div>
-												<div className="flex justify-between">
-													<span className="text-muted">Redirect URIs:</span>
-													<span className="text-text-primary font-medium">
-														{formData.redirectUris.filter((uri) => uri.trim()).length}
-													</span>
-												</div>
-												<div className="flex justify-between">
-													<span className="text-muted">Session TTL:</span>
-													<span className="text-text-primary font-medium">
-														{formData.sessionTtlDays} days
-													</span>
-												</div>
-											</div>
-										</div>
-
-										<div className="flex gap-3 justify-end mt-8">
-											<Button type="button" onClick={() => setStep(2)} variant="secondary">
-												Back
-											</Button>
-											<Button type="button" onClick={() => setStep(4)} variant="primary">
-												Next
-											</Button>
-										</div>
-
-										{createAppMutation.isError && (
-											<div className="alert alert-danger">
-												<span>
-													{createAppMutation.error?.message ||
-														"Error creating app. Please try again."}
-												</span>
-											</div>
-										)}
-									</div>
-								)}
-
-								{/* Step 4: Licensing & Payments */}
-								{step === 4 && (
-									<div className="space-y-6">
-										<Field>
-											<FieldLabel className="flex items-center gap-3 cursor-pointer">
-												<Checkbox
-													checked={formData.requiresLicensing}
-													onCheckedChange={(checked) =>
-														setFormData({
-															...formData,
-															requiresLicensing: checked === true,
-														})
-													}
-												/>
-												<span className="font-semibold text-15px">
-													Enable Licensing & Payments
-												</span>
-											</FieldLabel>
-											<FieldDescription className="ml-7.5">
-												Add subscription plans and payment processing. Disable if your app only
-												needs user management.
-											</FieldDescription>
-										</Field>
-
-										{formData.requiresLicensing && (
-											<div className="p-5 rounded-xl bg-surface-secondary border border-border-primary">
-												<h3 className="text-14px font-semibold mb-4 text-text-primary">
-													Default License Plan
-												</h3>
-												<Text className="text-13px text-muted mb-5">
-													This plan will be automatically assigned to new users upon signup.
-												</Text>
-
-												<div className="space-y-4">
-													<Field>
-														<FieldLabel htmlFor="planName">
-															Plan Name <span className="text-danger">*</span>
-														</FieldLabel>
-														<Input
-															type="text"
-															id="planName"
-															value={formData.defaultLicensePlan.name}
-															onChange={(e) =>
-																setFormData({
-																	...formData,
-																	defaultLicensePlan: {
-																		...formData.defaultLicensePlan,
-																		name: e.target.value,
-																	},
-																})
-															}
-															placeholder="e.g., Free Plan, Starter, Basic"
-															required={formData.requiresLicensing}
-														/>
-													</Field>
-													<Field>
-														<FieldLabel htmlFor="planDescription">Description</FieldLabel>
-														<Textarea
-															id="planDescription"
-															value={formData.defaultLicensePlan.description || ""}
-															onChange={(e) =>
-																setFormData({
-																	...formData,
-																	defaultLicensePlan: {
-																		...formData.defaultLicensePlan,
-																		description: e.target.value,
-																	},
-																})
-															}
-															rows={3}
-															placeholder="Brief description of what's included in this plan"
-														/>
-													</Field>
-
-													<Text className="text-13px text-muted">
-														Paid plans and prices are added on the Licenses & Plans page
-														once the app exists.
-													</Text>
-												</div>
-											</div>
-										)}
-
-										{formData.requiresLicensing && (
-											<Field>
-												<FieldLabel className="flex items-center gap-3 cursor-pointer">
-													<Checkbox
-														checked={formData.multipleLicenses}
-														onCheckedChange={(checked) =>
-															setFormData({
-																...formData,
-																multipleLicenses: checked === true,
-															})
-														}
-													/>
-													<span className="font-semibold text-15px">
-														Allow several licenses per user
-													</span>
-												</FieldLabel>
-												<FieldDescription className="ml-7.5">
-													Each purchase or subscription gets a license of its own, so a user
-													can hold several at once, such as a product license and an add-on
-													subscription. Your app decides what they add up to. Leave this off
-													for one license per user, where a new purchase replaces the old one.
-													It can't be turned off once users hold several.
-												</FieldDescription>
-											</Field>
-										)}
-
-										<div className="flex gap-3 justify-between mt-8">
-											<Button type="button" onClick={() => setStep(3)} variant="secondary">
-												Back
-											</Button>
-											<Button
-												type="submit"
-												disabled={createAppMutation.isPending}
-												variant="primary"
-											>
-												{createAppMutation.isPending ? (
-													<span className="flex items-center gap-2">
-														<Spinner className="w-4 h-4" />
-														Creating...
-													</span>
-												) : (
-													"Create App"
-												)}
-											</Button>
-										</div>
-
-										{createAppMutation.isError && (
-											<div className="alert alert-danger">
-												<span>
-													{createAppMutation.error?.message ||
-														"Error creating app. Please try again."}
-												</span>
-											</div>
-										)}
-									</div>
-								)}
-							</form>
-						</CardBody>
-					</Card>
-				</div>
-
-				{/* Right Column - Preview */}
-				<div>
-					<div className="sticky top-5">
-						<Card className="bg-surface-secondary">
-							<CardBody>
-								<Heading level={2} size="lg" className="mb-5">
-									Login Preview
-								</Heading>
-								<Text className="text-muted mb-6">
-									This is what users will see when they login to your app
-								</Text>
-								{/* Mock Login Card */}
-								<div className="bg-content-bg rounded-2xl py-10 px-8 border border-border-primary text-center">
-									{/* App Icon */}
-									<div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-5 bg-surface-secondary">
-										<Icon icon={IconType.Key} size={28} className="text-primary" />
-									</div>
-
-									{/* App Name & Description */}
-									<h3 className="text-20px font-bold text-text-primary mb-2">
-										{formData.name || "My Application"}
-									</h3>
-									{formData.description && (
-										<Text className="text-13px text-muted mb-6 leading-relaxed">
-											{formData.description}
-										</Text>
-									)}
-
-									{/* OAuth Provider Buttons */}
-									{formData.enabledProviders.length > 0 ? (
-										<div className="flex flex-col gap-3 mt-6">
-											{formData.enabledProviders.map((providerId) => {
-												const provider = AVAILABLE_PROVIDERS.find((p) => p.id === providerId);
-												if (!provider) return null;
-
-												return (
-													<button
-														key={provider.id}
-														type="button"
-														disabled
-														className="w-full py-3 px-4 rounded-lg border border-border-primary bg-surface-secondary flex items-center justify-center gap-3 text-14px font-semibold text-text-primary cursor-default transition-all duration-200"
-													>
-														<div className="w-5 h-5 flex items-center justify-center">
-															{provider.icon}
-														</div>
-														Continue with {provider.name}
-													</button>
-												);
-											})}
-										</div>
-									) : (
-										<div className="p-6 bg-surface-secondary rounded-lg border border-dashed border-border-primary mt-6">
-											<Text className="text-13px text-muted m-0">No OAuth providers enabled</Text>
-										</div>
-									)}
-
-									{/* Footer Text */}
-									<Text className="text-11px text-muted mt-6 leading-relaxed">
-										By continuing, you agree to the Terms of Service and Privacy Policy
-									</Text>
-								</div>
-
-								{/* Info Note */}
-								<div className="mt-5 p-3 bg-primary-light border border-primary rounded-lg flex gap-2 items-start">
-									<Icon
-										icon={IconType.AlertCircle}
-										size={16}
-										className="text-primary shrink-0 mt-0.5"
-									/>
-									<Text className="text-12px text-muted m-0 leading-relaxed">
-										This preview shows the login screen with your app's branding and selected OAuth
-										providers
-									</Text>
-								</div>
-							</CardBody>
-						</Card>
+					{error && (
+						<Alert variant="danger" role="alert">
+							{error.message}
+						</Alert>
+					)}
+					<div className="flex gap-2">
+						<Button type="submit" disabled={isPending || form.providers.length === 0}>
+							{isPending ? "Creating…" : "Create app"}
+						</Button>
+						<Button type="button" variant="outline" onClick={() => navigate(`/projects/${projectId}/apps`)}>
+							Cancel
+						</Button>
 					</div>
-				</div>
-			</div>
-		</div>
+				</form>
+			</Card>
+		</>
 	);
 }

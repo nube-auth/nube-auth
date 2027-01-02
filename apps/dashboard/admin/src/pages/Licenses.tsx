@@ -1,151 +1,157 @@
 import {
-	Alert,
-	Card,
-	CardBody,
-	Chip,
 	DataTable,
-	DataTableHeader,
 	DataTableRow,
 	EmptyState,
-	Heading,
-	Icon,
+	formatValidUntil,
 	IconType,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
-import { PageTitle } from "../components/Page";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Pager, Person, SearchField, StatusChip } from "../components/List";
+import { LoadFailed, PageHeader, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
+import { Select } from "../components/Select";
 import { useLicenses } from "../hooks/api";
 
+const LIMIT = 50;
+
 export function LicensesPage() {
-	const { data: licenses, isLoading, error } = useLicenses();
+	const { data, isPending, refetch } = useLicenses();
+	const [search, setSearch] = useState("");
+	const [status, setStatus] = useState("");
+	const [app, setApp] = useState("");
+	const [offset, setOffset] = useState(0);
 
-	if (isLoading) {
-		return <PageLoader />;
-	}
-
-	if (error) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} bold className="text-danger" />
-				Error loading licenses. Please try again.
-			</Alert>
-		);
-	}
+	// A license past its end date is over, whatever its stored status says.
+	const licenses = (data ?? []).map((license) => ({
+		...license,
+		status:
+			(license.status === "active" || license.status === "trialing") &&
+			license.validUntil &&
+			new Date(license.validUntil) < new Date()
+				? ("expired" as const)
+				: license.status,
+	}));
+	const inUse = licenses.filter((license) => license.status === "active").length;
+	const onTrial = licenses.filter((license) => license.status === "trialing").length;
+	const apps = [...new Map(licenses.map((license) => [license.appId, license.appName ?? "Unnamed app"]))];
+	const needle = search.trim().toLowerCase();
+	const found = licenses.filter(
+		(license) =>
+			(!status || license.status === status) &&
+			(!app || license.appId === app) &&
+			[license.userName, license.userEmail, license.plan].some((text) => text?.toLowerCase().includes(needle)),
+	);
+	const narrow = (set: (value: string) => void) => (value: string) => {
+		set(value);
+		setOffset(0);
+	};
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>All licenses</PageTitle>
-			<Text className="text-muted">View and manage your license keys</Text>
+		<>
+			<PageHeader title="All licenses">Who can use your apps, across every project.</PageHeader>
 
-			{/* Stats */}
-			<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-				<Card>
-					<CardBody className="p-4">
-						<Text className="text-xs uppercase tracking-wide text-muted">Total Licenses</Text>
-						<Heading level={3} size="lg" className="mt-2 mb-0">
-							{licenses?.length || 0}
-						</Heading>
-					</CardBody>
-				</Card>
-				<Card>
-					<CardBody className="p-4">
-						<Text className="text-xs uppercase tracking-wide text-muted">Active</Text>
-						<Heading level={3} size="lg" className="mt-2 mb-0 text-success">
-							{licenses?.filter((l) => l.status === "active").length || 0}
-						</Heading>
-					</CardBody>
-				</Card>
-				<Card>
-					<CardBody className="p-4">
-						<Text className="text-xs uppercase tracking-wide text-muted">Expired</Text>
-						<Heading level={3} size="lg" className="mt-2 mb-0 text-muted">
-							{licenses?.filter((l) => l.status !== "active").length || 0}
-						</Heading>
-					</CardBody>
-				</Card>
-			</div>
+			{isPending ? (
+				<PageLoader />
+			) : !data ? (
+				<LoadFailed onRetry={refetch}>The licenses did not load.</LoadFailed>
+			) : (
+				<>
+					<dl className="grid grid-cols-3 gap-3">
+						<StatCard label="In use" value={inUse} />
+						<StatCard label="On trial" value={onTrial} />
+						<StatCard label="Not in use" value={licenses.length - inUse - onTrial} />
+					</dl>
 
-			{/* Licenses Table */}
-			<DataTable
-				header={
-					<DataTableHeader title="All Licenses" description="Your registered license keys and their status" />
-				}
-				isEmpty={!licenses || licenses.length === 0}
-				emptyState={
-					<EmptyState
-						title="No licenses found"
-						description="You don't have any licenses yet. Licenses are created when you set up billing for your apps."
-					/>
-				}
-			>
-				<TableHeader>
-					<tr>
-						<TableHead>License ID</TableHead>
-						<TableHead>App</TableHead>
-						<TableHead>Plan</TableHead>
-						<TableHead>Status</TableHead>
-						<TableHead>Valid Until</TableHead>
-					</tr>
-				</TableHeader>
-				<TableBody>
-					{licenses?.map((license) => {
-						const isActive = license.status === "active" || license.status !== "expired";
-						const expiryDate = license.validUntil;
-						const isExpired = expiryDate && new Date(expiryDate) < new Date();
+					<div className="flex flex-wrap items-center gap-3">
+						<SearchField value={search} onChange={narrow(setSearch)} label="Name, email or plan" />
+						<Select
+							label="Status"
+							value={status}
+							onChange={narrow(setStatus)}
+							options={[
+								{ value: "", label: "Any status" },
+								{ value: "active", label: "Active" },
+								{ value: "trialing", label: "Trial" },
+								{ value: "expired", label: "Expired" },
+								{ value: "canceled", label: "Canceled" },
+								{ value: "suspended", label: "Suspended" },
+							]}
+							className="w-full sm:w-44"
+						/>
+						<Select
+							label="App"
+							value={app}
+							onChange={narrow(setApp)}
+							options={[
+								{ value: "", label: "Any app" },
+								...apps.map(([value, label]) => ({ value, label })),
+							]}
+							className="w-full sm:w-52"
+						/>
+					</div>
 
-						return (
-							<DataTableRow key={license.id}>
-								<TableCell>
-									<div className="flex items-center gap-3">
-										<div className="w-8 h-8 bg-warning-bg rounded-lg flex items-center justify-center">
-											<Icon icon={IconType.Ticket} size={16} className="text-warning" />
-										</div>
-										<Text className="font-mono text-sm">{license.id}</Text>
-									</div>
-								</TableCell>
-								<TableCell>
-									<Text className="text-muted">{license.appId || "—"}</Text>
-								</TableCell>
-								<TableCell>
-									<Chip variant="info" size="sm" className="capitalize">
-										{license.plan || "Standard"}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									{isExpired ? (
-										<Chip variant="danger" size="sm">
-											Expired
-										</Chip>
-									) : isActive ? (
-										<Chip variant="success" size="sm">
-											Active
-										</Chip>
-									) : (
-										<Chip variant="warning" size="sm">
-											Inactive
-										</Chip>
-									)}
-								</TableCell>
-								<TableCell>
-									<Text className="text-muted">
-										{expiryDate
-											? new Date(expiryDate).toLocaleDateString("en-US", {
-													year: "numeric",
-													month: "short",
-													day: "numeric",
-												})
-											: "—"}
-									</Text>
-								</TableCell>
-							</DataTableRow>
-						);
-					})}
-				</TableBody>
-			</DataTable>
-		</div>
+					<DataTable
+						isEmpty={found.length === 0}
+						emptyState={
+							<EmptyState
+								icon={IconType.Ticket}
+								title="No licenses"
+								description={
+									licenses.length
+										? "No license matches your search and filters."
+										: "Licenses show up here when someone gets access to one of your apps."
+								}
+							/>
+						}
+					>
+						<TableHeader>
+							<tr>
+								<TableHead>Person</TableHead>
+								<TableHead>App</TableHead>
+								<TableHead className="max-md:hidden">Plan</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className="max-sm:hidden">Valid until</TableHead>
+							</tr>
+						</TableHeader>
+						<TableBody>
+							{found.slice(offset, offset + LIMIT).map((license) => (
+								<DataTableRow key={license.id}>
+									<TableCell className="w-full max-w-0">
+										<Person name={license.userName} email={license.userEmail} />
+									</TableCell>
+									<TableCell>
+										{license.projectId ? (
+											<Link
+												to={`/projects/${license.projectId}/apps/${license.appId}/users`}
+												className="font-medium underline-offset-4 outline-primary hover:underline focus-visible:outline-2"
+											>
+												{license.appName ?? "Unnamed app"}
+											</Link>
+										) : (
+											(license.appName ?? "—")
+										)}
+									</TableCell>
+									<TableCell className="max-md:hidden">
+										{license.plan === "unknown" ? "No plan" : license.plan}
+									</TableCell>
+									<TableCell>
+										<StatusChip status={license.status} />
+									</TableCell>
+									<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+										{formatValidUntil(license.validUntil)}
+									</TableCell>
+								</DataTableRow>
+							))}
+						</TableBody>
+					</DataTable>
+					<Pager offset={offset} limit={LIMIT} total={found.length} onChange={setOffset} />
+				</>
+			)}
+		</>
 	);
 }

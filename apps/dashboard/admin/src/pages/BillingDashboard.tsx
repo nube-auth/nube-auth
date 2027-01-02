@@ -1,14 +1,15 @@
 import {
+	Alert,
 	Button,
 	Card,
-	CardBody,
-	Chip,
 	DataTable,
-	DataTableHeader,
 	DataTableRow,
-	Heading,
-	Input,
-	Spinner,
+	EmptyState,
+	formatDate,
+	formatMoney,
+	Icon,
+	IconType,
+	MenuItem,
 	TableBody,
 	TableCell,
 	TableHead,
@@ -17,350 +18,321 @@ import {
 	TabsItem,
 	TabsList,
 	TabsPanel,
-	Text,
 } from "@nube-auth/components";
-import { useState } from "react";
-import { PageTitle } from "../components/Page";
-import { useBillingPurchases, useBillingStats, useBillingTransactions } from "../hooks/api";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { DateRange, type Dates } from "../components/DateRange";
+import { Pager, Person, SearchField, StatusChip, TestChip } from "../components/List";
+import { LoadFailed, PageHeader, Panel, StatCard } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { RefundDialog } from "../components/RefundDialog";
+import { RowMenu } from "../components/RowMenu";
+import {
+	type Amounts,
+	type BillingTransaction,
+	useBillingPurchases,
+	useBillingStats,
+	useBillingTransactions,
+} from "../hooks/api";
 import { providerLabel } from "../lib/providers";
+import { revenueAmounts } from "../lib/revenue";
+
+export const TRANSACTION_TYPES: Record<BillingTransaction["type"], string> = {
+	purchase: "Purchase",
+	renewal: "Renewal",
+	refund: "Refund",
+	chargeback: "Chargeback",
+	manual_adjustment: "Manual adjustment",
+};
+
+const LIMIT = 20;
+
+interface ListFilters {
+	customer: string;
+	start_date: string;
+	end_date: string;
+}
 
 export function BillingDashboardPage() {
-	const [dateRange, setDateRange] = useState<{ start?: string; end?: string }>({});
-	const [activeTab, setActiveTab] = useState<"overview" | "purchases" | "transactions">("overview");
+	const [params, setParams] = useSearchParams();
+	const tab = params.get("tab") === "transactions" ? "transactions" : "purchases";
+	const [dates, setDates] = useState<Dates>({ from: "", to: "" });
+	const [search, setSearch] = useState("");
+	const [customer, setCustomer] = useState("");
+	useEffect(() => {
+		const timer = setTimeout(() => setCustomer(search.trim()), 300);
+		return () => clearTimeout(timer);
+	}, [search]);
 
-	const statsFilters = {
-		...(dateRange.start && { start_date: dateRange.start }),
-		...(dateRange.end && { end_date: dateRange.end }),
-	};
-	const purchaseFilters = {
-		limit: 10,
-		offset: 0,
-		...(dateRange.start && { start_date: dateRange.start }),
-		...(dateRange.end && { end_date: dateRange.end }),
-	};
-	const transactionFilters = {
-		limit: 10,
-		offset: 0,
-		...(dateRange.start && { start_date: dateRange.start }),
-		...(dateRange.end && { end_date: dateRange.end }),
-	};
-
-	const { data: statsData, isLoading: statsLoading } = useBillingStats(
-		Object.keys(statsFilters).length > 0 ? statsFilters : undefined,
-	);
-	const stats = statsData?.data;
-
-	const { data: purchasesData, isLoading: purchasesLoading } = useBillingPurchases(purchaseFilters);
-
-	const { data: transactionsData, isLoading: transactionsLoading } = useBillingTransactions(transactionFilters);
-
-	const isLoading = statsLoading || purchasesLoading || transactionsLoading;
-
-	const formatCurrency = (amount: number | null, currency: string | null = "USD") => {
-		if (amount === null || currency === null) return "—";
-		return new Intl.NumberFormat("en-US", {
-			style: "currency",
-			currency,
-		}).format(amount);
-	};
-
-	const formatDate = (dateString: string) => {
-		return new Date(dateString).toLocaleDateString("en-US", {
-			year: "numeric",
-			month: "short",
-			day: "numeric",
-		});
-	};
+	const filters = { customer, start_date: dates.from, end_date: dates.to };
+	// A new key starts the list at its first page again.
+	const key = JSON.stringify(filters);
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>Billing</PageTitle>
+		<>
+			<PageHeader title="Billing">What customers paid, and their subscriptions.</PageHeader>
 
-			{/* Page Header */}
-			<div className="flex justify-between items-center">
-				<Text className="text-muted">Monitor payments, subscriptions, and financial metrics</Text>
-
-				{/* Date Range Filters */}
-				<div className="flex gap-3 items-center">
-					<Input
-						type="date"
-						value={dateRange.start || ""}
-						onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
-					/>
-					<Text className="text-muted">to</Text>
-					<Input
-						type="date"
-						value={dateRange.end || ""}
-						onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
-					/>
-					{(dateRange.start || dateRange.end) && (
-						<Button variant="secondary" size="sm" onClick={() => setDateRange({})}>
-							Clear
-						</Button>
-					)}
-				</div>
+			<div className="flex flex-wrap items-end gap-3">
+				<DateRange {...dates} onChange={setDates} />
+				{(dates.from || dates.to) && (
+					<Button variant="outline" onClick={() => setDates({ from: "", to: "" })}>
+						Any time
+					</Button>
+				)}
 			</div>
 
-			{isLoading ? (
-				<div className="flex items-center justify-center py-12">
-					<Spinner />
+			<Totals dates={dates} />
+
+			<Tabs value={tab} onValueChange={(value) => setParams({ tab: String(value) }, { replace: true })}>
+				<div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+					<TabsList>
+						<TabsItem value="purchases">Purchases</TabsItem>
+						<TabsItem value="transactions">Transactions</TabsItem>
+					</TabsList>
+					<SearchField value={search} onChange={setSearch} label="Customer name or email" />
 				</div>
-			) : (
-				<>
-					{/* Key Metrics Cards */}
-					<div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-5 mb-8">
-						<Card>
-							<CardBody>
-								<Text className="text-muted mb-2 font-semibold uppercase tracking-wider">
-									Total Revenue
-								</Text>
-								<Heading size="lg" className="mb-0">
-									{formatCurrency(stats?.revenue.total || 0)}
-								</Heading>
-								{stats?.transactions.total && (
-									<Text className="text-muted mt-2">{stats.transactions.total} transactions</Text>
-								)}
-							</CardBody>
-						</Card>
+				<TabsPanel value="purchases">
+					<Purchases key={key} filters={filters} />
+				</TabsPanel>
+				<TabsPanel value="transactions">
+					<Transactions key={key} filters={filters} />
+				</TabsPanel>
+			</Tabs>
+		</>
+	);
+}
 
-						<Card>
-							<CardBody>
-								<Text className="text-muted mb-2 font-semibold uppercase tracking-wider">Refunds</Text>
-								<Heading size="lg" className="mb-0 text-danger">
-									{formatCurrency(stats?.refunds.total || 0)}
-								</Heading>
-								{stats?.refunds.percentage && (
-									<Text className="text-muted mt-2">
-										{stats.refunds.percentage.toFixed(2)}% of revenue
-									</Text>
-								)}
-							</CardBody>
-						</Card>
+const anyMoney = (amounts: Amounts) => Object.values(amounts).some((amount) => amount !== 0);
 
-						<Card>
-							<CardBody>
-								<Text className="text-muted mb-2 font-semibold uppercase tracking-wider">
-									Active Subscriptions
-								</Text>
-								<Heading size="lg" className="mb-0">
-									{stats?.subscriptions.active || 0}
-								</Heading>
-							</CardBody>
-						</Card>
+function Totals({ dates }: { dates: Dates }) {
+	const { data, isPending, refetch } = useBillingStats({ start_date: dates.from, end_date: dates.to });
+	if (isPending) return <PageLoader />;
+	if (!data) return <LoadFailed onRetry={refetch}>The totals did not load.</LoadFailed>;
 
-						<Card>
-							<CardBody>
-								<Text className="text-muted mb-2 font-semibold uppercase tracking-wider">
-									Webhook Health
-								</Text>
-								<Heading size="lg" className="mb-0">
-									{stats?.webhooks?.success ?? 0}
-								</Heading>
-								{(stats?.webhooks?.failed ?? 0) > 0 && (
-									<Text className="text-danger mt-2">{stats?.webhooks?.failed} failed</Text>
-								)}
-							</CardBody>
-						</Card>
-					</div>
+	const { live, test, subscriptions, webhooks } = data.data;
+	const [paid, ...morePaid] = revenueAmounts(live.paid);
+	const [refunded, ...moreRefunded] = revenueAmounts(live.refunded);
+	const running = subscriptions.reduce((sum, row) => sum + row.count, 0);
+	const pastDue = subscriptions.reduce((sum, row) => sum + (row.status === "past_due" ? row.count : 0), 0);
+	const hasTest = test.payments > 0 || anyMoney(test.refunded);
+	const also = (amounts: string[]) => (amounts.length ? `and ${amounts.join(", ")}` : undefined);
 
-					{/* Provider Breakdown */}
-					{stats?.revenue.by_provider && Object.keys(stats.revenue.by_provider).length > 0 && (
-						<Card className="mb-8">
-							<CardBody>
-								<Heading size="sm" className="mb-5">
-									Revenue by Provider
-								</Heading>
-								<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-									{Object.entries(stats.revenue.by_provider).map(([provider, amount]) => (
-										<Card key={provider}>
-											<CardBody>
-												<Text className="text-muted mb-2 font-medium capitalize">
-													{providerLabel(provider)}
-												</Text>
-												<Heading size="md" className="mb-0">
-													{formatCurrency(amount as number)}
-												</Heading>
-											</CardBody>
-										</Card>
-									))}
-								</div>
-							</CardBody>
-						</Card>
-					)}
-
-					{/* Transaction Type Breakdown */}
-					{stats?.revenue.by_type && Object.keys(stats.revenue.by_type).length > 0 && (
-						<Card className="mb-8">
-							<CardBody>
-								<Heading size="sm" className="mb-5">
-									Revenue by Type
-								</Heading>
-								<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-									{Object.entries(stats.revenue.by_type).map(([type, amount]) => (
-										<Card key={type}>
-											<CardBody>
-												<Text className="text-muted mb-2 font-medium capitalize">{type}</Text>
-												<Heading size="md" className="mb-0">
-													{formatCurrency(amount as number)}
-												</Heading>
-											</CardBody>
-										</Card>
-									))}
-								</div>
-							</CardBody>
-						</Card>
-					)}
-
-					{/* Tabs */}
-					<Tabs
-						value={activeTab}
-						onValueChange={(value) => setActiveTab(value as "overview" | "purchases" | "transactions")}
-					>
-						<TabsList className="mb-6">
-							<TabsItem value="overview">Overview</TabsItem>
-							<TabsItem value="purchases">Purchases</TabsItem>
-							<TabsItem value="transactions">Transactions</TabsItem>
-						</TabsList>
-
-						{/* Purchases Table */}
-						<TabsPanel value="purchases">
-							{purchasesData && (
-								<DataTable
-									header={<DataTableHeader title="Recent Purchases" />}
-									isEmpty={purchasesData.data.length === 0}
-									emptyState={
-										<Text className="text-center py-10 text-muted">No purchases found</Text>
-									}
-									footer={
-										purchasesData.pagination && (
-											<Text className="text-muted">
-												Showing {purchasesData.data.length} of {purchasesData.pagination.total}{" "}
-												purchases
-												{purchasesData.pagination.hasMore && " (more available)"}
-											</Text>
-										)
-									}
-								>
-									<TableHeader>
-										<tr>
-											<TableHead>Date</TableHead>
-											<TableHead>Provider</TableHead>
-											<TableHead>Amount</TableHead>
-											<TableHead>Status</TableHead>
-											<TableHead>App</TableHead>
-										</tr>
-									</TableHeader>
-									<TableBody>
-										{purchasesData.data.map((purchase) => (
-											<DataTableRow key={purchase.id}>
-												<TableCell>{formatDate(purchase.created_at)}</TableCell>
-												<TableCell className="capitalize">
-													{providerLabel(purchase.provider)}
-												</TableCell>
-												<TableCell className="font-medium">
-													{formatCurrency(purchase.amount, purchase.currency)}
-												</TableCell>
-												<TableCell>
-													<Chip
-														variant={
-															purchase.status === "completed"
-																? "success"
-																: purchase.status === "pending"
-																	? "info"
-																	: "danger"
-														}
-														size="sm"
-													>
-														{purchase.status}
-													</Chip>
-												</TableCell>
-												<TableCell>{purchase.app?.name || "—"}</TableCell>
-											</DataTableRow>
-										))}
-									</TableBody>
-								</DataTable>
-							)}
-						</TabsPanel>
-
-						{/* Transactions Table */}
-						<TabsPanel value="transactions">
-							{transactionsData && (
-								<DataTable
-									header={<DataTableHeader title="Recent Transactions" />}
-									isEmpty={transactionsData.data.length === 0}
-									emptyState={
-										<Text className="text-center py-10 text-muted">No transactions found</Text>
-									}
-									footer={
-										transactionsData.pagination && (
-											<Text className="text-muted">
-												Showing {transactionsData.data.length} of{" "}
-												{transactionsData.pagination.total} transactions
-												{transactionsData.pagination.hasMore && " (more available)"}
-											</Text>
-										)
-									}
-								>
-									<TableHeader>
-										<tr>
-											<TableHead>Date</TableHead>
-											<TableHead>Type</TableHead>
-											<TableHead>Provider</TableHead>
-											<TableHead>Amount</TableHead>
-											<TableHead>Status</TableHead>
-										</tr>
-									</TableHeader>
-									<TableBody>
-										{transactionsData.data.map((txn) => (
-											<DataTableRow key={txn.id}>
-												<TableCell>{formatDate(txn.created_at)}</TableCell>
-												<TableCell className="capitalize">{txn.type}</TableCell>
-												<TableCell className="capitalize">
-													{providerLabel(txn.provider)}
-												</TableCell>
-												<TableCell className="font-medium">
-													{txn.type === "refund" ? "-" : ""}
-													{formatCurrency(txn.amount, txn.currency)}
-												</TableCell>
-												<TableCell>
-													<Chip
-														variant={
-															txn.status === "success"
-																? "success"
-																: txn.status === "pending"
-																	? "info"
-																	: "danger"
-														}
-														size="sm"
-													>
-														{txn.status}
-													</Chip>
-												</TableCell>
-											</DataTableRow>
-										))}
-									</TableBody>
-								</DataTable>
-							)}
-						</TabsPanel>
-
-						{/* Overview Tab */}
-						<TabsPanel value="overview">
-							<Card>
-								<CardBody className="text-center py-12">
-									<div className="text-5xl mb-4">💰</div>
-									<Heading size="md" className="mb-2">
-										Billing Overview
-									</Heading>
-									<Text className="text-muted max-w-md mx-auto">
-										Monitor your payment metrics and transaction history. Use the tabs above to view
-										detailed purchases and transactions from your payment providers.
-									</Text>
-								</CardBody>
-							</Card>
-						</TabsPanel>
-					</Tabs>
-				</>
+	return (
+		<>
+			{hasTest && (
+				<Alert variant="info">
+					<p>
+						{live.payments === 0 && "No live payments here yet. "}
+						Test mode, not real money: {revenueAmounts(test.paid).join(" and ")} paid in {test.payments}{" "}
+						{test.payments === 1 ? "payment" : "payments"}
+						{anyMoney(test.refunded) && `, ${revenueAmounts(test.refunded).join(" and ")} refunded`}. The
+						totals below count live money only.
+					</p>
+				</Alert>
 			)}
+
+			{webhooks.failed > 0 && (
+				<Card className="px-5 py-3">
+					<Link to="/webhooks?status=failed" className="font-medium underline underline-offset-4">
+						{webhooks.failed} provider {webhooks.failed === 1 ? "event" : "events"} failed
+					</Link>
+				</Card>
+			)}
+
+			<dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+				<StatCard label="Paid" value={paid} detail={also(morePaid)} />
+				<StatCard label="Refunded" value={refunded} detail={also(moreRefunded)} />
+				<StatCard label="Payments" value={live.payments} />
+				<StatCard
+					label="Running subscriptions"
+					value={running}
+					detail={pastDue > 0 ? `${pastDue} past due` : "Now, whatever the dates"}
+				/>
+			</dl>
+
+			{live.payments > 0 && (
+				<div className="grid gap-3 md:grid-cols-2">
+					<Breakdown title="Paid by provider" rows={live.byProvider} name={providerLabel} />
+					<Breakdown
+						title="Paid by type"
+						rows={live.byType}
+						name={(type) => TRANSACTION_TYPES[type as BillingTransaction["type"]] ?? type}
+					/>
+				</div>
+			)}
+		</>
+	);
+}
+
+function Breakdown({
+	title,
+	rows,
+	name,
+}: {
+	title: string;
+	rows: Record<string, Amounts>;
+	name: (key: string) => string;
+}) {
+	return (
+		<Panel title={title}>
+			<dl className="mt-1 space-y-1">
+				{Object.entries(rows).map(([key, amounts]) => (
+					<div key={key} className="flex justify-between gap-4">
+						<dt className="text-muted">{name(key)}</dt>
+						<dd className="text-right font-medium tabular-nums">
+							{revenueAmounts(amounts).map((amount) => (
+								<div key={amount}>{amount}</div>
+							))}
+						</dd>
+					</div>
+				))}
+			</dl>
+		</Panel>
+	);
+}
+
+const money = (amount: number | null, currency: string | null) =>
+	amount === null || !currency ? "—" : formatMoney(Math.round(amount * 100), currency);
+
+const emptyState = (what: string, filters: ListFilters) => (
+	<EmptyState
+		icon={IconType.CreditCard}
+		title={`No ${what}`}
+		description={
+			filters.customer || filters.start_date || filters.end_date
+				? "Nothing matches the customer and dates you chose."
+				: `${what[0]?.toUpperCase()}${what.slice(1)} show up here once someone pays.`
+		}
+	/>
+);
+
+function Purchases({ filters }: { filters: ListFilters }) {
+	const [offset, setOffset] = useState(0);
+	const [refunding, setRefunding] = useState<string | null>(null);
+	const { data, isPending, refetch } = useBillingPurchases({ ...filters, limit: LIMIT, offset });
+	if (isPending) return <PageLoader />;
+	if (!data) return <LoadFailed onRetry={refetch}>The purchases did not load.</LoadFailed>;
+
+	return (
+		<div className="space-y-3">
+			<DataTable isEmpty={data.data.length === 0} emptyState={emptyState("purchases", filters)}>
+				<TableHeader>
+					<tr>
+						<TableHead>Customer</TableHead>
+						<TableHead className="max-md:hidden">App</TableHead>
+						<TableHead>Amount</TableHead>
+						<TableHead className="max-lg:hidden">Provider</TableHead>
+						<TableHead className="max-sm:hidden">Date</TableHead>
+						<TableHead className="max-sm:hidden">Status</TableHead>
+						<TableHead>
+							<span className="sr-only">Actions</span>
+						</TableHead>
+					</tr>
+				</TableHeader>
+				<TableBody>
+					{data.data.map((purchase) => {
+						const who = purchase.user?.name || purchase.user?.email || "No name";
+						return (
+							<DataTableRow key={purchase.id}>
+								<TableCell className="w-full max-w-0">
+									<Person name={purchase.user?.name} email={purchase.user?.email} />
+								</TableCell>
+								<TableCell className="whitespace-nowrap max-md:hidden">
+									{purchase.app?.name ?? "—"}
+								</TableCell>
+								<TableCell className="whitespace-nowrap font-medium tabular-nums">
+									{money(purchase.amount, purchase.currency)}
+									<div className="mt-1 flex flex-col items-start gap-1 sm:hidden">
+										<StatusChip status={purchase.status} />
+										{purchase.test && <TestChip />}
+									</div>
+								</TableCell>
+								<TableCell className="max-lg:hidden">{providerLabel(purchase.provider)}</TableCell>
+								<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+									{formatDate(purchase.created_at)}
+								</TableCell>
+								<TableCell className="max-sm:hidden">
+									<div className="flex flex-wrap gap-1">
+										<StatusChip status={purchase.status} />
+										{purchase.test && <TestChip />}
+									</div>
+								</TableCell>
+								<TableCell className="text-right">
+									{purchase.can_refund && !!purchase.amount && (
+										<RowMenu label={`Actions for ${who}`}>
+											<MenuItem onClick={() => setRefunding(purchase.id)}>
+												<Icon icon={IconType.Refresh} />
+												Refund
+											</MenuItem>
+										</RowMenu>
+									)}
+								</TableCell>
+							</DataTableRow>
+						);
+					})}
+				</TableBody>
+			</DataTable>
+			<Pager offset={offset} limit={LIMIT} total={data.pagination.total} onChange={setOffset} />
+			{refunding && <RefundDialog purchaseId={refunding} onClose={() => setRefunding(null)} />}
+		</div>
+	);
+}
+
+function Transactions({ filters }: { filters: ListFilters }) {
+	const [offset, setOffset] = useState(0);
+	const { data, isPending, refetch } = useBillingTransactions({ ...filters, limit: LIMIT, offset });
+	if (isPending) return <PageLoader />;
+	if (!data) return <LoadFailed onRetry={refetch}>The transactions did not load.</LoadFailed>;
+
+	return (
+		<div className="space-y-3">
+			<DataTable isEmpty={data.data.length === 0} emptyState={emptyState("transactions", filters)}>
+				<TableHeader>
+					<tr>
+						<TableHead>Customer</TableHead>
+						<TableHead className="max-md:hidden">App</TableHead>
+						<TableHead className="max-lg:hidden">Type</TableHead>
+						<TableHead>Amount</TableHead>
+						<TableHead className="max-lg:hidden">Provider</TableHead>
+						<TableHead className="max-sm:hidden">Date</TableHead>
+						<TableHead className="max-sm:hidden">Status</TableHead>
+					</tr>
+				</TableHeader>
+				<TableBody>
+					{data.data.map((txn) => (
+						<DataTableRow key={txn.id}>
+							<TableCell className="w-full max-w-0">
+								<Person name={txn.purchase?.user?.name} email={txn.purchase?.user?.email} />
+							</TableCell>
+							<TableCell className="whitespace-nowrap max-md:hidden">
+								{txn.purchase?.app?.name ?? "—"}
+							</TableCell>
+							<TableCell className="whitespace-nowrap max-lg:hidden">
+								{TRANSACTION_TYPES[txn.type]}
+							</TableCell>
+							<TableCell className="whitespace-nowrap font-medium tabular-nums">
+								{(txn.type === "refund" || txn.type === "chargeback") && "−"}
+								{money(txn.amount, txn.currency)}
+								<div className="mt-1 flex flex-col items-start gap-1 sm:hidden">
+									<StatusChip status={txn.status} />
+									{txn.purchase?.test && <TestChip />}
+								</div>
+							</TableCell>
+							<TableCell className="max-lg:hidden">{providerLabel(txn.provider)}</TableCell>
+							<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+								{formatDate(txn.created_at)}
+							</TableCell>
+							<TableCell className="max-sm:hidden">
+								<div className="flex flex-wrap gap-1">
+									<StatusChip status={txn.status} />
+									{txn.purchase?.test && <TestChip />}
+								</div>
+							</TableCell>
+						</DataTableRow>
+					))}
+				</TableBody>
+			</DataTable>
+			<Pager offset={offset} limit={LIMIT} total={data.pagination.total} onChange={setOffset} />
 		</div>
 	);
 }

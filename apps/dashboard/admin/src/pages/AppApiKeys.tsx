@@ -1,299 +1,161 @@
-import { Alert, Button, Card, CardBody, Icon, IconBox, IconType, Text } from "@nube-auth/components";
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Alert, Button, Icon, IconType } from "@nube-auth/components";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { PageTitle } from "../components/Page";
+import { CopyButton, LoadFailed, PageHeader, Panel } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
-import config from "../config";
-import { useApp, useProject } from "../hooks/api";
-import { csrfHeaders } from "../lib/csrf";
-import { pingpong } from "../lib/pingpong";
+import { fetchAPI, useApp, useProjectRole } from "../hooks/api";
+
+type Key = "clientSecret" | "serviceToken";
+type Keys = Partial<Record<Key, string>>;
+
+const SECRETS: Record<Key, { title: string; name: string; path: string; use: string }> = {
+	clientSecret: {
+		title: "Client secret",
+		name: "client secret",
+		path: "regenerate-secret",
+		use: "Your backend sends it to work with this app's plans, users and licenses.",
+	},
+	serviceToken: {
+		title: "Service token",
+		name: "service token",
+		path: "regenerate-token",
+		use: "Your backend sends it to add users, and to start a checkout for someone who is not signed in.",
+	},
+};
+
+const VALUE = "my-3 block rounded bg-(--surface-secondary) p-3 font-mono text-sm break-all";
 
 export function AppApiKeysPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const navigate = useNavigate();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
+	// A shown secret must not follow you to another app.
+	return <ApiKeys key={appId} projectId={projectId} appId={appId} />;
+}
 
-	const [showSecret, setShowSecret] = useState(false);
-	const [showToken, setShowToken] = useState(false);
-	const [revealedKeys, setRevealedKeys] = useState<{
-		clientSecret?: string;
-		serviceToken?: string;
-	}>({});
-	const [copying, setCopying] = useState<string | null>(null);
-	const [showRegenerateSecretModal, setShowRegenerateSecretModal] = useState(false);
-	const [showRegenerateTokenModal, setShowRegenerateTokenModal] = useState(false);
-	const [_isRegenerating, setIsRegenerating] = useState(false);
+function ApiKeys({ projectId, appId }: { projectId: string; appId: string }) {
 	const { showToast } = useToast();
+	const queryClient = useQueryClient();
+	const query = useApp(projectId, appId);
+	const role = useProjectRole(projectId);
+	const [shown, setShown] = useState<Keys>({});
+	const [renewing, setRenewing] = useState<Key | null>(null);
 
-	const handleRevealKeys = async () => {
-		try {
-			const response = await pingpong(
-				`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/api-keys`,
-				{
-					credentials: "include",
-				},
-			);
+	// Shown secrets hide again after a minute.
+	useEffect(() => {
+		if (Object.keys(shown).length === 0) return;
+		const timer = setTimeout(() => setShown({}), 60_000);
+		return () => clearTimeout(timer);
+	}, [shown]);
 
-			if (response.ok()) {
-				const keys = response.data;
-				setRevealedKeys(keys);
-				setShowSecret(true);
-				setShowToken(true);
-				// Auto-hide secrets after 60 seconds to limit exposure
-				setTimeout(() => {
-					setRevealedKeys({});
-					setShowSecret(false);
-					setShowToken(false);
-				}, 60_000);
-			} else {
-				showToast("Failed to retrieve keys", "error");
-			}
-		} catch (error) {
-			if (import.meta.env.DEV) {
-				console.error("Error revealing keys:", error);
-			}
-			showToast("Failed to retrieve keys", "error");
-		}
-	};
+	const path = `/v1/admin/projects/${projectId}/apps/${appId}`;
+	const failed = (error: Error) => showToast(error.message, "error");
+	const reveal = useMutation({
+		mutationFn: (key: Key) => fetchAPI<Keys>(`${path}/api-keys`).then((keys) => keys[key]),
+		onSuccess: (value, key) => setShown((before) => ({ ...before, [key]: value })),
+		onError: failed,
+	});
+	const renew = useMutation({
+		mutationFn: (key: Key) => fetchAPI<Keys>(`${path}/${SECRETS[key].path}`, { method: "POST" }),
+		onSuccess: async (keys, key) => {
+			setShown((before) => ({ ...before, ...keys }));
+			showToast(`New ${SECRETS[key].name} made`, "success");
+			await queryClient.invalidateQueries({ queryKey: ["app", appId] });
+		},
+		onError: failed,
+	});
 
-	const handleCopy = async (text: string, type: string) => {
-		try {
-			await navigator.clipboard.writeText(text);
-			setCopying(type);
-			setTimeout(() => setCopying(null), 2000);
-		} catch (error) {
-			if (import.meta.env.DEV) {
-				console.error("Copy failed:", error);
-			}
-			showToast("Copy failed", "error");
-		}
-	};
-
-	const handleRegenerateSecret = async () => {
-		setIsRegenerating(true);
-		try {
-			const response = await pingpong(
-				`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/regenerate-secret`,
-				{
-					method: "POST",
-					credentials: "include",
-					headers: csrfHeaders(),
-				},
-			);
-
-			if (response.ok()) {
-				const data = response.data;
-				setRevealedKeys((prev) => ({ ...prev, clientSecret: data.clientSecret }));
-				setShowSecret(true);
-				showToast("Client Secret regenerated successfully", "success");
-				setShowRegenerateSecretModal(false);
-			} else {
-				showToast("Failed to regenerate secret", "error");
-			}
-		} catch (error) {
-			if (import.meta.env.DEV) {
-				console.error("Error regenerating secret:", error);
-			}
-			showToast("Failed to regenerate secret", "error");
-		} finally {
-			setIsRegenerating(false);
-		}
-	};
-
-	const handleRegenerateToken = async () => {
-		setIsRegenerating(true);
-		try {
-			const response = await pingpong(
-				`${config.gatewayUrl}/v1/admin/projects/${projectId}/apps/${appId}/regenerate-token`,
-				{
-					method: "POST",
-					credentials: "include",
-					headers: csrfHeaders(),
-				},
-			);
-
-			if (response.ok()) {
-				const data = response.data;
-				setRevealedKeys((prev) => ({ ...prev, serviceToken: data.serviceToken }));
-				setShowToken(true);
-				showToast("Service Token regenerated successfully", "success");
-				setShowRegenerateTokenModal(false);
-			} else {
-				showToast("Failed to regenerate token", "error");
-			}
-		} catch (error) {
-			if (import.meta.env.DEV) {
-				console.error("Error regenerating token:", error);
-			}
-			showToast("Failed to regenerate token", "error");
-		} finally {
-			setIsRegenerating(false);
-		}
-	};
-
-	if (projectLoading || appLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project || !app) {
-		return <Alert variant="danger">Project or App not found</Alert>;
-	}
+	const app = query.data;
+	const allowed = !role || role === "owner" || role === "admin";
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>API keys</PageTitle>
+		<>
+			<PageHeader title="API keys">Copy these into your app. Keep the two secrets on your server.</PageHeader>
 
-			{/* Page Header */}
-			<Text className="text-muted">Manage your app's API credentials for integration</Text>
+			{query.isPending ? (
+				<PageLoader />
+			) : !app ? (
+				<LoadFailed onRetry={query.refetch}>The keys did not load.</LoadFailed>
+			) : (
+				<>
+					{!allowed && (
+						<Alert variant="info">
+							Only owners and admins of this project can see or change the secrets.
+						</Alert>
+					)}
+					<Panel title="App ID">
+						<p className="text-sm text-muted">
+							Names your app in requests. It is public, so browser code may hold it.
+						</p>
+						<code className={VALUE}>{app.id}</code>
+						<CopyButton value={app.id} label="Copy" />
+					</Panel>
 
-			{/* Warning Banner */}
-			<Alert variant="warning">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<div>
-					<Text className="font-semibold mb-1">Keep these keys secure!</Text>
-					<Text className="text-muted text-sm">
-						Never expose these keys in client-side code or public repositories. Store them securely as
-						environment variables.
-					</Text>
-				</div>
-			</Alert>
+					{(Object.keys(SECRETS) as Key[]).map((key) => {
+						const { title, name, use } = SECRETS[key];
+						const value = shown[key];
+						const exists = !!(app[key] || value);
+						return (
+							<Panel key={key} title={title}>
+								<p className="text-sm text-muted">{use}</p>
+								<code className={VALUE}>
+									{value ?? (exists ? "••••••••••••••••" : `No ${name} yet`)}
+								</code>
+								{allowed && (
+									<div className="flex flex-wrap gap-2">
+										{exists ? (
+											<>
+												<Button
+													variant="outline"
+													aria-label={`${value ? "Hide" : "Show"} the ${name}`}
+													disabled={reveal.isPending}
+													onClick={() =>
+														value
+															? setShown(({ [key]: _, ...rest }) => rest)
+															: reveal.mutate(key)
+													}
+												>
+													<Icon icon={value ? IconType.EyeOff : IconType.Eye} size={16} />
+													{value ? "Hide" : "Show"}
+												</Button>
+												{value && <CopyButton value={value} label="Copy" />}
+												<Button variant="outline" onClick={() => setRenewing(key)}>
+													<Icon icon={IconType.Refresh} size={16} />
+													Make a new one
+												</Button>
+											</>
+										) : (
+											<Button disabled={renew.isPending} onClick={() => renew.mutate(key)}>
+												Make a {name}
+											</Button>
+										)}
+									</div>
+								)}
+							</Panel>
+						);
+					})}
 
-			{/* App ID Card */}
-			<Card>
-				<CardBody>
-					<Text className="text-sm font-semibold text-muted mb-2">App ID (Public)</Text>
-					<code className="block w-full rounded-lg bg-muted/30 px-4 py-3 font-mono text-sm text-foreground break-all">
-						{app.id}
-					</code>
-					<Text className="text-xs text-muted mt-2">
-						This is your public app identifier. Safe to use in client-side code.
-					</Text>
-					<div className="flex gap-2 mt-4">
-						<Button variant="secondary" size="sm" onClick={() => handleCopy(app.id, "appId")}>
-							{copying === "appId" ? "✓ Copied" : "Copy"}
-						</Button>
-					</div>
-				</CardBody>
-			</Card>
+					<p>
+						<Link to={`/projects/${projectId}/apps/${appId}/developers`} className="text-primary underline">
+							How to use these in your code
+						</Link>
+					</p>
+				</>
+			)}
 
-			{/* Client Secret Card */}
-			<Card>
-				<CardBody>
-					<Text className="text-sm font-semibold text-muted mb-2">Client Secret</Text>
-					<code className="block w-full rounded-lg bg-muted/30 px-4 py-3 font-mono text-sm text-foreground break-all">
-						{showSecret && revealedKeys.clientSecret ? revealedKeys.clientSecret : app.clientSecret}
-					</code>
-					<Text className="text-xs text-muted mt-2">
-						Used for server-to-server authentication. Keep this secret!
-					</Text>
-					<div className="flex gap-2 mt-4">
-						{showSecret && revealedKeys.clientSecret && (
-							<Button
-								variant="secondary"
-								size="sm"
-								onClick={() => handleCopy(revealedKeys.clientSecret!, "secret")}
-							>
-								{copying === "secret" ? "✓ Copied" : "Copy"}
-							</Button>
-						)}
-						<Button
-							variant="secondary"
-							size="sm"
-							onClick={showSecret ? () => setShowSecret(false) : handleRevealKeys}
-						>
-							{showSecret ? "Hide" : "Reveal"}
-						</Button>
-						<Button variant="danger" size="sm" onClick={() => setShowRegenerateSecretModal(true)}>
-							Regenerate Secret
-						</Button>
-					</div>
-				</CardBody>
-			</Card>
-
-			{/* Service Token Card */}
-			<Card>
-				<CardBody>
-					<Text className="text-sm font-semibold text-muted mb-2">Service Token</Text>
-					<code className="block w-full rounded-lg bg-muted/30 px-4 py-3 font-mono text-sm text-foreground break-all">
-						{showToken && revealedKeys.serviceToken ? revealedKeys.serviceToken : app.serviceToken}
-					</code>
-					<Text className="text-xs text-muted mt-2">
-						Used for API calls from your backend. Keep this secret!
-					</Text>
-					<div className="flex gap-2 mt-4">
-						{showToken && revealedKeys.serviceToken && (
-							<Button
-								variant="secondary"
-								size="sm"
-								onClick={() => handleCopy(revealedKeys.serviceToken!, "token")}
-							>
-								{copying === "token" ? "✓ Copied" : "Copy"}
-							</Button>
-						)}
-						<Button
-							variant="secondary"
-							size="sm"
-							onClick={showToken ? () => setShowToken(false) : handleRevealKeys}
-						>
-							{showToken ? "Hide" : "Reveal"}
-						</Button>
-						<Button variant="danger" size="sm" onClick={() => setShowRegenerateTokenModal(true)}>
-							Regenerate Token
-						</Button>
-					</div>
-				</CardBody>
-			</Card>
-
-			{/* Integration Guide Link */}
-			<Card className="bg-muted/20">
-				<CardBody>
-					<div className="flex items-center gap-4 mb-4">
-						<IconBox variant="primary-subtle" size="lg">
-							<Icon icon={IconType.Bookmark} size={22} />
-						</IconBox>
-						<div>
-							<Text className="font-semibold mb-1">Integration Guide</Text>
-							<Text className="text-muted text-sm">
-								Learn how to integrate Nube Auth into your application with code examples
-							</Text>
-						</div>
-					</div>
-					<Button
-						variant="primary"
-						size="sm"
-						onClick={() => navigate(`/projects/${projectId}/apps/${appId}/developers`)}
-					>
-						View Guide
-					</Button>
-				</CardBody>
-			</Card>
-
-			{/* Regenerate Secret Confirmation Modal with Captcha */}
 			<ConfirmModal
-				isOpen={showRegenerateSecretModal}
-				onClose={() => setShowRegenerateSecretModal(false)}
-				onConfirm={handleRegenerateSecret}
-				title="Regenerate Client Secret"
-				message="⚠️ WARNING: This will break all existing integrations using the current secret. Make sure to update your applications with the new secret immediately."
-				confirmText="Regenerate Secret"
+				isOpen={!!renewing}
+				onClose={() => setRenewing(null)}
+				onConfirm={async () => {
+					if (renewing) await renew.mutateAsync(renewing);
+				}}
+				title={`Make a new ${renewing ? SECRETS[renewing].name : ""}?`}
+				message="The old one stops working at once. Everything that uses it fails until you give it the new one."
+				confirmText="Make a new one"
 				variant="danger"
-				requireCaptcha={true}
+				requireCaptcha
 			/>
-
-			{/* Regenerate Token Confirmation Modal with Captcha */}
-			<ConfirmModal
-				isOpen={showRegenerateTokenModal}
-				onClose={() => setShowRegenerateTokenModal(false)}
-				onConfirm={handleRegenerateToken}
-				title="Regenerate Service Token"
-				message="⚠️ WARNING: This will break all existing integrations using the current token. Make sure to update your backend services with the new token immediately."
-				confirmText="Regenerate Token"
-				variant="danger"
-				requireCaptcha={true}
-			/>
-		</div>
+		</>
 	);
 }

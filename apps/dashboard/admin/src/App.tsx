@@ -9,7 +9,6 @@ import { useLogout, useMe } from "./hooks/api";
 import { AppSidebar } from "./layouts/AppSidebar";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { TopBarPath } from "./layouts/TopBarPath";
-import { LoginPage } from "./pages/Login";
 import { NotFoundPage } from "./pages/NotFound";
 import { RootPage } from "./pages/Root";
 
@@ -127,7 +126,7 @@ function App() {
 					<ErrorBoundary>
 						<ThemeWrapper>
 							<Routes>
-								<Route path="/login" element={<LoginPage />} />
+								<Route path="/login" element={<RootPage />} />
 								<Route
 									path="/onboarding"
 									element={

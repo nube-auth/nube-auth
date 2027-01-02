@@ -1,10 +1,10 @@
 import {
 	Alert,
 	Button,
-	Card,
-	CardBody,
 	Checkbox,
 	Chip,
+	DataTable,
+	DataTableRow,
 	Dialog,
 	DialogBody,
 	DialogFooter,
@@ -12,26 +12,26 @@ import {
 	DialogPopup,
 	DialogTitle,
 	EmptyState,
-	Heading,
+	Field,
+	FieldLabel,
+	formatDate,
+	formatMoney,
 	Icon,
 	IconType,
 	Input,
 	Label,
-	Spinner,
-	Table,
+	MenuItem,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	TableRow,
-	Text,
-	Textarea,
 } from "@nube-auth/components";
-import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { type FormEvent, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { PageTitle } from "../components/Page";
-
+import { LoadFailed, PageHeader } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { RowMenu } from "../components/RowMenu";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import {
@@ -40,557 +40,489 @@ import {
 	useCreateV2Promotion,
 	useDeactivateV2PromoCode,
 	useDeactivateV2Promotion,
-	useProject,
 	useUpdateV2Promotion,
 	useV2Plans,
 	useV2Promotions,
-	type V2Plan,
 	type V2PromoCode,
 	type V2Promotion,
 } from "../hooks/api";
 
+const discountText = (promo: V2Promotion) =>
+	promo.discountType === "percent" ? `${promo.discountValue}% off` : `${formatMoney(promo.discountValue, "USD")} off`;
+
+const usedText = (used: number, max: number | null) => (max ? `${used} of ${max}` : String(used));
+
+function State({ promo }: { promo: V2Promotion }) {
+	const now = Date.now();
+	const [label, variant] = !promo.isActive
+		? (["Off", "default"] as const)
+		: promo.endsAt && new Date(promo.endsAt).getTime() < now
+			? (["Ended", "default"] as const)
+			: new Date(promo.startsAt).getTime() > now
+				? (["Scheduled", "warning"] as const)
+				: (["Active", "success"] as const);
+	return (
+		<Chip size="sm" variant={variant}>
+			{label}
+		</Chip>
+	);
+}
+
+/** A date as a datetime-local input holds it: in the reader's own time zone. */
+const toLocalInput = (date: string | null) => {
+	if (!date) return "";
+	const at = new Date(date);
+	return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
 export function AppPromotionsPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
 	const { showToast } = useToast();
+	const app = useApp(projectId, appId);
+	const query = useV2Promotions(appId);
+	const deactivate = useDeactivateV2Promotion(appId);
+	const [editing, setEditing] = useState<V2Promotion | "new" | null>(null);
+	const [codesOf, setCodesOf] = useState<string | null>(null);
+	const [turningOff, setTurningOff] = useState<V2Promotion | null>(null);
 
-	const { data, isLoading } = useV2Promotions(appId || "");
-	const { data: plansData } = useV2Plans(appId || "");
-	const createPromotion = useCreateV2Promotion(appId || "");
-	const updatePromotion = useUpdateV2Promotion(appId || "");
-	const deactivatePromotion = useDeactivateV2Promotion(appId || "");
-	const createCode = useCreateV2PromoCode(appId || "");
-	const deactivateCode = useDeactivateV2PromoCode(appId || "");
+	if (app.isPending) return <PageLoader />;
+	if (!app.data) return <LoadFailed onRetry={app.refetch}>This app did not load.</LoadFailed>;
 
-	const [showCreateModal, setShowCreateModal] = useState(false);
-	const [editingPromo, setEditingPromo] = useState<V2Promotion | null>(null);
-	const [expandedPromo, setExpandedPromo] = useState<string | null>(null);
-	const [showCodeModal, setShowCodeModal] = useState<string | null>(null);
-	const [saving, setSaving] = useState(false);
-	const [deactivateTarget, setDeactivateTarget] = useState<V2Promotion | null>(null);
+	const promotions = query.data?.promotions;
+	const withCodes = promotions?.find((promo) => promo.promotionId === codesOf);
+	const add = (
+		<Button onClick={() => setEditing("new")}>
+			<Icon icon={IconType.Add} size={16} />
+			Add a promotion
+		</Button>
+	);
 
-	const [form, setForm] = useState({
-		name: "",
-		description: "",
-		discountType: "percent",
-		discountValue: "",
-		maxRedemptions: "",
-		startsAt: "",
-		endsAt: "",
-		isNewCustomersOnly: false,
-		planIds: [] as string[],
-	});
+	return (
+		<>
+			<PageHeader title="Promotions" actions={promotions?.length ? add : undefined}>
+				Discounts on the plans of {app.data.name}, used with a code.
+			</PageHeader>
 
-	const [codeForm, setCodeForm] = useState({
-		code: "",
-		maxUses: "",
-	});
+			{query.isPending ? (
+				<PageLoader />
+			) : !promotions ? (
+				<LoadFailed onRetry={query.refetch}>The promotions did not load.</LoadFailed>
+			) : (
+				<DataTable
+					isEmpty={promotions.length === 0}
+					emptyState={
+						<EmptyState
+							icon={IconType.Ticket}
+							title="No promotions yet"
+							description="Add one to give a discount on your plans."
+							action={add}
+						/>
+					}
+				>
+					<TableHeader>
+						<tr>
+							<TableHead>Name</TableHead>
+							<TableHead className="max-sm:hidden">Discount</TableHead>
+							<TableHead className="max-md:hidden">Used</TableHead>
+							<TableHead className="max-lg:hidden">Runs</TableHead>
+							<TableHead>Status</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</tr>
+					</TableHeader>
+					<TableBody>
+						{promotions.map((promo) => (
+							<DataTableRow key={promo.promotionId}>
+								<TableCell className="w-full">
+									<div className="font-medium">{promo.name}</div>
+									<div className="text-sm sm:hidden">{discountText(promo)}</div>
+									<div className="text-sm text-muted">
+										{promo.plans.map((plan) => plan.name).join(", ")}
+										{promo.isNewCustomersOnly && " · New customers only"}
+									</div>
+								</TableCell>
+								<TableCell className="whitespace-nowrap max-sm:hidden">{discountText(promo)}</TableCell>
+								<TableCell className="whitespace-nowrap tabular-nums max-md:hidden">
+									{usedText(promo.currentRedemptions, promo.maxRedemptions)}
+								</TableCell>
+								<TableCell className="whitespace-nowrap text-muted max-lg:hidden">
+									{formatDate(promo.startsAt)} to {promo.endsAt ? formatDate(promo.endsAt) : "no end"}
+								</TableCell>
+								<TableCell>
+									<State promo={promo} />
+								</TableCell>
+								<TableCell className="text-right">
+									<RowMenu label={`Actions for ${promo.name}`}>
+										<MenuItem onClick={() => setCodesOf(promo.promotionId)}>
+											<Icon icon={IconType.Ticket} />
+											Codes
+										</MenuItem>
+										<MenuItem onClick={() => setEditing(promo)}>
+											<Icon icon={IconType.Edit} />
+											Edit
+										</MenuItem>
+										{promo.isActive && (
+											<MenuItem onClick={() => setTurningOff(promo)}>
+												<Icon icon={IconType.Flash} />
+												Turn off
+											</MenuItem>
+										)}
+									</RowMenu>
+								</TableCell>
+							</DataTableRow>
+						))}
+					</TableBody>
+				</DataTable>
+			)}
 
-	const promotions = data?.promotions ?? [];
+			{editing && (
+				<PromotionDialog
+					projectId={projectId}
+					appId={appId}
+					promo={editing === "new" ? null : editing}
+					onClose={() => setEditing(null)}
+				/>
+			)}
+			{withCodes && <CodesDialog appId={appId} promo={withCodes} onClose={() => setCodesOf(null)} />}
 
-	if (projectLoading || appLoading) {
-		return (
-			<div className="flex items-center justify-center min-h-[50vh]">
-				<Spinner />
-			</div>
-		);
-	}
+			<ConfirmModal
+				isOpen={!!turningOff}
+				onClose={() => setTurningOff(null)}
+				onConfirm={async () => {
+					if (!turningOff) return;
+					await deactivate.mutateAsync(turningOff.promotionId).then(
+						() => showToast("Promotion turned off", "success"),
+						(error: Error) => showToast(error.message, "error"),
+					);
+				}}
+				title={`Turn off ${turningOff?.name}?`}
+				message="Its codes stop working at checkout. You cannot turn it back on here."
+				confirmText="Turn off"
+				variant="warning"
+			/>
+		</>
+	);
+}
 
-	if (!project || !app) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<span>Project or App not found</span>
-			</Alert>
-		);
-	}
+function PromotionDialog({
+	projectId,
+	appId,
+	promo,
+	onClose,
+}: {
+	projectId: string;
+	appId: string;
+	promo: V2Promotion | null;
+	onClose: () => void;
+}) {
+	const { showToast } = useToast();
+	const plans = useV2Plans(appId);
+	const create = useCreateV2Promotion(appId);
+	const update = useUpdateV2Promotion(appId);
+	const [name, setName] = useState(promo?.name ?? "");
+	const [type, setType] = useState("percent");
+	const [value, setValue] = useState("");
+	const [max, setMax] = useState(promo?.maxRedemptions?.toString() ?? "");
+	const [startsAt, setStartsAt] = useState(toLocalInput(promo?.startsAt ?? null));
+	const [endsAt, setEndsAt] = useState(toLocalInput(promo?.endsAt ?? null));
+	const [newOnly, setNewOnly] = useState(promo?.isNewCustomersOnly ?? false);
+	const [planIds, setPlanIds] = useState<string[]>(promo?.plans.map((plan) => plan.planId) ?? []);
+	const isPending = create.isPending || update.isPending;
+	const error = create.error ?? update.error ?? plans.error;
+	const active = plans.data?.plans.filter((plan) => plan.isActive) ?? [];
 
-	const openCreate = () => {
-		setEditingPromo(null);
-		setForm({
-			name: "",
-			description: "",
-			discountType: "percent",
-			discountValue: "",
-			maxRedemptions: "",
-			startsAt: "",
-			endsAt: "",
-			isNewCustomersOnly: false,
-			planIds: [],
-		});
-		setShowCreateModal(true);
-	};
-
-	const openEdit = (promo: V2Promotion) => {
-		setEditingPromo(promo);
-		setForm({
-			name: promo.name,
-			description: promo.description || "",
-			discountType: promo.discountType,
-			discountValue: promo.discountValue.toString(),
-			maxRedemptions: promo.maxRedemptions?.toString() || "",
-			startsAt: promo.startsAt ? promo.startsAt.slice(0, 16) : "",
-			endsAt: promo.endsAt ? promo.endsAt.slice(0, 16) : "",
-			isNewCustomersOnly: promo.isNewCustomersOnly,
-			planIds: promo.plans.map((p) => p.planId),
-		});
-		setShowCreateModal(true);
-	};
-
-	const handleSave = async () => {
-		if (!form.name.trim() || !form.discountValue) {
-			showToast("Name and discount value are required", "error");
-			return;
-		}
-		if (form.planIds.length === 0) {
-			showToast("At least one plan must be selected", "error");
-			return;
-		}
-		setSaving(true);
-		try {
-			const payload = {
-				name: form.name,
-				description: form.description || null,
-				discountType: form.discountType,
-				discountValue: parseFloat(form.discountValue),
-				maxRedemptions: form.maxRedemptions ? parseInt(form.maxRedemptions, 10) : null,
-				startsAt: form.startsAt || null,
-				endsAt: form.endsAt || null,
-				isNewCustomersOnly: form.isNewCustomersOnly,
-				planIds: form.planIds,
-			};
-			if (editingPromo) {
-				await updatePromotion.mutateAsync({ promoId: editingPromo.promotionId, data: payload });
-				showToast("Promotion updated", "success");
-			} else {
-				await createPromotion.mutateAsync(payload);
-				showToast("Promotion created", "success");
-			}
-			setShowCreateModal(false);
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to save promotion", "error");
-		} finally {
-			setSaving(false);
-		}
-	};
-
-	const handleDeactivate = async (promo: V2Promotion) => {
-		try {
-			await deactivatePromotion.mutateAsync(promo.promotionId);
-			showToast("Promotion deactivated", "success");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to deactivate", "error");
-		}
-	};
-
-	const handleCreateCode = async () => {
-		if (!showCodeModal || !codeForm.code.trim()) {
-			showToast("Code is required", "error");
-			return;
-		}
-		setSaving(true);
-		try {
-			await createCode.mutateAsync({
-				promoId: showCodeModal,
-				data: {
-					code: codeForm.code.toUpperCase(),
-					maxUses: codeForm.maxUses ? parseInt(codeForm.maxUses, 10) : undefined,
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		const iso = (local: string) => new Date(local).toISOString();
+		const data = { name, isNewCustomersOnly: newOnly, planIds };
+		const onSuccess = () => {
+			showToast("Promotion saved", "success");
+			onClose();
+		};
+		if (promo) {
+			update.mutate(
+				{
+					promoId: promo.promotionId,
+					data: {
+						...data,
+						maxRedemptions: max ? Number(max) : null,
+						startsAt: startsAt ? iso(startsAt) : undefined,
+						endsAt: endsAt ? iso(endsAt) : null,
+					},
 				},
-			});
-			showToast("Code created", "success");
-			setShowCodeModal(null);
-			setCodeForm({ code: "", maxUses: "" });
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to create code", "error");
-		} finally {
-			setSaving(false);
+				{ onSuccess },
+			);
+		} else {
+			// The API needs a start, and takes no null for the rest.
+			create.mutate(
+				{
+					...data,
+					discountType: type,
+					discountValue: type === "fixed" ? Math.round(Number(value) * 100) : Number(value),
+					maxRedemptions: max ? Number(max) : undefined,
+					startsAt: startsAt ? iso(startsAt) : new Date().toISOString(),
+					endsAt: endsAt ? iso(endsAt) : undefined,
+				},
+				{ onSuccess },
+			);
 		}
-	};
-
-	const handleDeactivateCode = async (promoId: string, codeId: string) => {
-		try {
-			await deactivateCode.mutateAsync({ promoId, codeId });
-			showToast("Code deactivated", "success");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to deactivate code", "error");
-		}
-	};
-
-	const discountDisplay = (promo: V2Promotion) => {
-		if (promo.discountType === "percent") return `${promo.discountValue}% off`;
-		return `$${(promo.discountValue / 100).toFixed(2)} off`;
 	};
 
 	return (
-		<div className="space-y-6">
-			<PageTitle>Promotions</PageTitle>
-
-			<div className="flex justify-between items-center">
-				<Text className="text-muted">Manage discounts and promo codes for {app.name}</Text>
-				<Button onClick={openCreate}>
-					<Icon icon={IconType.Add} size={16} />
-					Create Promotion
-				</Button>
-			</div>
-
-			{/* Promotions List */}
-			{isLoading ? (
-				<div className="flex justify-center py-12">
-					<Spinner />
-				</div>
-			) : promotions.length === 0 ? (
-				<EmptyState
-					icon={IconType.Ticket}
-					title="No promotions yet"
-					description="Create your first promotion to offer discounts to customers"
-				/>
-			) : (
-				<div className="space-y-4">
-					{promotions.map((promo) => (
-						<Card key={promo.promotionId}>
-							<CardBody>
-								<div className="flex items-start justify-between">
-									<div className="flex-1">
-										<div className="flex items-center gap-2 mb-1">
-											<Heading level={4} size="sm">
-												{promo.name}
-											</Heading>
-											<Chip variant={promo.isActive ? "success" : "default"} size="sm">
-												{promo.isActive ? "active" : "inactive"}
-											</Chip>
-											<Chip variant="info" size="sm">
-												{discountDisplay(promo)}
-											</Chip>
-										</div>
-										{promo.description && (
-											<Text className="text-muted text-sm mb-2">{promo.description}</Text>
-										)}
-										{promo.plans && promo.plans.length > 0 && (
-											<div className="flex flex-wrap gap-1 mb-2">
-												{promo.plans.map((p) => (
-													<Chip key={p.planId} variant="warning" size="sm">
-														{p.name}
-													</Chip>
-												))}
-											</div>
-										)}
-										<div className="flex gap-4 text-xs text-muted">
-											{promo.startsAt && (
-												<span>Starts: {new Date(promo.startsAt).toLocaleDateString()}</span>
-											)}
-											{promo.endsAt && (
-												<span>Expires: {new Date(promo.endsAt).toLocaleDateString()}</span>
-											)}
-											{promo.maxRedemptions && (
-												<span>Max redemptions: {promo.maxRedemptions}</span>
-											)}
-											<span>
-												{promo.isNewCustomersOnly ? "New customers only" : "All customers"}
-											</span>
-										</div>
-									</div>
-									<div className="flex gap-2">
-										<Button
-											size="sm"
-											variant="outline"
-											onClick={() =>
-												setExpandedPromo(
-													expandedPromo === promo.promotionId ? null : promo.promotionId,
-												)
-											}
-										>
-											<Icon icon={IconType.Ticket} size={14} />
-											Codes
-										</Button>
-										<Button size="sm" variant="outline" onClick={() => openEdit(promo)}>
-											<Icon icon={IconType.Edit} size={14} />
-										</Button>
-										{promo.isActive && (
-											<Button
-												size="sm"
-												variant="danger"
-												onClick={() => setDeactivateTarget(promo)}
-											>
-												<Icon icon={IconType.Cancel} size={14} />
-											</Button>
-										)}
-									</div>
-								</div>
-
-								{/* Expanded Codes Section */}
-								{expandedPromo === promo.promotionId && (
-									<div className="mt-4 pt-4 border-t border-card-border">
-										<div className="flex justify-between items-center mb-3">
-											<Text className="text-sm font-medium">Promo Codes</Text>
-											<Button
-												size="sm"
-												variant="outline"
-												onClick={() => setShowCodeModal(promo.promotionId)}
-											>
-												<Icon icon={IconType.Add} size={14} />
-												Add Code
-											</Button>
-										</div>
-
-										{promo.codes && promo.codes.length > 0 ? (
-											<Table>
-												<TableHeader>
-													<TableRow>
-														<TableHead>Code</TableHead>
-														<TableHead>Status</TableHead>
-														<TableHead>Uses / Max</TableHead>
-														<TableHead>Actions</TableHead>
-													</TableRow>
-												</TableHeader>
-												<TableBody>
-													{promo.codes.map((code: V2PromoCode) => (
-														<TableRow key={code.codeId}>
-															<TableCell>
-																<Text className="text-sm font-mono font-medium">
-																	{code.code}
-																</Text>
-															</TableCell>
-															<TableCell>
-																<Chip
-																	variant={code.isActive ? "success" : "default"}
-																	size="sm"
-																>
-																	{code.isActive ? "active" : "inactive"}
-																</Chip>
-															</TableCell>
-															<TableCell>
-																<Text className="text-sm">
-																	{code.currentUses ?? 0}
-																	{code.maxUses ? ` / ${code.maxUses}` : ""}
-																</Text>
-															</TableCell>
-															<TableCell>
-																{code.isActive && (
-																	<Button
-																		size="sm"
-																		variant="danger"
-																		onClick={() =>
-																			handleDeactivateCode(
-																				promo.promotionId,
-																				code.codeId,
-																			)
-																		}
-																	>
-																		Deactivate
-																	</Button>
-																)}
-															</TableCell>
-														</TableRow>
-													))}
-												</TableBody>
-											</Table>
-										) : (
-											<Text className="text-muted text-sm py-4">No codes yet</Text>
-										)}
-									</div>
-								)}
-							</CardBody>
-						</Card>
-					))}
-				</div>
-			)}
-
-			{/* Create/Edit Promotion Modal */}
-			<Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle>{editingPromo ? "Edit Promotion" : "Create Promotion"}</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<div>
-							<Label>Name</Label>
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-lg flex-col">
+				<DialogHeader>
+					<DialogTitle>{promo ? `Edit ${promo.name}` : "Add a promotion"}</DialogTitle>
+				</DialogHeader>
+				<form onSubmit={submit} className="flex min-h-0 flex-col">
+					<DialogBody className="min-h-0 space-y-5 overflow-y-auto">
+						<Field>
+							<Label htmlFor="promo-name">Name</Label>
 							<Input
-								value={form.name}
-								onChange={(e) => setForm({ ...form, name: e.target.value })}
-								placeholder="Summer Sale"
+								id="promo-name"
+								required
+								maxLength={255}
+								value={name}
+								onChange={(event) => setName(event.target.value)}
 							/>
-						</div>
-						<div>
-							<Label>Description</Label>
-							<Textarea
-								value={form.description}
-								onChange={(e) => setForm({ ...form, description: e.target.value })}
-								placeholder="20% off all annual plans"
-							/>
-						</div>
-						<div className="grid grid-cols-2 gap-4">
-							<div>
-								<Label>Discount Type</Label>
-								<Select
-									value={form.discountType}
-									onChange={(v) => setForm({ ...form, discountType: v })}
-									options={[
-										{ value: "percent", label: "Percentage" },
-										{ value: "fixed", label: "Fixed Amount (cents)" },
-									]}
-								/>
+						</Field>
+						{promo ? (
+							<p className="text-sm text-muted">
+								{discountText(promo)}. The discount cannot change. To give another one, turn this
+								promotion off and add a new one.
+							</p>
+						) : (
+							<div className="grid grid-cols-2 gap-4">
+								<Field>
+									<FieldLabel>Discount type</FieldLabel>
+									<Select
+										value={type}
+										onChange={(next) => {
+											setType(next);
+											setValue("");
+										}}
+										options={[
+											{ value: "percent", label: "Percentage" },
+											{ value: "fixed", label: "Fixed amount" },
+										]}
+										className="w-full"
+									/>
+								</Field>
+								<Field>
+									<Label htmlFor="promo-value">
+										{type === "fixed" ? "Dollars off" : "Percent off"}
+									</Label>
+									<Input
+										id="promo-value"
+										type="number"
+										required
+										min={type === "fixed" ? "0.01" : "1"}
+										max={type === "fixed" ? undefined : "100"}
+										step={type === "fixed" ? "0.01" : "1"}
+										value={value}
+										onChange={(event) => setValue(event.target.value)}
+									/>
+								</Field>
 							</div>
-							<div>
-								<Label>Discount Value</Label>
-								<Input
-									type="number"
-									value={form.discountValue}
-									onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
-									placeholder={form.discountType === "percent" ? "20" : "500"}
-								/>
-								{form.discountValue && form.discountType === "percent" && (
-									<Text className="text-xs text-muted mt-1">{form.discountValue}% off</Text>
-								)}
-								{form.discountValue && form.discountType === "fixed" && (
-									<Text className="text-xs text-muted mt-1">
-										= ${(parseInt(form.discountValue, 10) / 100).toFixed(2)} off
-									</Text>
-								)}
-							</div>
-						</div>
-						<div>
-							<Label>Max Redemptions (optional)</Label>
+						)}
+						<Field>
+							<Label htmlFor="promo-max">
+								Most times it can be used <span className="text-muted">(optional)</span>
+							</Label>
 							<Input
+								id="promo-max"
 								type="number"
-								value={form.maxRedemptions}
-								onChange={(e) => setForm({ ...form, maxRedemptions: e.target.value })}
-								placeholder="100"
+								min="1"
+								step="1"
+								value={max}
+								onChange={(event) => setMax(event.target.value)}
 							/>
-						</div>
-						<div className="grid grid-cols-2 gap-4">
-							<div>
-								<Label>Starts At</Label>
+						</Field>
+						<div className="grid gap-4 sm:grid-cols-2">
+							<Field>
+								<Label htmlFor="promo-start">Starts</Label>
 								<Input
+									id="promo-start"
 									type="datetime-local"
-									value={form.startsAt}
-									onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+									aria-describedby="promo-when"
+									value={startsAt}
+									onChange={(event) => setStartsAt(event.target.value)}
 								/>
-							</div>
-							<div>
-								<Label>Ends At</Label>
+							</Field>
+							<Field>
+								<Label htmlFor="promo-end">Ends</Label>
 								<Input
+									id="promo-end"
 									type="datetime-local"
-									value={form.endsAt}
-									onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+									aria-describedby="promo-when"
+									value={endsAt}
+									onChange={(event) => setEndsAt(event.target.value)}
 								/>
-							</div>
+							</Field>
 						</div>
-						<div className="flex items-center gap-2">
-							<Checkbox
-								checked={form.isNewCustomersOnly}
-								onCheckedChange={(checked) => setForm({ ...form, isNewCustomersOnly: !!checked })}
-							/>
-							<Label>New customers only</Label>
-						</div>
-						{plansData?.plans && plansData.plans.length > 0 && (
-							<div>
-								<Label>
-									Plans <span className="text-destructive">*</span>
+						<p id="promo-when" className="text-sm text-muted">
+							{promo ? "Leave the end empty for none." : "Empty means it starts now and has no end."}
+						</p>
+						<Label className="flex cursor-pointer items-center gap-2">
+							<Checkbox checked={newOnly} onCheckedChange={(on) => setNewOnly(on === true)} />
+							New customers only
+						</Label>
+						<fieldset className="space-y-2">
+							<legend className="mb-2 font-semibold">Plans it applies to</legend>
+							{plans.isSuccess && active.length === 0 && (
+								<p className="text-sm text-muted">
+									A promotion needs a plan.{" "}
+									<Link className="underline" to={`/projects/${projectId}/apps/${appId}/licenses`}>
+										Add a plan first
+									</Link>
+									.
+								</p>
+							)}
+							{active.map((plan) => (
+								<Label key={plan.planId} className="flex cursor-pointer items-center gap-2 font-normal">
+									<Checkbox
+										checked={planIds.includes(plan.planId)}
+										onCheckedChange={(on) =>
+											setPlanIds(
+												on
+													? [...planIds, plan.planId]
+													: planIds.filter((id) => id !== plan.planId),
+											)
+										}
+									/>
+									{plan.name}
 								</Label>
-								<Text className="text-xs text-muted mb-2">
-									Select which plans this promotion applies to
-								</Text>
-								<div
-									className={`mt-2 space-y-2 max-h-40 overflow-y-auto border rounded-md p-3 ${form.planIds.length === 0 ? "border-destructive" : "border-input"}`}
-								>
-									{plansData.plans
-										.filter((p: V2Plan) => p.isActive)
-										.map((p: V2Plan) => (
-											<div key={p.planId} className="flex items-center gap-2">
-												<Checkbox
-													checked={form.planIds.includes(p.planId)}
-													onCheckedChange={(checked) => {
-														const ids = checked
-															? [...form.planIds, p.planId]
-															: form.planIds.filter((id) => id !== p.planId);
-														setForm({ ...form, planIds: ids });
-													}}
-												/>
-												<Label className="font-normal cursor-pointer">{p.name}</Label>
-											</div>
-										))}
-								</div>
-								{form.planIds.length > 0 && (
-									<Text className="text-xs text-muted mt-1">
-										Applies to:{" "}
-										{plansData.plans
-											.filter((p: V2Plan) => form.planIds.includes(p.planId))
-											.map((p: V2Plan) => p.name)
-											.join(", ")}
-									</Text>
-								)}
-							</div>
+							))}
+						</fieldset>
+						{error && (
+							<Alert variant="danger" role="alert">
+								<span>{error.message}</span>
+							</Alert>
 						)}
 					</DialogBody>
 					<DialogFooter>
-						<Button variant="outline" onClick={() => setShowCreateModal(false)}>
+						<Button type="button" variant="outline" onClick={onClose}>
 							Cancel
 						</Button>
-						<Button onClick={handleSave} disabled={saving}>
-							{saving ? <Spinner /> : editingPromo ? "Update" : "Create"}
+						<Button type="submit" disabled={isPending || planIds.length === 0}>
+							{isPending ? "Saving…" : "Save"}
 						</Button>
 					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
+				</form>
+			</DialogPopup>
+		</Dialog>
+	);
+}
 
-			{/* Create Code Modal */}
-			<Dialog
-				open={!!showCodeModal}
-				onOpenChange={() => {
-					setShowCodeModal(null);
-					setCodeForm({ code: "", maxUses: "" });
-				}}
-			>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle>Create Promo Code</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<div>
-							<Label>Code</Label>
+function CodesDialog({ appId, promo, onClose }: { appId: string; promo: V2Promotion; onClose: () => void }) {
+	const { showToast } = useToast();
+	const create = useCreateV2PromoCode(appId);
+	const deactivate = useDeactivateV2PromoCode(appId);
+	const [code, setCode] = useState("");
+	const [max, setMax] = useState("");
+	const [turningOff, setTurningOff] = useState<V2PromoCode | null>(null);
+
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		create.mutate(
+			{ promoId: promo.promotionId, data: { code, maxUses: max ? Number(max) : undefined } },
+			{
+				onSuccess: () => {
+					showToast("Code added", "success");
+					setCode("");
+					setMax("");
+				},
+			},
+		);
+	};
+
+	return (
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-lg flex-col">
+				<DialogHeader>
+					<DialogTitle>Codes for {promo.name}</DialogTitle>
+				</DialogHeader>
+				<DialogBody className="min-h-0 space-y-4 overflow-y-auto">
+					{promo.codes.length === 0 ? (
+						<p className="text-muted">No codes yet. People need a code to get this discount.</p>
+					) : (
+						<ul className="divide-y divide-border">
+							{promo.codes.map((item) => (
+								<li key={item.codeId} className="flex min-h-12 items-center gap-3 py-2">
+									<div className="min-w-0 flex-1">
+										<code className="font-medium break-all">{item.code}</code>
+										<div className="text-sm text-muted">
+											Used {usedText(item.currentUses, item.maxUses)}
+										</div>
+									</div>
+									{item.isActive ? (
+										<Button variant="outline" size="sm" onClick={() => setTurningOff(item)}>
+											Turn off<span className="sr-only"> {item.code}</span>
+										</Button>
+									) : (
+										<Chip size="sm">Off</Chip>
+									)}
+								</li>
+							))}
+						</ul>
+					)}
+
+					<form onSubmit={submit} className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
+						<Field className="min-w-40 flex-1">
+							<Label htmlFor="code-name">New code</Label>
 							<Input
-								value={codeForm.code}
-								onChange={(e) => setCodeForm({ ...codeForm, code: e.target.value.toUpperCase() })}
-								placeholder="SUMMER20"
+								id="code-name"
+								required
+								maxLength={50}
 								className="font-mono"
+								value={code}
+								onChange={(event) => setCode(event.target.value.toUpperCase())}
 							/>
-						</div>
-						<div>
-							<Label>Max Uses (optional)</Label>
+						</Field>
+						<Field className="w-28">
+							<Label htmlFor="code-max">Most uses</Label>
 							<Input
+								id="code-max"
 								type="number"
-								value={codeForm.maxUses}
-								onChange={(e) => setCodeForm({ ...codeForm, maxUses: e.target.value })}
-								placeholder="100"
+								min="1"
+								step="1"
+								placeholder="No limit"
+								value={max}
+								onChange={(event) => setMax(event.target.value)}
 							/>
-						</div>
-					</DialogBody>
-					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								setShowCodeModal(null);
-								setCodeForm({ code: "", maxUses: "" });
-							}}
-						>
-							Cancel
+						</Field>
+						<Button type="submit" variant="outline" disabled={create.isPending}>
+							{create.isPending ? "Adding…" : "Add code"}
 						</Button>
-						<Button onClick={handleCreateCode} disabled={saving}>
-							{saving ? <Spinner /> : "Create Code"}
-						</Button>
-					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
-			<ConfirmModal
-				isOpen={!!deactivateTarget}
-				onClose={() => setDeactivateTarget(null)}
-				onConfirm={() => handleDeactivate(deactivateTarget!)}
-				title="Deactivate Promotion"
-				message={`Are you sure you want to deactivate promotion "${deactivateTarget?.name}"?`}
-				confirmText="Deactivate"
-				variant="warning"
-			/>
-		</div>
+					</form>
+					{create.error && (
+						<Alert variant="danger" role="alert">
+							<span>{create.error.message}</span>
+						</Alert>
+					)}
+				</DialogBody>
+				<DialogFooter>
+					<Button variant="outline" onClick={onClose}>
+						Close
+					</Button>
+				</DialogFooter>
+				<ConfirmModal
+					isOpen={!!turningOff}
+					onClose={() => setTurningOff(null)}
+					onConfirm={async () => {
+						if (!turningOff) return;
+						await deactivate.mutateAsync({ promoId: promo.promotionId, codeId: turningOff.codeId }).then(
+							() => showToast("Code turned off", "success"),
+							(error: Error) => showToast(error.message, "error"),
+						);
+					}}
+					title={`Turn off ${turningOff?.code}?`}
+					message="It stops working at checkout. You cannot turn it back on here."
+					confirmText="Turn off"
+					variant="warning"
+				/>
+			</DialogPopup>
+		</Dialog>
 	);
 }
