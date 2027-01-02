@@ -1,165 +1,75 @@
 ---
 title: Sessions API
-description: Session management endpoints reference
+description: Session endpoints reference
 ---
 
-## Get Current Session
-
-Get details about the current session.
-
-```http
-GET /v1/sessions/current
-```
-
-### Headers
+All of these take the user's session token:
 
 ```
-Authorization: Bearer ACCESS_TOKEN
+Authorization: Bearer SESSION_TOKEN
 ```
 
-### Response
-
-```json
-{
-  "data": {
-    "id": "ses_abc123",
-    "userId": "usr_xyz789",
-    "createdAt": "2024-01-01T00:00:00Z",
-    "expiresAt": "2024-01-08T00:00:00Z",
-    "lastActiveAt": "2024-01-01T12:00:00Z",
-    "metadata": {
-      "ip": "192.168.1.1",
-      "userAgent": "Mozilla/5.0...",
-      "device": "Chrome on macOS",
-      "location": "San Francisco, US"
-    }
-  }
-}
-```
-
----
+From a browser, also add `?app=APP0...` to the address. See [Calls From a Browser](/api/rest#calls-from-a-browser).
 
 ## List Sessions
 
-Get all active sessions for the current user.
-
 ```http
-GET /v1/sessions
+GET /v1/me/sessions
 ```
 
-### Headers
-
-```
-Authorization: Bearer ACCESS_TOKEN
-```
-
-### Query Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `page` | number | Page number (default: 1) |
-| `limit` | number | Items per page (default: 20) |
-
-### Response
+The current session comes first, then the most recently used.
 
 ```json
 {
-  "data": [
+  "sessions": [
     {
-      "id": "ses_abc123",
-      "createdAt": "2024-01-01T00:00:00Z",
-      "lastActiveAt": "2024-01-01T12:00:00Z",
-      "metadata": {
-        "device": "Chrome on macOS",
-        "location": "San Francisco, US"
-      },
-      "current": true
-    },
-    {
-      "id": "ses_def456",
-      "createdAt": "2023-12-25T00:00:00Z",
-      "lastActiveAt": "2023-12-30T12:00:00Z",
-      "metadata": {
-        "device": "Safari on iPhone",
-        "location": "New York, US"
-      },
-      "current": false
+      "id": "SES0...",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "lastSeenAt": "2026-01-01T12:00:00.000Z",
+      "expiresAt": "2026-01-29T00:00:00.000Z",
+      "isCurrent": true,
+      "ipAddress": "203.0.113.7",
+      "userAgent": "Mozilla/5.0 ...",
+      "country": "DE"
     }
-  ],
-  "meta": {
-    "page": 1,
-    "limit": 20,
-    "total": 2
-  }
+  ]
 }
 ```
 
----
+`ipAddress`, `userAgent` and `country` can be `null`. `country` is known only when requests come through Cloudflare.
 
-## Revoke Session
-
-Revoke a specific session.
+## End a Session
 
 ```http
-DELETE /v1/sessions/:sessionId
+DELETE /v1/me/sessions/:sessionId
 ```
-
-### Headers
-
-```
-Authorization: Bearer ACCESS_TOKEN
-```
-
-### Response
 
 ```json
 {
-  "data": {
-    "success": true,
-    "sessionId": "ses_def456"
-  }
+  "message": "Session revoked",
+  "currentSessionRevoked": false
 }
 ```
 
----
-
-## Revoke All Sessions
-
-Revoke all sessions for the current user.
+## End All Sessions
 
 ```http
-DELETE /v1/sessions
+DELETE /v1/me/sessions
 ```
 
-### Headers
-
-```
-Authorization: Bearer ACCESS_TOKEN
-```
-
-### Query Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `exceptCurrent` | boolean | Keep current session (default: false) |
-
-### Response
+This includes the current session.
 
 ```json
 {
-  "data": {
-    "success": true,
-    "revokedCount": 3
-  }
+  "message": "All sessions revoked",
+  "revoked": 3
 }
 ```
 
----
+## Errors
 
-## Error Codes
-
-| Code | Description |
-|------|-------------|
-| `SESSION_NOT_FOUND` | Session does not exist |
-| `SESSION_ALREADY_REVOKED` | Session was already revoked |
-| `CANNOT_REVOKE_CURRENT` | Cannot revoke current session (use logout) |
+| Status | `error` | Meaning |
+|--------|---------|---------|
+| 400 | `Invalid session id` | The ID does not look like a session ID |
+| 401 | `Unauthorized` or `Invalid session` | The token is missing, unknown or has ended |
+| 404 | `Session not found` | The user has no session with this ID |

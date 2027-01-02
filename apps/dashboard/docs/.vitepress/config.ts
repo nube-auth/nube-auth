@@ -14,7 +14,6 @@ const userUrl = process.env.VITE_USER_URL || (dev ? "http://localhost:5173" : ho
 const homeUrl = process.env.VITE_HOME_URL || (dev ? "http://localhost:4321" : hosts.site);
 
 export default defineConfig({
-	srcExclude: ["src/**"],
 	title: "Nube Auth",
 	description: "Authentication, session management, and licensing for modern applications",
 
@@ -87,7 +86,7 @@ export default defineConfig({
 			{
 				text: "Integration",
 				items: [
-					{ text: "Quick Start", link: "/integration/quickstart" },
+					{ text: "Integration Guide", link: "/integration/quickstart" },
 					{ text: "Browser Extension", link: "/integration/browser-extension" },
 				],
 			},
@@ -103,7 +102,7 @@ export default defineConfig({
 				text: "Sessions",
 				items: [
 					{ text: "Overview", link: "/sessions/overview" },
-					{ text: "Token Refresh", link: "/sessions/token-refresh" },
+					{ text: "Session Lifetime", link: "/sessions/token-refresh" },
 				],
 			},
 			{

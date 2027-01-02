@@ -1,149 +1,110 @@
 ---
 title: Plans & Tiers
-description: Configure pricing plans and tiers
+description: Set up plans and prices, and sell them
 ---
 
-Define plans in your Nube Auth dashboard or via the API.
+You manage plans and prices in the [Admin Dashboard](/dashboards/admin-dashboard). There is no public API for changing them.
 
-## Creating Plans
+## Create a Plan
 
-### Via Dashboard
+1. Open **App → Licenses & Plans** and click **Create Plan**
+2. Enter a name and a slug, such as `pro`
+3. Add entitlements. These are the plan's features
+4. To give the plan to new users, tick **Default plan**
 
-1. Go to **Settings → Licensing → Plans**
-2. Click **Create Plan**
-3. Configure name, price, entitlements, and limits
+Each entitlement has a key and a value:
 
-### Via API
+| Value | Example | Use it for |
+|-------|---------|------------|
+| `true` or `false` | `export: true` | Turning a feature on or off |
+| A whole number | `projects: 10` | A limit that your app checks |
+| `-1` | `projects: -1` | No limit |
+| Text | `support: gold` | Anything else |
+
+Nube Auth stores these values and returns them with the license. Your app applies them.
+
+## Add Prices
+
+Open **Prices** on the plan and click **Add Price**:
+
+- **Billing type** - recurring (monthly or yearly) or one-time
+- **Amount** - in USD, EUR, GBP, CAD, AUD or INR
+- **Free trial** - a number of days, for recurring prices
+- **Metadata** - your own values, which are sent along in webhooks
+
+The amount cannot be changed later. Archive the price and add a new one.
+
+Before anyone can pay, the project needs a [payment provider](/dashboards/admin-dashboard#payment-providers). Prices are copied to your active providers. **Sync** does it again.
+
+## Show Your Plans
+
+On your backend:
 
 ```typescript
-await nube-auth.admin.createPlan({
-  id: 'pro',
-  name: 'Pro',
-  description: 'For growing teams',
-  price: 29,
-  interval: 'month',
-  entitlements: [
-    'advanced_analytics',
-    'export',
-    'api_access',
-    'priority_support'
-  ],
-  limits: {
-    api_calls: 10000,
-    storage_gb: 50,
-    team_members: 10
-  }
+import { NubeAuthClient } from '@nube-auth/client';
+
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+  appSecret: process.env.NUBE_APP_SECRET,
 });
-```
 
-## Example Plans
+const { plans } = await client.appCatalog.getPlans();
 
-```typescript
-const plans = [
-  {
-    id: 'free',
-    name: 'Free',
-    price: 0,
-    entitlements: ['basic_features'],
-    limits: { api_calls: 100, storage_gb: 1 }
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    price: 29,
-    interval: 'month',
-    entitlements: ['basic_features', 'advanced_analytics', 'export'],
-    limits: { api_calls: 10000, storage_gb: 50 }
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    price: null, // Custom pricing
-    entitlements: ['*'], // All features
-    limits: { api_calls: -1, storage_gb: -1 } // Unlimited
+for (const plan of plans) {
+  const { prices } = await client.appCatalog.getPrices(plan.planId);
+  for (const price of prices) {
+    console.log(plan.name, price.priceId, price.amountCents, price.currency, price.interval);
   }
-];
-```
-
-## Plan Structure
-
-```typescript
-interface Plan {
-  id: string;
-  name: string;
-  description?: string;
-  price: number | null;  // null for custom pricing
-  interval?: 'month' | 'year';
-  entitlements: string[];
-  limits: Record<string, number>;  // -1 for unlimited
-  metadata?: Record<string, any>;
 }
 ```
 
-## Upgrading/Downgrading
+`amountCents` is in the currency's smallest unit: 999 is $9.99.
+
+## Sell a Plan
+
+Create a checkout for the signed-in user, and send them to it:
 
 ```typescript
-// Upgrade user to Pro
-await nube-auth.admin.updateLicense({
-  userId: 'user-id',
-  plan: 'pro'
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+  sessionToken,
 });
 
-// With proration
-await nube-auth.admin.updateLicense({
-  userId: 'user-id',
-  plan: 'enterprise',
-  prorate: true
+const user = await client.me.get();
+const checkout = await client.payment.createCheckout({
+  priceId: 'PRC0...',
+  userId: user.id,
+  customerEmail: user.email,
+  successUrl: 'https://yourapp.com/billing/success',
+  cancelUrl: 'https://yourapp.com/billing',
+  promoCode: 'LAUNCH50', // optional
 });
+// Redirect the user to checkout.checkoutUrl
 ```
 
-## Stripe Integration
+The checkout is always for the user the session token belongs to.
 
-Connect Nube Auth to Stripe for payments:
+The license starts when the payment provider confirms the payment. Listen for the `license.created` and `license.renewed` [webhooks](/licensing/overview#webhooks), or read the license again.
 
-```bash
-STRIPE_SECRET_KEY=sk_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-```
+To go from sign-in straight to checkout, pass `priceId` to `client.app.buildOAuthUrl()`.
 
-Map Nube Auth plans to Stripe prices:
+## Cancel and Resume
 
 ```typescript
-await nube-auth.admin.updatePlan({
-  id: 'pro',
-  stripeProductId: 'prod_xxx',
-  stripePriceId: 'price_xxx'
-});
+await client.subscription.cancel('Too expensive'); // The reason is optional
+await client.subscription.resume();
 ```
 
-## Custom Entitlements
+A subscription ends when the paid period is over, and can be resumed until then. A trial ends at once.
 
-Add custom entitlements per user:
+If users can have several subscriptions in your app, cancel each one by its ID from your backend: `POST /v1/app/:appId/users/:userId/subscriptions/:subscriptionId/cancel`.
 
-```typescript
-// Add entitlement not in their plan
-await nube-auth.admin.addEntitlement({
-  userId: 'user-id',
-  entitlement: 'beta_feature',
-  reason: 'Beta tester program'
-});
+## Change a User's Plan
 
-// Remove custom entitlement
-await nube-auth.admin.removeEntitlement({
-  userId: 'user-id',
-  entitlement: 'beta_feature'
-});
-```
+In **App → Users**, choose **Edit license**. This changes only the license in Nube Auth, not what the user pays at Stripe or Dodo.
 
-## Custom Limits
+## One or Several Licenses
 
-Override plan limits for specific users:
-
-```typescript
-await nube-auth.admin.setLimit({
-  userId: 'user-id',
-  limit: 'api_calls',
-  value: 50000,  // Override plan's 10000
-  reason: 'High-value customer'
-});
-```
+By default a user has one license per app, and a new purchase replaces it. With **Allow several licenses per user** in **App Settings → Licensing**, each purchase gets its own license. This can't be turned off once users hold several.

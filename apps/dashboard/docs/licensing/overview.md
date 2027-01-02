@@ -1,130 +1,121 @@
 ---
 title: Licensing Overview
-description: Implement flexible licensing for your SaaS
+description: Plans, licenses and features in Nube Auth
 ---
 
-Nube Auth's licensing system lets you implement any business model.
+A license says which plan a user has in your app, and until when.
 
 ## Concepts
 
 | Concept | Description |
 |---------|-------------|
-| **Plan** | A pricing tier (Free, Pro, Enterprise) |
-| **License** | A user's subscription to a plan |
-| **Entitlement** | A feature or capability |
-| **Limit** | Usage quotas (API calls, storage, etc.) |
+| **Plan** | What a user gets, such as Free or Pro |
+| **Price** | What a plan costs: monthly, yearly or one-time |
+| **License** | A user's access to a plan in one app |
+| **Features** | Values you set on a plan, such as `export: true` or `projects: 10` |
 
-## Basic Usage
+Nube Auth stores the features and returns them with the license. Your app decides what each one means, and counts any usage itself.
+
+## Read the User's License
+
+On a server, in a native app or in an extension:
 
 ```typescript
-// Check if user has a feature
-const canExport = await nube-auth.hasEntitlement('export');
+import { NubeAuthClient } from '@nube-auth/client';
 
-if (canExport) {
-  // Show export button
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+  sessionToken, // from client.app.exchangeCode()
+});
+
+const license = await client.license.getDetails();
+
+if (license.status === 'active' && license.plan?.features.export === true) {
+  // Show the export button
 }
-
-// Get user's current plan
-const license = await nube-auth.getLicense();
-console.log(license.plan); // 'pro'
-
-// Check usage limits
-const usage = await nube-auth.getUsage('api_calls');
-console.log(usage.current, usage.limit); // 450, 1000
 ```
+
+`getDetails()` throws a `NubeAuthError` with status 404 when the user has no license. If you only need a yes or no, use `await client.license.isActive()`.
 
 ## License Structure
 
 ```typescript
 interface License {
-  id: string;
-  userId: string;
-  plan: string;
-  status: 'active' | 'canceled' | 'expired' | 'trial';
-  entitlements: string[];
-  limits: Record<string, { current: number; max: number }>;
-  trialEndsAt: Date | null;
-  expiresAt: Date | null;
-  createdAt: Date;
+  licenseId: string;
+  appId: string;
+  status: 'active' | 'expired' | 'canceled' | 'suspended' | 'refunded';
+  source: string | null;
+  maxActivations: number | null;
+  validFrom: number;         // Unix seconds
+  validUntil: number | null; // Unix seconds, null when it does not expire
+  plan: {
+    planId: string;
+    slug: string;
+    name: string;
+    features: Record<string, unknown>;
+  } | null;
 }
 ```
 
-## Auto-Provisioning
+`maxActivations` is stored for your app to read. Nube Auth does not limit devices.
 
-New users automatically get a license:
+## Licenses for New Users
 
-```bash
-# Default plan for new users
-DEFAULT_PLAN=free
+A user gets a license the first time they sign in to your app when both of these are true:
 
-# Enable trial for new users
-ENABLE_TRIAL=true
-TRIAL_DAYS=14
-TRIAL_PLAN=pro
-```
+- **Licensing & payments** is on in **App Settings → Licensing**
+- One of the app's plans is marked as the default plan
 
-## Checking Entitlements
+## Gating Features in React
 
-```typescript
-// Single entitlement
-if (await nube-auth.hasEntitlement('advanced_analytics')) {
-  showAnalyticsDashboard();
-}
-
-// Multiple entitlements (all required)
-if (await nube-auth.hasEntitlements(['export', 'api_access'])) {
-  enableAPIExport();
-}
-
-// Any of multiple entitlements
-if (await nube-auth.hasAnyEntitlement(['export_csv', 'export_pdf'])) {
-  showExportMenu();
-}
-```
-
-## Gating Features
-
-React example:
+Load the license once, on your backend or with [a request from the browser](/integration/quickstart#in-the-browser), and pass it down:
 
 ```tsx
-function FeatureGate({ feature, children, fallback }) {
-  const { hasEntitlement, loading } = useEntitlement(feature);
-  
-  if (loading) return <Skeleton />;
-  if (!hasEntitlement) return fallback || <UpgradePrompt />;
-  
-  return children;
-}
+import type { License } from '@nube-auth/client';
+import type { ReactNode } from 'react';
 
-// Usage
-<FeatureGate feature="advanced_reports">
-  <AdvancedReports />
-</FeatureGate>
+function FeatureGate({ license, feature, children }: {
+  license: License | null;
+  feature: string;
+  children: ReactNode;
+}) {
+  const allowed = license?.status === 'active' && license.plan?.features[feature] === true;
+  return allowed ? <>{children}</> : <p>Upgrade to use this.</p>;
+}
 ```
+
+Check the license on your backend too before you return paid data.
 
 ## Webhooks
 
-Get notified of license changes:
+Add an endpoint in **App → Webhooks** to hear about license changes. Check the signature against the raw body:
 
 ```typescript
-// In your webhook handler
-app.post('/webhooks/nube-auth', (req, res) => {
-  const { event, data } = req.body;
-  
-  switch (event) {
-    case 'license.upgraded':
-      // User upgraded their plan
-      break;
-    case 'license.canceled':
-      // User canceled subscription
-      break;
-    case 'license.expired':
-      // License expired
-      break;
+import express from 'express';
+import { verifyWebhookSignature } from '@nube-auth/client';
+
+const app = express();
+
+app.post('/webhooks/nube-auth', express.raw({ type: 'application/json' }), async (req, res) => {
+  const valid = await verifyWebhookSignature({
+    rawBody: req.body,
+    signature: req.headers['x-nube-signature'] as string,
+    secret: process.env.WEBHOOK_SECRET!,
+  });
+  if (!valid) return res.sendStatus(401);
+
+  const { event, data } = JSON.parse(req.body.toString());
+  if (event === 'license.expired') {
+    console.log('Expired:', data.licenseId);
   }
+  res.sendStatus(200);
 });
 ```
 
+License events are `license.created`, `license.renewed`, `license.upgraded`, `license.downgraded`, `license.canceled`, `license.reactivated`, `license.expired` and `license.refunded`.
+
 ## Next Steps
 
-- [Plans & Tiers](/licensing/plans/) - Configure your pricing
+- [Plans & Tiers](/licensing/plans)
+- [REST API](/api/rest)

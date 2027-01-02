@@ -1,98 +1,63 @@
 ---
 title: OAuth Providers
-description: Configure OAuth authentication providers
+description: Sign in with Google and GitHub
 ---
-
-Nube Auth supports popular OAuth providers out of the box.
 
 ## Supported Providers
 
-| Provider | Status | Scopes |
-|----------|--------|--------|
-| Google | ✅ Stable | `email`, `profile` |
-| GitHub | ✅ Stable | `user:email`, `read:user` |
+| Provider | Value | Scopes |
+|----------|-------|--------|
+| Google | `google` | `openid`, `email`, `profile` |
+| GitHub | `github` | `user:email` |
 
-## Google Setup
+Other providers and extra scopes are not supported.
 
-### 1. Create OAuth Credentials
+On the hosted service there is nothing to set up at Google or GitHub. Choose the providers for your app on its **OAuth Config** page, and show a button for each one.
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Click "Create Credentials" → "OAuth client ID"
-3. Select "Web application"
-4. Add authorized redirect URI:
-   - Development: `http://localhost:3000/auth/callback/google`
-   - Production: `https://your-domain/auth/callback/google`
+## Choose a Provider
 
-### 2. Configure Environment
-
-```bash
-GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your-client-secret
-```
-
-### 3. Use in Your App
+`buildOAuthUrl()` uses Google. For GitHub, add the provider to the address:
 
 ```typescript
-await nubeAuth.login({ provider: 'google' });
-```
-
-## GitHub Setup
-
-### 1. Create OAuth App
-
-1. Go to [GitHub Developer Settings](https://github.com/settings/developers)
-2. Click "New OAuth App"
-3. Set callback URL:
-   - Development: `http://localhost:3000/auth/callback/github`
-   - Production: `https://your-domain/auth/callback/github`
-
-### 2. Configure Environment
-
-```bash
-GITHUB_CLIENT_ID=your-client-id
-GITHUB_CLIENT_SECRET=your-client-secret
-```
-
-### 3. Use in Your App
-
-```typescript
-await nubeAuth.login({ provider: 'github' });
-```
-
-## Multiple Providers
-
-Users can link multiple providers to one account:
-
-```typescript
-// Link additional provider to existing account
-await nube-auth.linkProvider({ provider: 'github' });
-
-// Get linked providers
-const user = await nubeAuth.getUser();
-console.log(user.linkedProviders); // ['google', 'github']
-```
-
-## Custom Scopes
-
-Request additional OAuth scopes:
-
-```typescript
-await nubeAuth.login({ 
-  provider: 'google',
-  scopes: ['email', 'profile', 'calendar.readonly']
+const { url, codeVerifier } = await client.app.buildOAuthUrl({
+  returnTo: 'https://yourapp.com/auth/callback',
 });
+
+const googleUrl = url;
+const githubUrl = `${url}&provider=github`;
 ```
 
-## Error Handling
+Without the SDK, set `provider` on [`GET /v1/auth/start`](/api/authentication#start-sign-in).
 
-```typescript
-try {
-  await nubeAuth.login({ provider: 'google' });
-} catch (error) {
-  if (error.code === 'OAUTH_DENIED') {
-    console.log('User cancelled login');
-  } else if (error.code === 'PROVIDER_ERROR') {
-    console.log('Provider returned an error');
-  }
-}
-```
+## When Sign-in Fails
+
+The browser returns to your callback address with `?error=...`:
+
+| `error` | Meaning |
+|---------|---------|
+| `access_denied` | The user said no. Other errors from the provider are passed on in the same way |
+| `invalid_state` | The sign-in was finished in another browser than the one that started it |
+| `missing_code` | The provider sent no code |
+| `auth_failed` | The provider's answer could not be used. Try again |
+
+If the user takes longer than ten minutes, the API shows an error instead, and they have to start again.
+
+## Self-Hosting: Use Your Own Keys
+
+Your installation has one set of keys, used by all its apps.
+
+### Google
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+2. Create an OAuth client ID of the type **Web application**
+3. Add the redirect URI `https://your-api-domain/v1/auth/callback/google`
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+
+### GitHub
+
+1. Open [GitHub Developer Settings](https://github.com/settings/developers)
+2. Create an OAuth App
+3. Set the callback URL `https://your-api-domain/v1/auth/callback/github`
+4. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
+
+On your own machine the API's address is `http://localhost:8787`.

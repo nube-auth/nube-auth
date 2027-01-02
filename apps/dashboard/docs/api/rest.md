@@ -26,6 +26,14 @@ curl https://api.nubeauth.com/v1/app/APP0.../plans \
   -H "Authorization: Bearer APP_CLIENT_SECRET"
 ```
 
+### Calls From a Browser
+
+Add the app's ID to the address, and list your site under **CORS Origins** in the app's settings. Without it, the browser blocks the answer:
+
+```
+https://api.nubeauth.com/v1/me?app=APP0...
+```
+
 ## Responses
 
 Responses are JSON. Errors have an `error` field, and sometimes a `message`:
@@ -58,7 +66,7 @@ Limits are counted per address and endpoint:
 - **Sign-in and email endpoints**: 10 requests per 5 minutes
 - **Other endpoints**: 100 requests per minute
 
-A backend that also sends its client secret as `X-Nube-App-Secret`, with the app's ID in `X-App-ID`, is counted per app instead and gets 1,000 requests in the same windows.
+A backend that also sends its client secret as `X-Nube-App-Secret`, with the app's ID in `X-Nube-App-Id`, is counted per app instead and gets 1,000 requests in the same windows.
 
 Responses carry the limit, and a refused request says when to try again:
 
@@ -95,6 +103,7 @@ These take the user's session token as a Bearer token.
 | POST | `/me/subscription/resume` | Undo a cancellation |
 | GET | `/license/:appId` | Get the user's license in an app |
 | POST | `/payment/checkout` | Start a checkout |
+| POST | `/payment/validate-promo` | Check a promo code. Needs no session token |
 
 ### Licenses
 
@@ -113,6 +122,17 @@ These take the app's client secret as a Bearer token. Never use it in a browser.
 | GET | `/app/:appId/users` | List users with a license |
 | GET | `/app/:appId/users/:userId` | Get a user of the app |
 | GET | `/app/:appId/users/:userId/license` | Get a user's license |
+| GET | `/app/:appId/users/:userId/licenses` | List a user's licenses |
+| POST | `/app/:appId/users/:userId/licenses` | Grant a license for a number of days, if the app allows several per user |
 | GET | `/app/:appId/users/:userId/subscriptions` | List a user's subscriptions |
+| POST | `/app/:appId/users/:userId/subscriptions/:subscriptionId/cancel` | Cancel a subscription at the end of the period |
+| POST | `/app/:appId/users/:userId/subscriptions/:subscriptionId/resume` | Undo a cancellation |
+
+These take the app's service token in the `X-Nube-Service-Token` header instead:
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/s2s/users/provision` | Find or create a user of the app by email |
+| POST | `/payment/checkout-guest` | Start a checkout for someone who is not signed in |
 
 See [Authentication](/api/authentication) for request and response details.

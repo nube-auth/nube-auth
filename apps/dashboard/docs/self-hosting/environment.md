@@ -1,138 +1,91 @@
 ---
 title: Environment Variables
-description: Complete environment configuration reference
+description: Settings for your own installation
 ---
 
-All environment variables for Nube Auth services.
+Docker Compose reads these from `.env`. Start from `.env.example` in the repository.
 
-## Core Settings
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `NODE_ENV` | No | `development` | Environment (`development`, `production`) |
-| `PORT` | No | `3001` | Server port |
-| `LOG_LEVEL` | No | `info` | Log level (`debug`, `info`, `warn`, `error`) |
-
-## Database
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | - | Database connection URL |
-
-### PostgreSQL Example
+Make each secret with:
 
 ```bash
-DATABASE_URL=postgresql://user:pass@host:5432/nube-auth
+openssl rand -hex 32
 ```
 
-## Redis
+## Required
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `REDIS_URL` | Yes | - | Redis connection URL |
+The API does not start without these.
 
-### Example
+| Variable | Description |
+|----------|-------------|
+| `SESSION_SECRET` | Signs the dashboards' cookies |
+| `OTP_PEPPER` | Protects emailed codes |
+| `PAYMENT_CONFIGS_KEY` | Encrypts secrets in the database. 64 hex characters |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign-in with Google, also for the dashboards |
+| `EMAIL_API_KEY` | Key of your email API. Any text if you don't send email |
+| `POSTGRES_PASSWORD` | For Docker Compose. Letters and digits only |
+| `DATABASE_URL`, `REDIS_URL` | Docker Compose sets these itself |
 
-```bash
-REDIS_URL=redis://localhost:6379
-```
+## Addresses
 
-## Authentication
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8787` | The API |
+| `ADMIN_DASHBOARD_URL` | `http://localhost:5174` | The admin dashboard |
+| `USER_DASHBOARD_URL` | `http://localhost:5173` | The user dashboard |
+| `FRONTEND_URL` | `http://localhost:5173` | Where a magic link leads when the app gave no address, or the link no longer works |
+| `HOME_URL` | `http://localhost:4321` | The home page |
+| `DOCS_URL` | `http://localhost:4322` | The docs |
+| `NUBE_DOMAIN` | `nubeauth.com` | The domain the home page and docs link to. Read when the images are built |
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `JWT_SECRET` | Yes | - | JWT signing secret (32+ bytes) |
-| `SESSION_SECRET` | Yes | - | Session encryption secret |
+With `NODE_ENV=production`, the two dashboard addresses must not be on localhost.
 
-### OAuth Providers
+## General
 
-```bash
-# Google
-GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=xxx
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `NODE_ENV` | `production` | `development` allows localhost sites and turns rate limits off. `.env.example` sets it |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `CLIENT_IP_HEADER` | - | Behind a proxy: the header with the caller's address, such as `x-real-ip`. `x-forwarded-for` is not accepted |
+| `COOKIE_DOMAIN` | - | `.example.com` shares the dashboards' cookies across subdomains. Empty keeps them on the API's host |
+| `COOKIE_NAMESPACE` | - | Keeps the cookies of two installations on one domain apart |
+| `DATABASE_POOL_SIZE` | `20` | Database connections per process |
+| `PAYMENT_CONFIGS_KEY_PREVIOUS` | - | The old key, while you change `PAYMENT_CONFIGS_KEY` |
 
-# GitHub
-GITHUB_CLIENT_ID=xxx
-GITHUB_CLIENT_SECRET=xxx
-```
+## GitHub
 
-## Sessions
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `ACCESS_TOKEN_TTL` | No | `900` | Access token lifetime (seconds) |
-| `REFRESH_TOKEN_TTL` | No | `604800` | Refresh token lifetime (seconds) |
-| `SESSION_ROLLING` | No | `true` | Enable rolling sessions |
-| `SESSION_ROLLING_TTL` | No | `86400` | Rolling window (seconds) |
-| `SESSION_MAX_TTL` | No | `2592000` | Max session lifetime (seconds) |
+| Variable | Description |
+|----------|-------------|
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign-in with GitHub. See [OAuth Providers](/authentication/oauth-providers#github) |
 
 ## Email
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `EMAIL_PROVIDER` | No | - | Email provider (`resend`, `sendgrid`) |
-| `EMAIL_FROM` | No | - | From address for emails |
-| `EMAIL_API_KEY` | No | - | Resend API key |
-| `SENDGRID_API_KEY` | No | - | SendGrid API key |
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `EMAIL_API_BASE_URL` | - | Address of your [email API](/authentication/magic-links#self-hosting). Empty sends no email |
+| `EMAIL_FROM` | `noreply@localhost` | The sender |
 
-## Licensing
+## Times
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `DEFAULT_PLAN` | No | `free` | Default plan for new users |
-| `ENABLE_TRIAL` | No | `false` | Enable trial periods |
-| `TRIAL_DAYS` | No | `14` | Trial duration in days |
-| `TRIAL_PLAN` | No | `pro` | Plan during trial |
+All in seconds.
 
-## CORS & Security
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SESSION_TTL_SECONDS` | `31536000`, and `604800` for sign-ins by email | How long an unused session lasts |
+| `CORE_SESSION_TTL_SECONDS` | `31536000` | How long a sign-in with Google or GitHub lasts at first |
+| `SESSION_REFRESH_THRESHOLD_SECONDS` | `2592000` | How old the last extension must be before a sign-in is extended again |
+| `ADMIN_SESSION_TTL_SECONDS` | `7200` | Admin dashboard: longest session |
+| `ADMIN_INACTIVITY_TIMEOUT_SECONDS` | `900` | Admin dashboard: longest time without use |
+| `EMAIL_CODE_TTL_SECONDS` | `600` | Emailed codes and magic links |
+| `OAUTH_STATE_TTL_SECONDS` | `600` | Time to finish a sign-in at Google or GitHub |
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `CORS_ORIGINS` | No | `*` | Allowed origins (comma-separated) |
-| `RATE_LIMIT_MAX` | No | `100` | Max requests per minute |
+In development, admin sessions last 7 days.
 
-## Service-to-Service
+## Payment Playground
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `X_NUBE_AUTH_SERVICE_TOKEN` | Yes* | - | Shared token for Core ↔ Gateway S2S calls (must match on both services) |
+Real payment keys are entered in the admin dashboard, per project. These are only for the test page:
 
-## Example .env
-
-```bash
-# Core
-NODE_ENV=production
-CORE_PORT=3003
-
-# Database (PostgreSQL)
-DATABASE_URL=postgresql://user:password@host:5432/nube-auth
-
-# Redis
-REDIS_URL=redis://localhost:6379
-
-# Auth
-JWT_SECRET=your-32-byte-secret-here-minimum
-SESSION_SECRET=another-32-byte-secret-here
-
-# OAuth
-GOOGLE_CLIENT_ID=xxx.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=xxx
-GITHUB_CLIENT_ID=xxx
-GITHUB_CLIENT_SECRET=xxx
-
-# Sessions
-SESSION_TTL_SECONDS=31536000
-ADMIN_SESSION_TTL_SECONDS=7200
-SESSION_ROLLING=true
-
-# Email
-EMAIL_PROVIDER=resend
-EMAIL_FROM=auth@yourdomain.com
-EMAIL_API_KEY=re_xxx
-
-# Security
-CORS_ORIGINS=https://yourdomain.com,https://app.yourdomain.com
-
-# Service-to-Service
-X_NUBE_AUTH_SERVICE_TOKEN=your-32-plus-char-token
-```
+| Variable | Description |
+|----------|-------------|
+| `ENABLE_PAYMENT_PLAYGROUND` | `true` turns the test page on. It is always on in development |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | Stripe test keys |
+| `DODO_API_KEY` | Dodo test key |

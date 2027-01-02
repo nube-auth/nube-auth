@@ -1,99 +1,75 @@
 ---
 title: Magic Links
-description: Passwordless authentication with magic links
+description: Sign in with an emailed code or link
 ---
 
-Magic links provide passwordless authentication via email.
+One email holds both a six-digit code and a magic link. The user can use either.
 
-## How It Works
+The SDK has no method for this, so call the API. From a browser, add `?app=` and list your site under the app's **CORS Origins**.
 
-1. User enters their email
-2. Nube Auth sends a secure link to their inbox
-3. User clicks the link
-4. User is authenticated
-
-## Implementation
-
-### Send Magic Link
+## Send the Email
 
 ```typescript
-// Request a magic link
-await nube-auth.sendMagicLink({ 
-  email: 'user@example.com' 
+const response = await fetch('https://api.nubeauth.com/v1/email/start?app=APP0...', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    email: 'user@example.com',
+    appId: 'APP0...',
+    redirectUrl: 'https://yourapp.com/auth/callback',
+  }),
 });
 
-// Show user a message
-alert('Check your email for a login link!');
-```
-
-### Handle Magic Link
-
-On your callback page, verify the token:
-
-```typescript
-// In your /auth/magic route
-const token = new URLSearchParams(window.location.search).get('token');
-
-const result = await nube-auth.verifyMagicLink({ token });
-
-if (result.success) {
-  // User is now authenticated
-  const user = await nubeAuth.getUser();
-  redirect('/dashboard');
-} else {
-  // Link expired or invalid
-  redirect('/login?error=invalid_link');
+if (!response.ok) {
+  const { error } = await response.json();
+  console.error(error);
 }
 ```
 
-## Configuration
+`redirectUrl` is where the magic link leads. It must be one of the app's redirect URIs.
 
-### Environment Variables
-
-```bash
-# Magic link expiration (seconds)
-MAGIC_LINK_TTL=600  # 10 minutes
-
-# Email provider
-EMAIL_PROVIDER=resend  # or 'sendgrid', 'smtp'
-EMAIL_FROM=auth@yourdomain.com
-
-# Resend
-EMAIL_API_KEY=your-api-key
-
-# SendGrid
-SENDGRID_API_KEY=your-api-key
-```
-
-### Custom Email Template
-
-Customize the magic link email in your dashboard or via API:
+## Sign in With the Code
 
 ```typescript
-await nube-auth.admin.updateEmailTemplate({
-  type: 'magic_link',
-  subject: 'Sign in to {{appName}}',
-  html: `
-    <h1>Sign in to {{appName}}</h1>
-    <p>Click the button below to sign in:</p>
-    <a href="{{magicLink}}">Sign In</a>
-    <p>This link expires in 10 minutes.</p>
-  `
+const response = await fetch('https://api.nubeauth.com/v1/email/verify?app=APP0...', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'user@example.com', otp: '123456', appId: 'APP0...' }),
 });
+
+const { sessionToken, userId } = await response.json();
 ```
 
-## Security
+## Sign in With the Link
 
-Magic links include several security features:
+The link signs the user in and opens your `redirectUrl` with `?code=...`. Exchange the code as you do for Google and GitHub, without a code verifier:
 
-- **One-time use** - Links are invalidated after use
-- **Short expiration** - Default 10 minutes
-- **Rate limiting** - Max 5 requests per email per hour
-- **IP validation** - Optional same-IP requirement
+```typescript
+const code = new URLSearchParams(window.location.search).get('code');
+if (code) {
+  const { sessionToken } = await client.app.exchangeCode(code);
+}
+```
 
-## Best Practices
+A link that is expired or already used opens the Nube Auth site instead of yours.
 
-1. **Clear messaging** - Tell users to check spam folders
-2. **Resend option** - Allow users to request a new link
-3. **Fallback auth** - Offer alternative login methods
-4. **Expiration notice** - Show when the link will expire
+## Limits
+
+- The code and the link last 10 minutes, and each works once
+- Using the link also ends the code
+- An address can ask for 5 emails per hour
+- Three wrong codes lock the address for 30 minutes
+
+## Self-Hosting
+
+Emails are sent through an HTTP email API. Set these to use it:
+
+```bash
+EMAIL_API_BASE_URL=https://your-email-api
+EMAIL_API_KEY=your-key
+EMAIL_FROM=hello@example.com
+# Seconds the code and the link last
+EMAIL_CODE_TTL_SECONDS=600
+```
+
+Nube Auth sends `POST {EMAIL_API_BASE_URL}/v1/send` with the key as a Bearer token, and `from`, `to`, `templateSlug` and `variables` in the body. The email API holds the templates. Without an address, no email is sent.

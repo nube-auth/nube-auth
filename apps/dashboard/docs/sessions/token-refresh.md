@@ -1,96 +1,50 @@
 ---
-title: Token Refresh
-description: How access token refresh works
+title: Session Lifetime
+description: How long sessions last
 ---
 
-Nube Auth uses a dual-token system for secure, seamless authentication.
+There is one token per session, and no refresh token. Your app never has to renew anything.
 
-## Token Types
+## How Long a Session Lasts
 
-| Token | Lifetime | Purpose |
-|-------|----------|---------|
-| Access Token | 15 minutes | API authentication |
-| Refresh Token | 7 days | Get new access tokens |
+- Each app has a session length, from 1 to 365 days, in **App Settings → Authentication**. The dashboard suggests 30 for a new app.
+- Using a session extends it.
+- A sign-in by email ends after 7 days.
 
-## Automatic Refresh
+## When a Session Ends
 
-The SDK handles token refresh automatically:
-
-```typescript
-const nubeAuth = new NubeAuthClient({ appId: 'your-app' });
-
-// SDK automatically refreshes tokens before they expire
-const user = await nubeAuth.getUser(); // Always works if session is valid
-```
-
-## Manual Refresh
-
-If needed, you can manually refresh tokens:
+Requests get status 401. Send the user to sign in again. The SDK can tell you in one place:
 
 ```typescript
-// Check if access token is expired
-if (nube-auth.isTokenExpired()) {
-  await nube-auth.refreshToken();
-}
-
-// Force refresh
-await nube-auth.refreshToken({ force: true });
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+  sessionToken,
+  onSessionExpired: () => showSignIn(),
+});
 ```
 
-## Refresh Flow
-
-```mermaid
-sequenceDiagram
-    App->>Nube Auth: API request (expired access token)
-    Nube Auth->>App: 401 Unauthorized
-    App->>Nube Auth: Refresh request (refresh token)
-    Nube Auth->>App: New access token
-    App->>Nube Auth: Retry API request
-    Nube Auth->>App: Success
-```
-
-## Token Rotation
-
-For enhanced security, refresh tokens rotate on use:
-
-1. Client uses refresh token to get new access token
-2. Server issues new access token AND new refresh token
-3. Old refresh token is invalidated
-
-This limits the window if a refresh token is compromised.
-
-## Configuration
-
-```bash
-# Access token lifetime (seconds)
-ACCESS_TOKEN_TTL=900  # 15 minutes
-
-# Refresh token lifetime (seconds)
-REFRESH_TOKEN_TTL=604800  # 7 days
-
-# Enable refresh token rotation
-REFRESH_TOKEN_ROTATION=true
-```
-
-## Error Handling
+The request still throws, so you can also handle it where you make the call:
 
 ```typescript
 try {
-  await nube-auth.refreshToken();
+  await client.me.get();
 } catch (error) {
-  if (error.code === 'REFRESH_TOKEN_EXPIRED') {
-    // User needs to re-authenticate
-    await nubeAuth.login({ provider: 'google' });
-  } else if (error.code === 'REFRESH_TOKEN_REVOKED') {
-    // Session was revoked (e.g., logout from another device)
-    redirect('/login?reason=session_revoked');
-  }
+  if (error instanceof NubeAuthError && error.status === 401) showSignIn();
 }
 ```
 
-## Best Practices
+A session also ends when the user ends it from another device, or is removed from the app.
 
-1. **Let the SDK handle it** - Automatic refresh is reliable
-2. **Handle auth errors** - Redirect to login on session expiration
-3. **Use short access tokens** - 15 minutes is a good balance
-4. **Enable rotation** - Extra security with minimal overhead
+## Self-Hosting
+
+Two settings change these times for the whole installation:
+
+```bash
+# How long an unused session lasts, and a sign-in by email. Not set: 365 days, and 7 days for email
+SESSION_TTL_SECONDS=2592000
+# How long a sign-in with Google or GitHub lasts at first. Not set: 365 days
+CORE_SESSION_TTL_SECONDS=31536000
+```
+
+See [Environment Variables](/self-hosting/environment) for all of them.

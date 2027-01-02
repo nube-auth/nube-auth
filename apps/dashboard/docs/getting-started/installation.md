@@ -1,56 +1,41 @@
 ---
 title: Installation
-description: Install and set up Nube Auth for your project
+description: Install the Nube Auth SDK
 ---
 
+## Before You Start
 
-Get started with Nube Auth's hosted service.
+1. Sign in at [manage.nubeauth.com](https://manage.nubeauth.com)
+2. Create a project and add an app
+3. Copy the App ID from the app's **API Keys** page
 
-## Getting Started
-
-1. Create an account at [nubeauth.com](https://nubeauth.com)
-2. Create a new project and app
-3. Get your App ID from the dashboard
-4. Install the SDK and start building
-
-## Install the SDK
+## TypeScript and JavaScript
 
 ```bash
-npm install @nube-auth/sdk
+npm install @nube-auth/client
+# or
+pnpm add @nube-auth/client
+# or
+yarn add @nube-auth/client
 ```
 
-Or with your preferred package manager:
+## React
 
 ```bash
-# pnpm
-pnpm add @nube-auth/sdk
-
-# yarn
-yarn add @nube-auth/sdk
+npm install @nube-auth/client @nube-auth/react
 ```
 
-## Quick Setup
+`@nube-auth/react` needs React 18 or later. See [when the hooks can be used](/integration/quickstart#react).
 
-```typescript
-import { NubeAuthClient } from '@nube-auth/sdk';
+## Other Languages
 
-const nubeAuth = new NubeAuthClient({
-  appId: 'your-app-id',
-  apiUrl: 'https://api.nubeauth.com'
-});
+Use the [REST API](/api/rest).
 
-// Start OAuth login
-await nubeAuth.login({ provider: 'google' });
+## Hosting It Yourself
 
-// Get current user
-const user = await nubeAuth.getUser();
-```
-
-<Aside type="note" title="Self-Hosting">
-  Self-hosting options will be available after beta. Currently, please use the hosted service.
-</Aside>
+See [Docker](/self-hosting/docker).
 
 ## Next Steps
 
-- [Configuration](/getting-started/configuration/) - Configure your environment
-- [OAuth Providers](/authentication/oauth-providers/) - Set up authentication providers
+- [Quick Start](/getting-started/quickstart)
+- [Configuration](/getting-started/configuration)
