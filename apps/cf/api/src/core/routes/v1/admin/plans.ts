@@ -177,11 +177,6 @@ plansRouter.post("/", async (c: Context) => {
 			ip_address: getClientIp(c),
 		});
 
-		// Trigger async sync to payment providers
-		await enqueuePlanSync({ planId: plan.public_id }).catch((error) => {
-			log.error({ err: serializeError(error as Error), planId: plan.public_id }, "Failed to enqueue plan sync");
-		});
-
 		// Fire outbound webhook event
 		await fireWebhookEvent(db, app.id, "plan.created", {
 			planId: plan.public_id,
@@ -355,6 +350,8 @@ plansRouter.patch("/:planId", async (c: Context) => {
 			}
 		}
 
+		if (validated.isActive !== undefined) await enqueuePlanSync({ planId, reconcileStatus: true });
+
 		log.info({ planId: updatedPlan.public_id }, "Plan updated");
 		await auditLogQueries.create(db, {
 			public_id: id.auditLog(),
@@ -410,13 +407,19 @@ plansRouter.delete("/:planId", async (c: Context) => {
 		const app = await appQueries.findByPublicId(db, appId);
 		if (!app) return c.json({ error: "App not found" }, 404);
 
-		const plan = await planQueries.findByPublicId(db, planId);
-		if (!plan || plan.app_id !== app.id) return c.json({ error: "Plan not found" }, 404);
+		const plan = await db.query.plans.findFirst({
+			where: and(eq(plans.public_id, planId), eq(plans.app_id, app.id)),
+		});
+		if (!plan) return c.json({ error: "Plan not found" }, 404);
 
-		await db
+		const [deleted] = await db
 			.update(plans)
 			.set({ is_active: false, deleted_at: new Date(), updated_at: new Date() })
-			.where(eq(plans.id, plan.id));
+			.where(and(eq(plans.id, plan.id), isNull(plans.deleted_at)))
+			.returning({ id: plans.id });
+		await enqueuePlanSync({ planId, reconcileStatus: true });
+		if (!deleted) return c.json({ message: "Plan already deleted", planId: plan.public_id });
+
 		// If the deleted plan was the default, clear it
 		const currentDefaultId = app.default_plan_id;
 		if (currentDefaultId === plan.id) {

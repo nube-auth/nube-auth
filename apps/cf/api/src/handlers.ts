@@ -16,7 +16,11 @@ export const handlers: JobHandlers = {
 	"webhook.deliver": deliverWebhook,
 	"plan.sync": async (_env, job) => {
 		const planId = String(job.payload.planId);
-		const result = await syncPlanToProviders({ planId });
+		const result = await syncPlanToProviders({
+			planId,
+			reconcileStatus: job.payload.reconcileStatus === true,
+			statusPriceId: typeof job.payload.statusPriceId === "string" ? job.payload.statusPriceId : undefined,
+		});
 		return { planId, synced: result.synced.map((s) => s.provider) };
 	},
 	"billing.webhook": async (_env, job) => {

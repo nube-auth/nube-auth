@@ -67,7 +67,7 @@ export function fakeStripe(
 }
 
 /** An app with a one-time price and a Stripe provider config, set up through the admin API. */
-export async function setup() {
+export async function setup(amountCents = 900) {
 	const admin = await adminUser();
 	const projectId = await createProject(admin);
 	const app = await createApp(admin, projectId);
@@ -86,7 +86,7 @@ export async function setup() {
 	const plan = ((await planResponse.json()) as { plan: { planId: string } }).plan;
 	const priceResponse = await admin.write("POST", `${base}/plans/${plan.planId}/prices`, {
 		billingType: "one_time",
-		amountCents: 900,
+		amountCents,
 	});
 	expect(priceResponse.status).toBe(201);
 	const [appRow] = await db().select().from(apps).where(eq(apps.public_id, app.id));

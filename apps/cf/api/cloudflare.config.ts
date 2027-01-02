@@ -9,11 +9,7 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
  */
 const LOCAL_D1_ID = "00000000-0000-4000-8000-00000000d1d1";
 
-/**
- * Public URLs per mode. Production uses the hostnames the web Worker serves. Nothing points at
- * this Worker until cutover, so check COOKIE_DOMAIN and ALLOWED_REDIRECT_ORIGINS against the
- * Railway settings then.
- */
+/** Public URLs and allowed redirect origins for the current Worker environment. */
 const urls = (hosts: NubeHosts | undefined) =>
 	hosts
 		? {
@@ -36,6 +32,11 @@ const urls = (hosts: NubeHosts | undefined) =>
 export default defineConfig(({ mode }) => {
 	const staging = mode === "staging";
 	const production = mode === "production";
+	const productionDbId = process.env.NUBE_CF_PROD_D1_ID;
+	const productionEmailBase = process.env.NUBE_CF_PROD_EMAIL_API_BASE_URL;
+	if (production && (!productionDbId || !productionEmailBase)) {
+		throw new Error("Set NUBE_CF_PROD_D1_ID and NUBE_CF_PROD_EMAIL_API_BASE_URL for production.");
+	}
 	const hosts = staging ? STAGING_HOSTS : production ? nubeHosts() : undefined;
 	const text = Object.fromEntries(Object.entries(urls(hosts)).map(([key, value]) => [key, bindings.text(value)]));
 	return {
@@ -53,7 +54,7 @@ export default defineConfig(({ mode }) => {
 			env: {
 				DB: bindings.d1({
 					name: staging ? "nube-auth-staging" : "nube-auth",
-					id: staging ? process.env.NUBE_CF_STAGING_D1_ID : production ? undefined : LOCAL_D1_ID,
+					id: staging ? process.env.NUBE_CF_STAGING_D1_ID : production ? productionDbId : LOCAL_D1_ID,
 				}),
 				// The gateway's per-minute presets (approximate, per Cloudflare location). The auth preset's
 				// 5-minute window is kept in D1 instead; see src/gateway/middleware/rateLimit.ts.
@@ -75,7 +76,11 @@ export default defineConfig(({ mode }) => {
 				...text,
 				// Empty base URL = dry run: emails are logged, not sent.
 				EMAIL_API_BASE_URL: bindings.text(
-					staging ? (process.env.NUBE_CF_STAGING_EMAIL_API_BASE_URL ?? "") : "",
+					(staging
+						? process.env.NUBE_CF_STAGING_EMAIL_API_BASE_URL
+						: production
+							? productionEmailBase
+							: "") ?? "",
 				),
 				EMAIL_FROM: bindings.text("Nube Auth <noreply@nubeauth.com>"),
 				EMAIL_API_KEY: bindings.secret(),
@@ -88,21 +93,16 @@ export default defineConfig(({ mode }) => {
 				GITHUB_CLIENT_SECRET: bindings.secret(),
 				// 32-byte hex key that seals stored secrets (webhook signing secrets, provider credentials).
 				PAYMENT_CONFIGS_KEY: bindings.secret(),
-				// Only the payment playground reads this key. Staging checkout uses the provider
-				// config and webhook secret stored in D1.
-				...(!staging && { STRIPE_SECRET_KEY: bindings.secret() }),
+				// The local playground can use a Stripe key. Deployed environments use
+				// payment provider configurations stored in D1.
+				...(!hosts && { STRIPE_SECRET_KEY: bindings.secret() }),
 			},
 			// One trigger drives the jobs table (retries and anything the immediate attempt missed), the
 			// purges, and every ten minutes the provider-webhook rescue.
 			triggers: [
 				triggers.scheduled({ schedule: "* * * * *" }),
-				...(staging
-					? [
-							triggers.fetch({
-								pattern: `${new URL(STAGING_HOSTS.gateway).hostname}/*`,
-								zone: STAGING_HOSTS.domain,
-							}),
-						]
+				...(hosts
+					? [triggers.fetch({ pattern: `${new URL(hosts.gateway).hostname}/*`, zone: hosts.domain })]
 					: []),
 			],
 		},

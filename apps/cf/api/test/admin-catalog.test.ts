@@ -25,7 +25,7 @@ async function createPlan(admin: Awaited<ReturnType<typeof adminUser>>, base: st
 }
 
 describe("admin catalog routes", () => {
-	it("plans can be created, read, updated and removed, and each change queues a plan sync", async () => {
+	it("plans can be created, read, updated and removed, and only changes that reach a provider queue a sync", async () => {
 		const { admin, base } = await setup();
 		const plan = await createPlan(admin, base);
 
@@ -39,11 +39,16 @@ describe("admin catalog routes", () => {
 		};
 		expect(listed.plans.find((p) => p.planId === plan.planId)?.name).toBe("Renamed");
 
-		const queued = await db().select().from(jobs).where(eq(jobs.type, "plan.sync"));
-		expect(queued.some((j) => JSON.stringify(j.payload).includes(plan.planId))).toBe(true);
-		await processDue(env, db(), handlers);
+		const syncs = async () =>
+			(await db().select().from(jobs).where(eq(jobs.type, "plan.sync"))).filter((j) =>
+				JSON.stringify(j.payload).includes(plan.planId),
+			);
+		// A plan without prices has nothing at the providers yet, and its name is not kept there.
+		expect(await syncs()).toHaveLength(0);
 
 		expect((await admin.write("DELETE", `${base}/plans/${plan.planId}`)).status).toBeLessThan(300);
+		expect(await syncs()).toHaveLength(1);
+		await processDue(env, db(), handlers);
 	});
 
 	it("a price is attached to a plan", async () => {

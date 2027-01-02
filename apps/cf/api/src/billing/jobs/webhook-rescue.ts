@@ -90,7 +90,7 @@ export async function rescueWebhookLogs(): Promise<void> {
 				candidate.ip_address || "unknown",
 				candidate.id,
 				undefined,
-				`rescue:${candidate.id}:${candidate.retry_count + 1}`,
+				{ idempotencyKey: `rescue:${candidate.id}:${candidate.retry_count + 1}` },
 			);
 
 			await db
