@@ -1,0 +1,51 @@
+apps/dashboard/user/src/pages/Root.tsx
+  s_c400a668240e30::t_0fc970a893c136 1,27-28
+apps/dashboard/user/src/components/Section.tsx
+  s_c400a668240e30::t_0fc970a893c136 1-65,67-69,72-77
+  s_c400a668240e30::t_689e839b770410 66,70-71
+apps/dashboard/user/src/pages/NotFound.tsx
+  s_c400a668240e30::t_0fc970a893c136 19,23,29
+apps/dashboard/user/src/pages/Home.tsx
+  s_c400a668240e30::t_0fc970a893c136 1,3-5,7,9-18,24-26,28-34,37-70
+apps/dashboard/user/src/pages/Sessions.tsx
+  s_c400a668240e30::t_0fc970a893c136 1-6,9-23,27-33,36-55,57-78,80-81
+apps/dashboard/user/src/api.ts
+  s_c400a668240e30::t_0fc970a893c136 1,6,8-17,20-22,25-28,30,32-35,37,39-43,45-59
+apps/dashboard/user/src/pages/Security.tsx
+  s_c400a668240e30::t_0fc970a893c136 1-4,6-9,11-14,17-26,28-59,61-62
+  s_c400a668240e30::t_905ed1a447b091 27
+apps/dashboard/user/index.html
+  s_c400a668240e30::t_692a657cdb1318 26,32,39,43,46
+apps/dashboard/user/src/App.tsx
+  s_c400a668240e30::t_0fc970a893c136 14,24-32,35,54-62,64-84,99,116-120,122
+  s_c400a668240e30::t_c17ce9b72c19a9 121,123
+apps/dashboard/user/src/pages/Subscriptions.tsx
+  s_c400a668240e30::t_0fc970a893c136 1-162
+apps/dashboard/docs/dashboards/user-dashboard.md
+  s_c400a668240e30::t_cdb96907fd0bc8 3,10,14,16-17,21,23,25-30,32,38
+apps/dashboard/user/src/lib/format.ts
+  s_c400a668240e30::t_0fc970a893c136 2-13
+  s_c400a668240e30::t_905ed1a447b091 1
+apps/dashboard/user/src/pages/Profile.tsx
+  s_c400a668240e30::t_0fc970a893c136 1-2,4,6,9,11,13,15,18-23,27-30,32-36,39-40,42-80,82-83
+apps/dashboard/user/src/lib/device.ts
+  s_c400a668240e30::t_0fc970a893c136 1-39
+apps/dashboard/docs/getting-started/introduction.md
+  s_c400a668240e30::t_cdb96907fd0bc8 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f2d99d6b3b5251f6bf2baf69d2d2db093a723d1e",
+  "prompts": {},
+  "sessions": {
+    "s_c400a668240e30": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf77c0f8-7e2c-442b-8f13-0557239f8a9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
