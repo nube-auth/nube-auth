@@ -45,7 +45,9 @@ export function RefundProcessingPage() {
 
 	const { showToast } = useToast();
 	const refundsQuery = useBillingRefunds(filters);
-	const purchasesQuery = useBillingPurchases({ limit: 100 });
+	const purchasesQuery = useBillingPurchases({ limit: 100, status: "completed" });
+	// Nothing was paid for the others, so there is nothing to refund.
+	const paidPurchases = purchasesQuery.data?.data.filter((purchase) => purchase.amount) ?? [];
 	const createRefundMutation = useCreateRefund();
 
 	const handleCreateRefund = async (e: React.FormEvent) => {
@@ -104,7 +106,8 @@ export function RefundProcessingPage() {
 		);
 	};
 
-	const formatCurrency = (amount: number, currency = "USD") => {
+	const formatCurrency = (amount: number | null, currency: string | null = "USD") => {
+		if (amount === null || currency === null) return "—";
 		return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
 	};
 
@@ -136,24 +139,20 @@ export function RefundProcessingPage() {
 										value={refundForm.purchase_id}
 										onChange={(value) => setRefundForm({ ...refundForm, purchase_id: value })}
 										placeholder="Select a purchase..."
-										options={[
-											...(purchasesQuery.data?.data?.map((purchase) => ({
-												value: purchase.id,
-												label: `${purchase.app?.name || "Unnamed App"} - ${formatCurrency(purchase.amount, purchase.currency)} (${purchase.provider})`,
-											})) || []),
-										]}
+										options={paidPurchases.map((purchase) => ({
+											value: purchase.id,
+											label: `${purchase.app?.name || "Unnamed App"} - ${formatCurrency(purchase.amount, purchase.currency)} (${purchase.provider})`,
+										}))}
 									/>
 								</div>
 
-								{refundForm.purchase_id && purchasesQuery.data?.data && (
+								{refundForm.purchase_id && (
 									<div className="p-4 bg-surface-secondary rounded-lg mb-5">
 										<Heading level={4} size="sm" className="mb-3">
 											Purchase Details
 										</Heading>
 										{(() => {
-											const purchase = purchasesQuery.data.data.find(
-												(p) => p.id === refundForm.purchase_id,
-											);
+											const purchase = paidPurchases.find((p) => p.id === refundForm.purchase_id);
 											if (!purchase) return null;
 											return (
 												<div className="text-sm text-muted">

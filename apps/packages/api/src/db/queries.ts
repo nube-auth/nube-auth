@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { atomic, type Db as DbClient, idList, inIds } from "#runtime/db.ts";
 import {
 	app_users,
@@ -1898,17 +1898,29 @@ function webhookLogsInProjects(projectIds: number[]) {
 	)`;
 }
 
+/** Purchases with what was paid: the payment that completed each one, or its latest renewal. Null if never paid. */
+function selectPurchases(db: DbClient) {
+	return db
+		.select({
+			...getTableColumns(purchases),
+			amount_cents: payment_transactions.amount_cents,
+			currency: payment_transactions.currency,
+		})
+		.from(purchases)
+		.leftJoin(payment_transactions, eq(payment_transactions.id, purchases.payment_transaction_id));
+}
+
 /**
  * Purchase queries
  */
 export const purchaseQueries = {
 	async findByPublicId(db: DbClient, publicId: string) {
-		const results = await db.select().from(purchases).where(eq(purchases.public_id, publicId));
+		const results = await selectPurchases(db).where(eq(purchases.public_id, publicId));
 		return results[0];
 	},
 
 	async findByInternalId_(db: DbClient, id: number) {
-		const results = await db.select().from(purchases).where(eq(purchases.id, id));
+		const results = await selectPurchases(db).where(eq(purchases.id, id));
 		return results[0];
 	},
 
@@ -1939,7 +1951,7 @@ export const purchaseQueries = {
 		const offset = filters.offset ?? 0;
 
 		const [items, countResult] = await Promise.all([
-			db.select().from(purchases).where(where).orderBy(desc(purchases.created_at)).limit(limit).offset(offset),
+			selectPurchases(db).where(where).orderBy(desc(purchases.created_at)).limit(limit).offset(offset),
 			db.select({ count: sql<number>`count(*)` }).from(purchases).where(where),
 		]);
 

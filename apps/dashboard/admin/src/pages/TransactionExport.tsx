@@ -391,7 +391,7 @@ export function TransactionExportPage() {
 							<TableCell>
 								<Chip
 									variant={
-										txn.status === "completed"
+										txn.status === "success"
 											? "success"
 											: txn.status === "pending"
 												? "warning"
@@ -400,7 +400,7 @@ export function TransactionExportPage() {
 									size="sm"
 									pill
 								>
-									{txn.status === "completed" && "✓ "}
+									{txn.status === "success" && "✓ "}
 									{txn.status === "pending" && "⏱ "}
 									{txn.status === "failed" && "✗ "}
 									{txn.status}
