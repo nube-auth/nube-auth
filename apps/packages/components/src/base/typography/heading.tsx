@@ -8,9 +8,9 @@ import { cn } from "../../lib/cn";
 export const headingVariants = cva("font-semibold text-foreground", {
 	variants: {
 		size: {
-			sm: "text-lg",
-			md: "text-2xl",
-			lg: "text-3xl",
+			sm: "text-base",
+			md: "text-xl tracking-tight",
+			lg: "text-2xl tracking-tight",
 		},
 	},
 	defaultVariants: {
@@ -19,7 +19,7 @@ export const headingVariants = cva("font-semibold text-foreground", {
 });
 
 export function Heading({
-	level = 1,
+	level,
 	size,
 	className,
 	render,
@@ -34,7 +34,7 @@ export function Heading({
 		sm: 3,
 	};
 
-	const selectedLevel = levelMap[size || "lg"] || level;
+	const selectedLevel = level ?? levelMap[size || "lg"];
 
 	return useRender({
 		defaultTagName: `h${selectedLevel}` as keyof React.JSX.IntrinsicElements,

@@ -22,8 +22,7 @@ export const buttonVariants = cva(
 				primary: [
 					"bg-primary text-primary-foreground",
 					"ring ring-primary-border",
-					"inset-shadow-2xs inset-shadow-white/15 shadow",
-					"after:rounded outline-primary",
+					"shadow after:rounded outline-primary",
 				],
 				secondary: [
 					"bg-secondary text-secondary-foreground",
@@ -38,10 +37,9 @@ export const buttonVariants = cva(
 					"after:rounded after:bg-background/10 focus-visible:outline-tertiary",
 				],
 				danger: [
-					"bg-danger text-foreground",
-					"ring ring-foreground/20",
-					"inset-shadow-2xs inset-shadow-white/15 shadow",
-					"after:rounded outline-foreground",
+					"bg-card text-danger shadow",
+					"ring ring-danger-border hover:not-[[data-disabled]]:bg-danger/10",
+					"after:content-none outline-danger",
 				],
 				outline: [
 					"text-foreground shadow",

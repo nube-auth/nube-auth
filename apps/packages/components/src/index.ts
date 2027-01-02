@@ -69,7 +69,7 @@ export {
 	LoginCardTerms,
 	LoginCardTitle,
 } from "./components/auth/login-card";
-export type { ConsoleLandingFeature, ConsoleLandingProps } from "./components/display/console";
+export type { ConsoleLandingProps } from "./components/display/console";
 export {
 	BrandLockup,
 	ConsoleHeader,
@@ -88,8 +88,6 @@ export type { InfoListItemProps, InfoListProps } from "./components/display/info
 export { InfoList } from "./components/display/info-list";
 export type { ProfileHeaderProps } from "./components/display/profile-header";
 export { ProfileHeader } from "./components/display/profile-header";
-export type { SessionCardProps } from "./components/display/session-card";
-export { SessionCard } from "./components/display/session-card";
 export type { ThemeToggleProps } from "./components/display/ThemeToggle";
 export { ThemeToggle } from "./components/display/ThemeToggle";
 export type { LoadingProps, LoadingSize } from "./components/feedback/loading";

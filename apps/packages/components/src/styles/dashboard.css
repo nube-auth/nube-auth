@@ -1,6 +1,13 @@
 /* Shared Tailwind v4 theme map for the admin and user dashboards. */
 
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 @import "./theme.css";
+
+@theme inline {
+	--font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 
 @theme {
 	--color-background: var(--background);
@@ -11,6 +18,8 @@
 	--color-muted: var(--muted);
 	--color-dimmed: var(--dimmed);
 	--color-primary: var(--primary);
+	/* Text in the brand color needs more contrast than a button does. */
+	--text-color-primary: var(--text-link);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-primary-hover: var(--primary-hover, var(--primary));
 	--color-primary-border: var(--primary-border);

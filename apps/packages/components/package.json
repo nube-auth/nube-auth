@@ -38,6 +38,8 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.10.0",
+		"@fontsource-variable/geist": "^6.0.2",
+		"@fontsource-variable/geist-mono": "^6.0.2",
 		"@hugeicons/core-free-icons": "^4.5.2",
 		"@hugeicons/react": "^1.1.11",
 		"@types/react": "^19.3.4",

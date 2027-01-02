@@ -1,25 +1,17 @@
 import type { ReactNode } from "react";
-import { Alert, Button, Spinner } from "../../base";
+import { Alert, Button, Card, Spinner } from "../../base";
 import { cycleTheme, type Theme, useTheme } from "../../hooks/useTheme";
-import { Icon, IconType, type IconTypeName } from "../../icons";
+import { Icon, IconType } from "../../icons";
 import { cn } from "../../lib/cn";
 import { ThemeToggle } from "./ThemeToggle";
-
-export function GoogleMark() {
-	return (
-		<span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
-			<Icon icon={IconType.Google} size={16} />
-		</span>
-	);
-}
 
 export function BrandLockup({ envTag, className }: { envTag?: string; className?: string }) {
 	return (
 		<span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
 			<img src="/favicon.png" alt="" className="size-7 shrink-0" />
-			<span className="truncate text-base font-bold tracking-tight">Nube Auth</span>
+			<span className="truncate text-base font-semibold tracking-tight">Nube Auth</span>
 			{envTag ? (
-				<span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+				<span className="shrink-0 rounded-full bg-(--info-bg) px-2 py-0.5 text-xs font-medium text-(--info-text)">
 					{envTag}
 				</span>
 			) : null}
@@ -53,7 +45,7 @@ export function ConsoleHeader({
 	children?: ReactNode;
 }) {
 	return (
-		<header className="flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:px-8">
+		<header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-6">
 			<div className="min-w-0">{brand}</div>
 			<div className="flex shrink-0 items-center gap-2 sm:gap-3">
 				<ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -63,16 +55,9 @@ export function ConsoleHeader({
 	);
 }
 
-export interface ConsoleLandingFeature {
-	icon: IconTypeName;
-	label: string;
-}
-
 export interface ConsoleLandingProps {
 	title: string;
 	subtitle: string;
-	icon: IconTypeName;
-	features: ConsoleLandingFeature[];
 	envTag: string;
 	errorMessage?: string | null;
 	busy?: boolean;
@@ -81,11 +66,10 @@ export interface ConsoleLandingProps {
 	privacyUrl: string;
 }
 
+/** The sign-in screen of both dashboards. */
 export function ConsoleLanding({
 	title,
 	subtitle,
-	icon,
-	features,
 	envTag,
 	errorMessage,
 	busy = false,
@@ -96,62 +80,43 @@ export function ConsoleLanding({
 	const { theme, setTheme } = useTheme();
 
 	return (
-		<div className="flex min-h-screen flex-col bg-background text-foreground">
-			<ConsoleHeader
-				brand={<BrandLockup envTag={envTag} />}
-				theme={theme}
-				onToggleTheme={() => setTheme(cycleTheme(theme))}
-			/>
-			<main className="flex flex-1 flex-col items-center justify-center px-6 py-16">
-				<div className="w-full max-w-md text-center">
-					<div className="mb-6 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
-						<Icon icon={icon} size={32} className="text-primary" />
-					</div>
-					<h1 className="mb-2 text-3xl font-bold tracking-tight">{title}</h1>
-					<p className="mb-10 text-base text-muted">{subtitle}</p>
-					<div className="mb-10 grid grid-cols-3 gap-3 text-sm">
-						{features.map((feature) => (
-							<div
-								key={feature.label}
-								className="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-3"
-							>
-								<Icon icon={feature.icon} size={20} className="text-primary" />
-								<span className="font-medium leading-tight text-muted">{feature.label}</span>
-							</div>
-						))}
-					</div>
+		<div className="flex min-h-screen flex-col bg-background bg-[radial-gradient(600px_420px_at_50%_0,var(--primary-light),transparent)] text-foreground">
+			<header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
+				<BrandLockup envTag={envTag} />
+				<ThemeToggle theme={theme} onToggle={() => setTheme(cycleTheme(theme))} />
+			</header>
+			<main className="flex flex-1 items-center justify-center px-4 pb-24 pt-8">
+				<Card className="w-full max-w-sm p-8 text-center shadow-lg">
+					<img src="/favicon.png" alt="" className="mx-auto size-13 rounded-xl" />
+					<h1 className="mt-5 text-xl font-semibold tracking-tight">{title}</h1>
+					<p className="mt-1.5 text-sm text-muted">{subtitle}</p>
 					{errorMessage ? (
-						<Alert variant="danger" className="mb-6 text-left">
+						<Alert variant="danger" role="alert" className="mt-5 py-2.5 text-left text-sm">
 							<Icon icon={IconType.AlertCircle} size={16} />
 							<span>{errorMessage}</span>
 						</Alert>
 					) : null}
-					<Button variant="primary" size="lg" className="w-full" onClick={onSignIn} disabled={busy}>
-						{busy ? <Spinner className="h-4 w-4" /> : <GoogleMark />}
-						{busy ? "Redirecting…" : "Continue with Google"}
+					<Button variant="outline" size="lg" className="mt-6 w-full" onClick={onSignIn} disabled={busy}>
+						{busy ? <Spinner /> : <Icon icon={IconType.Google} size={18} />}
+						{busy ? "Opening Google…" : "Continue with Google"}
 					</Button>
-					<p className="mt-6 text-xs text-dimmed">
-						By continuing, you agree to the{" "}
-						<a
-							href={termsUrl}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="underline hover:text-muted"
-						>
-							Terms of Service
+					<p className="mt-5 text-xs leading-relaxed text-muted">
+						By continuing you agree to the{" "}
+						<a href={termsUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">
+							terms
 						</a>{" "}
 						and{" "}
 						<a
 							href={privacyUrl}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="underline hover:text-muted"
+							className="text-primary underline"
 						>
-							Privacy Policy
+							privacy policy
 						</a>
 						.
 					</p>
-				</div>
+				</Card>
 			</main>
 		</div>
 	);
@@ -161,7 +126,7 @@ export function ConsoleShell({ header, children }: { header: ReactNode; children
 	return (
 		<div className="flex min-h-screen flex-col bg-background text-foreground">
 			{header}
-			<main className="mx-auto w-full max-w-[1100px] flex-1 px-4 py-6 sm:px-8">{children}</main>
+			<main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:py-10">{children}</main>
 		</div>
 	);
 }
