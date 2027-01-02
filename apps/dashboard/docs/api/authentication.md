@@ -3,7 +3,9 @@ title: Authentication API
 description: Authentication endpoints reference
 ---
 
-Apps sign users in with the browser flow below and end up with a `sessionToken`, an opaque string they send as a Bearer token. The `@nube-auth/client` package does all of this for you.
+Apps sign users in with the browser flow below and end up with a `sessionToken`, an opaque string they send as a Bearer token. The `@nube-auth/client` package does the first two steps for you.
+
+From a browser, add `?app=APP0...` to the `POST` addresses. See [Calls From a Browser](/api/rest#calls-from-a-browser).
 
 ## Start Sign-in
 
@@ -29,7 +31,7 @@ The browser comes back to `return_to` with `?code=...`, or `?error=...` if sign-
 
 ## Exchange the Code
 
-The code works once.
+The code works once and lasts 60 seconds, or 30 minutes after a sign-in with a `price_id`.
 
 ```http
 POST /v1/auth/token

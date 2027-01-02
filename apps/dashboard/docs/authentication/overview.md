@@ -1,76 +1,61 @@
 ---
 title: Authentication Overview
-description: How authentication works in Nube Auth
+description: How sign-in works in Nube Auth
 ---
 
-Nube Auth supports multiple authentication methods to fit your application's needs.
+## Sign-in Methods
 
-## Authentication Methods
+| Method | Description |
+|--------|-------------|
+| **Google and GitHub** | The user approves the sign-in at the provider |
+| **Email** | The user gets a six-digit code and a magic link |
 
-| Method | Description | Best For |
-|--------|-------------|----------|
-| **OAuth** | Google, GitHub, etc. | Consumer apps, quick signup |
-| **Magic Links** | Passwordless email links | Security-focused apps |
+There are no passwords. Someone who uses the same verified email address with several methods has one account.
 
-## Authentication Flow
+## How It Works
 
-```mermaid
-sequenceDiagram
-    User->>App: Click "Login with Google"
-    App->>Nube Auth: Initiate OAuth flow
-    Nube Auth->>Google: Redirect to consent
-    Google->>Nube Auth: Return with code
-    Nube Auth->>App: Return with session token
-    App->>User: Logged in!
-```
-
-## Basic Usage
+1. Your app sends the browser to Nube Auth.
+2. Nube Auth sends it on to Google or GitHub.
+3. The user approves, and the browser returns to your app with a one-time code.
+4. Your app exchanges the code for a session token.
 
 ```typescript
-import { NubeAuthClient } from '@nube-auth/sdk';
+import { NubeAuthClient } from '@nube-auth/client';
 
-const nubeAuth = new NubeAuthClient({ appId: 'your-app' });
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+});
 
-// OAuth login
-await nubeAuth.login({ provider: 'google' });
+// Step 1. Keep codeVerifier until the browser comes back
+const { url, codeVerifier } = await client.app.buildOAuthUrl({
+  returnTo: 'https://yourapp.com/auth/callback',
+});
 
-// Magic link
-await nube-auth.sendMagicLink({ email: 'user@example.com' });
-
-// Get current user
-const user = await nubeAuth.getUser();
-
-// Logout
-await nubeAuth.logout();
+// Step 4. `code` comes from the callback address
+const { sessionToken, userId } = await client.app.exchangeCode(code, { codeVerifier });
 ```
 
-## User Object
+The [Integration Guide](/integration/quickstart) shows the whole flow.
 
-After authentication, you get a user object:
+## The User
 
-```typescript
-interface User {
-  id: string;
-  email: string;
-  name: string | null;
-  avatar: string | null;
-  provider: 'google' | 'github' | 'email';
-  createdAt: Date;
-  updatedAt: Date;
+`GET /v1/me` and `client.me.get()` return:
+
+```json
+{
+  "id": "USR0...",
+  "email": "user@example.com",
+  "name": "Ada",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "entitlements": {}
 }
 ```
 
-## Session Management
-
-Sessions are automatically managed:
-
-- **Access tokens** - Short-lived (15 min default)
-- **Refresh tokens** - Long-lived (7 days default)
-- **Rolling sessions** - Auto-extend on activity
-
-See [Sessions](/sessions/overview/) for details.
+`entitlements` is used by the admin dashboard. What a user has paid for is in their [license](/licensing/overview).
 
 ## Next Steps
 
-- [OAuth Providers](/authentication/oauth-providers/) - Configure providers
-- [Magic Links](/authentication/magic-links/) - Passwordless auth
+- [OAuth Providers](/authentication/oauth-providers)
+- [Magic Links](/authentication/magic-links)
+- [Sessions](/sessions/overview)

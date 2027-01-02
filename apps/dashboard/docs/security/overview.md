@@ -8,7 +8,7 @@ description: How Nube Auth protects sign-in, sessions and stored secrets
 ## Sign-in
 
 - A sign-in code is sent only to a redirect URI registered for the app.
-- Each sign-in must be finished by the browser that started it, and its state works once.
+- A sign-in with Google or GitHub must be finished by the browser that started it, within ten minutes.
 - PKCE (S256) is supported. The SDK always uses it.
 - Codes that are exchanged for a session token work once.
 - Emailed codes have six digits and last 10 minutes by default. Three wrong codes lock the address for 30 minutes.
@@ -17,7 +17,7 @@ description: How Nube Auth protects sign-in, sessions and stored secrets
 
 - Session tokens are 32 random bytes. Only their SHA-256 hash is stored.
 - Ending a session takes effect on the next request.
-- Each app sets how long its users stay signed in, from 1 to 365 days.
+- Each app has a session length, from 1 to 365 days. Using a session extends it.
 - Admin dashboard sessions end after 2 hours, or after 15 minutes without use.
 - The dashboards use signed cookies that are `HttpOnly` and `SameSite=Lax`.
 

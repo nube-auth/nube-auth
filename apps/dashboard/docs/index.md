@@ -75,7 +75,7 @@ if (code && codeVerifier) {
 }
 ```
 
-See the [Authentication API](/api/authentication) for each step, and [Security](/security/overview) for how sessions and secrets are protected.
+The [Integration Guide](/integration/quickstart) covers servers, React, native apps and licenses. See [Security](/security/overview) for how sessions and secrets are protected.
 
 ## Help
 

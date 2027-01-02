@@ -1,92 +1,48 @@
 ---
 title: Configuration
-description: Configure Nube Auth for your environment
+description: SDK options and app settings
 ---
 
-Nube Auth is configured through environment variables and SDK options.
-
-## SDK Configuration
+## SDK Options
 
 ```typescript
-import { NubeAuthClient } from '@nube-auth/sdk';
+import { NubeAuthClient } from '@nube-auth/client';
 
-const nubeAuth = new NubeAuthClient({
-  // Required
-  appId: 'your-app-id',
-  
-  // API URL (defaults to hosted Nube Auth)
-  apiUrl: 'https://api.nubeauth.com',
-  
-  // Optional: Custom redirect URI
-  redirectUri: 'https://yourapp.com/auth/callback',
-  
-  // Optional: Storage for tokens (defaults to localStorage)
-  storage: localStorage,
+const client = new NubeAuthClient({
+  // Required: the address of the API
+  gatewayUrl: 'https://api.nubeauth.com',
+
+  // Your app's ID. Needed for sign-in, licenses, plans and checkout
+  appId: 'APP0...',
+
+  // The signed-in user's token, from client.app.exchangeCode()
+  sessionToken: undefined,
+
+  // Called when a request gets a 401 response
+  onSessionExpired: () => console.log('Sign in again'),
 });
 ```
 
-## Environment Variables
+Two more options are for your backend only:
 
-For self-hosted deployments, configure these environment variables:
+| Option | What it is | Needed for |
+|--------|------------|------------|
+| `appSecret` | The app's client secret | `client.appCatalog` |
+| `s2sToken` | The app's service token | `client.users.provision()` |
 
-### Core Settings
+Both are on the app's **API Keys** page. Never use them in a browser.
 
-```bash
-# Application
-NODE_ENV=production
-PORT=3001
+## App Settings
 
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/nube-auth
+These are in **App Settings → Authentication**:
 
-# Redis
-REDIS_URL=redis://localhost:6379
-```
+| Setting | What it does |
+|---------|--------------|
+| **Session length** | From 1 to 365 days. A session that is used lasts longer |
+| **Redirect URIs** | Where users may be sent after sign-in. Scheme, host and path must match exactly |
+| **Allowed Hosts** | Optional. Host names without a port, such as `yourapp.com`. When set, requests from other sites are refused |
+| **CORS Origins** | Sites whose pages may call the API, such as `https://yourapp.com` |
 
-### Authentication
+## Self-Hosting
 
-```bash
-# JWT secrets (generate secure random strings)
-JWT_SECRET=your-jwt-secret
-SESSION_SECRET=your-session-secret
-
-# OAuth: Google
-GOOGLE_CLIENT_ID=your-client-id
-GOOGLE_CLIENT_SECRET=your-client-secret
-
-# OAuth: GitHub
-GITHUB_CLIENT_ID=your-client-id
-GITHUB_CLIENT_SECRET=your-client-secret
-```
-
-### Session Settings
-
-```bash
-# Session duration (seconds)
-SESSION_TTL=31536000  # 365 days
-
-# Rolling session extension
-SESSION_ROLLING=true
-SESSION_ROLLING_TTL=86400  # 1 day
-```
-
-## OAuth Provider Setup
-
-### Google
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com)
-2. Create OAuth 2.0 credentials
-3. Add authorized redirect URI: `https://your-domain/auth/callback/google`
-4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
-
-### GitHub
-
-1. Go to [GitHub Developer Settings](https://github.com/settings/developers)
-2. Create a new OAuth App
-3. Set callback URL: `https://your-domain/auth/callback/github`
-4. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
-
-## Next Steps
-
-- [OAuth Providers](/authentication/oauth-providers/) - Provider details
-- [Environment](/self-hosting/environment/) - Full environment reference
+See [Environment Variables](/self-hosting/environment) for the settings of your own installation.

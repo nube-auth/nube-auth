@@ -87,7 +87,7 @@ export default defineConfig({
 			{
 				text: "Integration",
 				items: [
-					{ text: "Quick Start", link: "/integration/quickstart" },
+					{ text: "Integration Guide", link: "/integration/quickstart" },
 					{ text: "Browser Extension", link: "/integration/browser-extension" },
 				],
 			},
@@ -103,7 +103,7 @@ export default defineConfig({
 				text: "Sessions",
 				items: [
 					{ text: "Overview", link: "/sessions/overview" },
-					{ text: "Token Refresh", link: "/sessions/token-refresh" },
+					{ text: "Session Lifetime", link: "/sessions/token-refresh" },
 				],
 			},
 			{

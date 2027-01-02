@@ -18,6 +18,8 @@ Nube Auth stores the features and returns them with the license. Your app decide
 
 ## Read the User's License
 
+On a server, in a native app or in an extension:
+
 ```typescript
 import { NubeAuthClient } from '@nube-auth/client';
 
@@ -67,17 +69,19 @@ A user gets a license the first time they sign in to your app when both of these
 
 ## Gating Features in React
 
+Load the license once, on your backend or with [a request from the browser](/integration/quickstart#in-the-browser), and pass it down:
+
 ```tsx
+import type { License } from '@nube-auth/client';
 import type { ReactNode } from 'react';
-import { useLicense } from '@nube-auth/react';
 
-function FeatureGate({ feature, children }: { feature: string; children: ReactNode }) {
-  const { license, isActive, isLoading } = useLicense();
-
-  if (isLoading) return null;
-  if (!isActive || license?.plan?.features[feature] !== true) return <p>Upgrade to use this.</p>;
-
-  return <>{children}</>;
+function FeatureGate({ license, feature, children }: {
+  license: License | null;
+  feature: string;
+  children: ReactNode;
+}) {
+  const allowed = license?.status === 'active' && license.plan?.features[feature] === true;
+  return allowed ? <>{children}</> : <p>Upgrade to use this.</p>;
 }
 ```
 
@@ -90,6 +94,8 @@ Add an endpoint in **App → Webhooks** to hear about license changes. Check the
 ```typescript
 import express from 'express';
 import { verifyWebhookSignature } from '@nube-auth/client';
+
+const app = express();
 
 app.post('/webhooks/nube-auth', express.raw({ type: 'application/json' }), async (req, res) => {
   const valid = await verifyWebhookSignature({

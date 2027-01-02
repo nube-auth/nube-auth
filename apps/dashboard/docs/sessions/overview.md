@@ -1,109 +1,53 @@
 ---
 title: Sessions Overview
-description: Understanding session management in Nube Auth
+description: Session tokens, and how to list and end sessions
 ---
 
-Nube Auth handles session management automatically with secure, scalable sessions.
-
-## How Sessions Work
-
-When a user authenticates:
-
-1. **Access token** created (short-lived, 15 min default)
-2. **Refresh token** created (long-lived, 7 days default)
-3. Tokens stored in Redis for fast validation
-4. Session metadata tracked for analytics
-
-## Session Structure
+Signing in gives your app a **session token**: a random string that stands for one user in one app. Send it as a Bearer token. It holds no data, so it cannot be read like a JWT.
 
 ```typescript
-interface Session {
-  id: string;
-  userId: string;
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: Date;
-  createdAt: Date;
-  lastActiveAt: Date;
-  metadata: {
-    ip: string;
-    userAgent: string;
-    device: string;
-  };
-}
-```
-
-## Rolling Sessions
-
-Sessions automatically extend on activity:
-
-```bash
-# Enable rolling sessions
-SESSION_ROLLING=true
-
-# Extension window (activity within this window extends session)
-SESSION_ROLLING_TTL=86400  # 1 day
-
-# Maximum session lifetime
-SESSION_MAX_TTL=2592000  # 30 days
-```
-
-With rolling sessions:
-- User active daily → session stays valid
-- User inactive for 7 days → session expires
-- Maximum 30 days regardless of activity
-
-## Managing Sessions
-
-### Get Current Session
-
-```typescript
-const session = await nube-auth.getSession();
-
-console.log(session.expiresAt);
-console.log(session.metadata.device);
-```
-
-### List All Sessions
-
-```typescript
-// Get all active sessions for the user
-const sessions = await nube-auth.getSessions();
-
-sessions.forEach(session => {
-  console.log(session.metadata.device, session.lastActiveAt);
+const client = new NubeAuthClient({
+  gatewayUrl: 'https://api.nubeauth.com',
+  appId: 'APP0...',
+  sessionToken,
 });
 ```
 
-### Revoke Sessions
+Keep the token where only your app can read it: your server's session store, the system keychain, or the extension's storage.
+
+## List Sessions
 
 ```typescript
-// Revoke a specific session
-await nube-auth.revokeSession({ sessionId: 'session-id' });
+const { sessions } = await client.sessions.list();
 
-// Revoke all sessions except current
-await nube-auth.revokeAllSessions({ exceptCurrent: true });
-
-// Revoke all sessions (logout everywhere)
-await nube-auth.revokeAllSessions();
+for (const session of sessions) {
+  console.log(session.id, session.userAgent, session.country, session.isCurrent);
+}
 ```
 
-## Session Storage
+The list holds all of the user's sign-ins, also those in other apps.
 
-Sessions are stored in Redis for performance:
+## Sign Out
 
-- **Fast lookups** - Sub-millisecond validation
-- **Automatic expiration** - Redis TTL handles cleanup
-- **Scalable** - Works across multiple server instances
+End the current session, then delete your copy of the token:
 
-## Security Features
+```typescript
+const { sessions } = await client.sessions.list();
+const current = sessions.find((session) => session.isCurrent);
+if (current) await client.sessions.delete(current.id);
+```
 
-- **Secure tokens** - Cryptographically signed JWTs
-- **HTTP-only cookies** - Tokens protected from XSS
-- **CSRF protection** - State validation on OAuth flows
-- **Device fingerprinting** - Track session origins
+`client.auth.logout()` and `client.auth.checkStatus()` are for the Nube Auth dashboards, which use cookies. They do nothing for a session token.
+
+## Sign Out Everywhere
+
+```typescript
+await client.sessions.deleteAll();
+```
+
+This ends every session of the user, including the current one.
 
 ## Next Steps
 
-- [Token Refresh](/sessions/token-refresh/) - How token refresh works
-- [REST API](/api/sessions/) - Session API endpoints
+- [Session Lifetime](/sessions/token-refresh)
+- [Sessions API](/api/sessions)

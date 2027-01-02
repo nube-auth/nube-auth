@@ -5,40 +5,31 @@ outline: deep
 ---
 
 ::: tip Beta
-Nube Auth is currently in beta. We're actively developing new features and improvements. Your feedback is valuable!
+Nube Auth is currently in beta. Your feedback is valuable!
 :::
 
-Nube Auth is an authentication, session management, and licensing platform designed for modern SaaS applications.
+Nube Auth handles sign-in, licenses and payments for your apps.
 
-## What is Nube Auth?
+## What It Does
 
-Nube Auth provides everything you need to handle user authentication, manage sessions, and implement flexible licensing in your applications:
+- **Sign-in** - Google, GitHub, and email codes with magic links
+- **Sessions** - See a user's sessions and end any of them
+- **Licensing** - Plans with your own features, and licenses that say who has which plan
+- **Payments** - Checkout, subscriptions and refunds through Stripe or Dodo Payments
+- **Teams** - Projects with several apps, and members with a role
 
-- **Authentication** - OAuth providers (Google, GitHub), magic links, and more
-- **Sessions** - Rolling sessions with Redis caching and configurable TTLs
-- **Licensing** - Plans, tiers, entitlements, and usage tracking
-- **Multi-tenant** - Projects, apps, and team management with RBAC
+## Parts
 
-## Architecture
+| Part | Description |
+|------|-------------|
+| **API** | Signs users in and answers your app's requests |
+| **Admin Dashboard** | Where you manage projects, apps, plans and users |
+| **User Dashboard** | Where your users see their profile and sessions |
+| **SDK** | `@nube-auth/client` for TypeScript and JavaScript, and `@nube-auth/react` |
 
-Nube Auth consists of several components:
-
-| Component | Description |
-|-----------|-------------|
-| **Gateway** | API gateway handling auth flows and request routing |
-| **Core** | Main API server for users, sessions, and licenses |
-| **Dashboard** | Admin and user interfaces |
-| **SDK** | Client libraries for easy integration |
-
-## Why Nube Auth?
-
-- **Simple Integration** - Get authentication running in minutes
-- **Flexible** - Adapt to any business model with customizable licensing
-- **Fast** - Built on Hono with PostgreSQL and Redis
-- **Modern** - Designed for SaaS applications with multi-tenant support
+You can use the hosted service, or [host it yourself](/self-hosting/docker).
 
 ## Next Steps
 
-- [Quick Start](/getting-started/quickstart/) - Get up and running in minutes
-- [Installation](/getting-started/installation/) - Detailed setup instructions
-- [Configuration](/getting-started/configuration/) - Configure for your needs
+- [Quick Start](/getting-started/quickstart)
+- [Integration Guide](/integration/quickstart)
