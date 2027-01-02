@@ -1,0 +1,25 @@
+apps/packages/api/src/routes/admin/me.ts
+  s_fcf37881406049::t_2c35f287a64fa2 5,25
+apps/dashboard/docs/dashboards/admin-dashboard.md
+  s_fcf37881406049::t_2c35f287a64fa2 199
+apps/dashboard/admin/src/hooks/api.ts
+  s_fcf37881406049::t_2c35f287a64fa2 95-96
+apps/dashboard/admin/src/layouts/AppSidebar.tsx
+  s_fcf37881406049::t_2c35f287a64fa2 28,77,130,136,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d6a776c7b6202333d76fb6c7f11dcb10557b4c05",
+  "prompts": {},
+  "sessions": {
+    "s_fcf37881406049": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6c13fcd-57c4-44de-bba5-59c4c3e90b4f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
