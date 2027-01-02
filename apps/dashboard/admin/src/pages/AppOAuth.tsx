@@ -1,19 +1,7 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Chip,
-	Icon,
-	IconType,
-	Text,
-} from "@nube-auth/components";
+import { Alert, Button, Card, CardBody, Chip, Icon, IconType, Text } from "@nube-auth/components";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
 import { useApp, useProject, useUpdateApp } from "../hooks/api";
@@ -83,27 +71,7 @@ export default function AppOAuthPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project?.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>OAuth</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>OAuth config</PageTitle>
 
 			{/* Page Header */}
 			<div className="flex justify-between items-center">

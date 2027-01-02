@@ -1,20 +1,8 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Icon,
-	IconBox,
-	IconType,
-	Text,
-} from "@nube-auth/components";
+import { Alert, Button, Card, CardBody, Icon, IconBox, IconType, Text } from "@nube-auth/components";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
 import config from "../config";
@@ -156,27 +144,7 @@ export function AppApiKeysPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>API Keys</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>API keys</PageTitle>
 
 			{/* Page Header */}
 			<Text className="text-muted">Manage your app's API credentials for integration</Text>

@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -16,6 +12,7 @@ import {
 } from "@nube-auth/components";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { config } from "../config";
 import { useApp, useProject } from "../hooks/api";
@@ -47,27 +44,7 @@ export function AppDevelopersPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Integration Guide</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Integration guide</PageTitle>
 
 			{/* Page Header */}
 			<Text className="text-muted">Learn how to integrate Nube Auth authentication into your application</Text>

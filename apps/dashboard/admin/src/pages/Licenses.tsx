@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Card,
 	CardBody,
 	Chip,
@@ -20,6 +16,7 @@ import {
 	TableHeader,
 	Text,
 } from "@nube-auth/components";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useLicenses } from "../hooks/api";
 
@@ -41,13 +38,7 @@ export function LicensesPage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Licenses</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>All licenses</PageTitle>
 			<Text className="text-muted">View and manage your license keys</Text>
 
 			{/* Stats */}

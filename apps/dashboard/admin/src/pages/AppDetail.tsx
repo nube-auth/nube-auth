@@ -1,21 +1,8 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Card,
-	CardBody,
-	Chip,
-	Heading,
-	Icon,
-	IconBox,
-	IconType,
-	Text,
-} from "@nube-auth/components";
+import { Alert, Card, CardBody, Chip, Heading, Icon, IconBox, IconType, Text } from "@nube-auth/components";
 import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { EntityIcon } from "../components/EntityIcon";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useApp, useAppStats, useProject } from "../hooks/api";
 
@@ -98,25 +85,7 @@ export function AppDetailPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps`} />}>Apps</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>{app.name}</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>{app.name}</PageTitle>
 
 			{/* App Header */}
 			<Card>

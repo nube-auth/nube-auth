@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -25,6 +21,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { IconPicker } from "../components/IconPicker";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
 import config from "../config";
@@ -168,27 +165,7 @@ export function AppSettingsPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Settings</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>App settings</PageTitle>
 
 			{/* Page Header */}
 			<Text className="text-muted">Configure your application settings and preferences</Text>

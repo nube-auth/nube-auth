@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -22,6 +18,7 @@ import {
 } from "@nube-auth/components";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
+import { PageTitle } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { fetchAPI, useMe } from "../hooks/api";
 
@@ -88,13 +85,7 @@ export function ProfilePage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Profile</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Profile</PageTitle>
 			<ProfileHeader
 				name={profile.name || "Admin"}
 				email={email}

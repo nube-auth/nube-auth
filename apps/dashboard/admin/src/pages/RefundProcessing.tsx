@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -20,7 +16,7 @@ import {
 	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { PageTitle } from "../components/Page";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { useBillingPurchases, useBillingRefunds, useCreateRefund } from "../hooks/api";
@@ -235,16 +231,7 @@ export function RefundProcessingPage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/billing" />}>Billing</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Refunds</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Refunds</PageTitle>
 
 			<div className="flex justify-between items-center">
 				<Text className="text-muted">Create and manage customer refunds</Text>

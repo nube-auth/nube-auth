@@ -1,261 +1,150 @@
-import {
-	Alert,
-	Avatar,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Chip,
-	DataTable,
-	DataTableHeader,
-	DataTableRow,
-	EmptyState,
-	Heading,
-	Icon,
-	IconBox,
-	IconType,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	Text,
-} from "@nube-auth/components";
-import { DEFAULT_APP_ICON_ID, DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
+import { Avatar, AvatarFallback, Button, Chip, EmptyState, Icon, IconType, initialsOf } from "@nube-auth/components";
+import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { EntityIcon } from "../components/EntityIcon";
+import { CopyButton, LoadFailed, PageHeader, Panel, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useProjectOverview } from "../hooks/api";
+import { revenueAmounts } from "../lib/revenue";
 
 export function ProjectDetailPage() {
-	const { projectId } = useParams<{ projectId: string }>();
+	const { projectId = "" } = useParams<{ projectId: string }>();
 	const navigate = useNavigate();
-	const { data: overview, isLoading, error } = useProjectOverview(projectId || "");
+	const { data: overview, isPending, refetch } = useProjectOverview(projectId);
 
-	if (isLoading) {
-		return <PageLoader />;
-	}
-
+	if (isPending) return <PageLoader />;
 	if (!overview) {
 		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				{error?.message ?? "Project not found"}
-			</Alert>
+			<>
+				<PageHeader title="Project" />
+				<LoadFailed onRetry={refetch}>This project did not load.</LoadFailed>
+			</>
 		);
 	}
 
 	const { project, apps, members, stats } = overview;
+	const [paid, ...otherCurrencies] = revenueAmounts(stats.revenueByCurrency);
+	const newApp = (
+		<Button onClick={() => navigate(`/projects/${projectId}/apps/new`)}>
+			<Icon icon={IconType.Add} size={16} />
+			New app
+		</Button>
+	);
 
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>{project.name}</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
-
-			{/* Project Header Card */}
-			<Card>
-				<CardBody>
-					<div className="flex items-start justify-between gap-8">
-						{/* Left: Main Info */}
-						<div className="flex items-start gap-5 flex-1">
-							<IconBox size="lg" variant="primary-subtle">
-								<EntityIcon id={project.icon} fallbackId={DEFAULT_PROJECT_ICON_ID} size={28} />
-							</IconBox>
-							<div className="flex-1">
-								<div className="mb-2">
-									<Chip variant="success" size="sm">
-										Active
-									</Chip>
-								</div>
-								{project.description && (
-									<Text className="text-muted mb-4 max-w-2xl">{project.description}</Text>
-								)}
-								<div className="flex items-start gap-6">
-									<div>
-										<Text className="text-muted mb-1 uppercase font-medium text-xs">Slug</Text>
-										<Chip variant="info" size="sm">
-											{project.slug}
-										</Chip>
-									</div>
-									<div>
-										<Text className="text-muted mb-1 uppercase font-medium text-xs">
-											Project ID
-										</Text>
-										<Chip variant="info" size="sm">
-											{project.id}
-										</Chip>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</CardBody>
-			</Card>
-
-			{/* Stats Grid */}
-			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-				<Card>
-					<CardBody>
-						<IconBox size="md" variant="danger-subtle" className="mb-3">
-							<Icon icon={IconType.Dashboard} size={20} />
-						</IconBox>
-						<Heading className="mb-1">{stats.totalApps}</Heading>
-						<Text className="text-muted">Applications</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<IconBox size="md" variant="warning-subtle" className="mb-3">
-							<Icon icon={IconType.UserMultiple} size={20} />
-						</IconBox>
-						<Heading className="mb-1">{stats.totalUsers}</Heading>
-						<Text className="text-muted">Total Users</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<IconBox size="md" variant="success-subtle" className="mb-3">
-							<Icon icon={IconType.Key} size={20} />
-						</IconBox>
-						<Heading className="mb-1">{stats.activeLicenses}</Heading>
-						<Text className="text-muted">Active Licenses</Text>
-						<Text className="text-muted mt-1">{stats.totalLicenses} total</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<IconBox size="md" variant="warning-subtle" className="mb-3">
-							<Icon icon={IconType.DollarCircle} size={20} />
-						</IconBox>
-						<Heading className="mb-1">${stats.totalRevenue.toFixed(2)}</Heading>
-						<Text className="text-muted">Revenue</Text>
-					</CardBody>
-				</Card>
-			</div>
-
-			{/* Applications Section */}
-			<DataTable
-				header={<DataTableHeader title="Applications" description="Apps registered under this project" />}
-				isEmpty={apps.length === 0}
-				emptyState={
-					<EmptyState
-						icon={IconType.Dashboard}
-						title="No applications yet"
-						description="Create your first app to start managing authentication."
-						action={
-							<Button variant="primary" onClick={() => navigate(`/projects/${projectId}/apps/new`)}>
-								<Icon icon={IconType.Add} size={16} />
-								Create App
-							</Button>
-						}
-					/>
+		<>
+			<PageHeader
+				title={project.name}
+				actions={
+					<>
+						<CopyButton value={project.id} label="Copy project ID" />
+						{apps.length > 0 && newApp}
+					</>
 				}
 			>
-				<TableHeader>
-					<tr>
-						<TableHead>Name</TableHead>
-						<TableHead>Users</TableHead>
-						<TableHead>Licenses</TableHead>
-						<TableHead>Revenue</TableHead>
-						<TableHead>Status</TableHead>
-						<TableHead className="w-8"></TableHead>
-					</tr>
-				</TableHeader>
-				<TableBody>
-					{apps.map((app) => {
-						const appStat = app.stats;
-						return (
-							<DataTableRow
-								key={app.id}
-								onClick={() => navigate(`/projects/${projectId}/apps/${app.id}`)}
-							>
-								<TableCell>
-									<div className="flex items-center gap-3">
-										<IconBox size="sm" variant="secondary-subtle">
-											<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={18} />
-										</IconBox>
-										<Text className="font-medium">{app.name}</Text>
-									</div>
-								</TableCell>
-								<TableCell>
-									<Text className="font-semibold">{appStat?.users ?? "—"}</Text>
-								</TableCell>
-								<TableCell>
-									<Text className="font-semibold">{appStat?.licenses ?? "—"}</Text>
-								</TableCell>
-								<TableCell>
-									<Text className="font-semibold">
-										{appStat?.revenue != null ? `$${appStat.revenue.toFixed(2)}` : "—"}
-									</Text>
-								</TableCell>
-								<TableCell>
-									<Chip variant="success" size="sm">
-										Active
-									</Chip>
-								</TableCell>
-								<TableCell className="text-right pr-4">
-									<Icon icon={IconType.ArrowRight} size={18} className="text-primary" />
-								</TableCell>
-							</DataTableRow>
-						);
-					})}
-				</TableBody>
-			</DataTable>
+				{project.description && <p className="max-w-2xl">{project.description}</p>}
+				<p>
+					Project ID <span className="font-mono text-sm">{project.id}</span>
+				</p>
+			</PageHeader>
 
-			{/* Members Section */}
-			<DataTable
-				header={<DataTableHeader title="Team Members" description="People with access to this project" />}
-				isEmpty={members.length === 0}
-				emptyState={<Text className="text-center py-8 text-muted">No team members found</Text>}
-			>
-				<TableHeader>
-					<tr>
-						<TableHead>User</TableHead>
-						<TableHead>User Id</TableHead>
-						<TableHead>Role</TableHead>
-						<TableHead>Joined</TableHead>
-					</tr>
-				</TableHeader>
-				<TableBody>
-					{members.map((member) => (
-						<DataTableRow key={member.id}>
-							<TableCell>
-								<div className="flex items-center gap-3">
-									<Avatar size="sm">{member.name?.charAt(0).toUpperCase() || "?"}</Avatar>
-									<Text className="font-medium">{member.name}</Text>
-								</div>
-							</TableCell>
-							<TableCell>
-								<code className="px-2 py-1 bg-surface-secondary rounded text-xs font-mono">
-									{member.userId}
-								</code>
-							</TableCell>
-							<TableCell>
-								<Chip variant={member.role === "owner" ? "info" : "default"} size="sm">
+			<dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+				<StatCard label="Apps" value={stats.totalApps} />
+				<StatCard label="Users" value={stats.totalUsers} detail="In all apps together" />
+				<StatCard
+					label="Licenses in use"
+					value={stats.activeLicenses}
+					detail={`${stats.totalLicenses} given in total`}
+				/>
+				<StatCard
+					label="Paid so far"
+					value={paid}
+					detail={otherCurrencies.length > 0 && `and ${otherCurrencies.join(", ")}`}
+				/>
+			</dl>
+
+			<div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+				<Panel
+					title="Apps"
+					action={
+						apps.length > 0 && (
+							<Link to={`/projects/${projectId}/apps`} className="text-sm font-medium text-primary">
+								Compare apps
+							</Link>
+						)
+					}
+				>
+					{apps.length === 0 ? (
+						<EmptyState
+							icon={IconType.LayoutGrid}
+							title="No apps yet"
+							description="An app is what your users sign in to."
+							action={newApp}
+							className="py-8"
+						/>
+					) : (
+						<ul className="divide-y divide-border">
+							{apps.map((app) => (
+								<li key={app.id}>
+									<Link
+										to={`/projects/${projectId}/apps/${app.id}`}
+										className="group flex items-center gap-3 rounded py-3.5 outline-primary focus-visible:outline-2"
+									>
+										<span className="grid size-9 shrink-0 place-items-center rounded bg-(--info-bg) text-(--info-text)">
+											<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={18} />
+										</span>
+										<span className="min-w-0 flex-1">
+											<span className="block truncate font-medium group-hover:underline">
+												{app.name}
+											</span>
+											<span className="block text-sm text-muted">
+												{app.stats
+													? `${count(app.stats.users, "user")}, ${count(app.stats.licenses, "license")}`
+													: "Test app, not counted"}
+											</span>
+										</span>
+										{app.stats && (
+											<span className="text-right text-sm tabular-nums">
+												{revenueAmounts(app.stats.revenueByCurrency).map((amount) => (
+													<span key={amount} className="block">
+														{amount}
+													</span>
+												))}
+											</span>
+										)}
+										<Icon icon={IconType.ArrowRight} size={16} className="text-muted" />
+									</Link>
+								</li>
+							))}
+						</ul>
+					)}
+				</Panel>
+
+				<Panel
+					title="Team"
+					action={
+						<Link to={`/projects/${projectId}/team`} className="text-sm font-medium text-primary">
+							Open team
+						</Link>
+					}
+				>
+					<ul className="divide-y divide-border">
+						{members.map((member) => (
+							<li key={member.id} className="flex items-center gap-3 py-3">
+								<Avatar size="sm">
+									<AvatarFallback>{initialsOf(member.name || "?")}</AvatarFallback>
+								</Avatar>
+								<span className="min-w-0 flex-1 truncate font-medium">{member.name || "No name"}</span>
+								<Chip size="sm" variant="outline" className="capitalize">
 									{member.role}
 								</Chip>
-							</TableCell>
-							<TableCell>
-								<Text className="text-muted">{new Date(member.createdAt).toLocaleDateString()}</Text>
-							</TableCell>
-						</DataTableRow>
-					))}
-				</TableBody>
-			</DataTable>
-		</div>
+							</li>
+						))}
+					</ul>
+				</Panel>
+			</div>
+		</>
 	);
 }
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;

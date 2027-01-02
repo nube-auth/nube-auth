@@ -1,9 +1,5 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -37,9 +33,10 @@ import {
 	Textarea,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { MetadataEditor, type MetadataRow, metadataFromRows, rowsFromMetadata } from "../components/MetadataEditor";
+import { PageTitle } from "../components/Page";
 
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
@@ -94,26 +91,7 @@ export function AppLicensesPage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Licenses & Plans</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Licenses & plans</PageTitle>
 
 			<Text className="text-muted">Manage plans, pricing, and user licenses for {app.name}</Text>
 

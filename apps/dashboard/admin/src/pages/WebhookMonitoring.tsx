@@ -1,8 +1,4 @@
 import {
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -20,7 +16,7 @@ import {
 	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { PageTitle } from "../components/Page";
 import { Select } from "../components/Select";
 import { useRetryWebhook, useWebhookDetail, useWebhookLogs } from "../hooks/api";
 import { providerLabel, providerOptions } from "../lib/providers";
@@ -290,16 +286,7 @@ export function WebhookMonitoringPage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/billing" />}>Billing</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Webhook Monitoring</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Provider events</PageTitle>
 
 			<Text className="text-muted">Monitor webhook deliveries and troubleshoot integration issues</Text>
 

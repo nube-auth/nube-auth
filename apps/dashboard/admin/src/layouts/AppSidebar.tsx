@@ -1,275 +1,199 @@
 import {
 	Avatar,
 	AvatarFallback,
+	BrandLockup,
+	cn,
 	Icon,
 	IconType,
+	initialsOf,
 	Menu,
+	MenuGroup,
+	MenuGroupLabel,
 	MenuItem,
 	MenuPopup,
 	MenuTrigger,
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
+	SidebarGroup,
+	SidebarGroupTitle,
 	SidebarHeader,
 	SidebarItem,
 	SidebarItemButton,
 	SidebarList,
-	SidebarLogo,
 	SidebarMenu,
+	Spinner,
 } from "@nube-auth/components";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { DEFAULT_APP_ICON_ID, DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { EntityIcon } from "../components/EntityIcon";
 import config from "../config";
+import { type AdminUser, useApp, useProject, useProjectApps, useProjects } from "../hooks/api";
+import { activeItem, navigationFor } from "./navigation";
 
 interface AppSidebarProps {
-	user: {
-		name?: string;
-		email?: string;
-		primary_email?: string;
-		paymentPlayground?: boolean;
-	};
+	user: AdminUser;
 	onLogout: () => void;
 	isLoggingOut: boolean;
 }
 
 export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
-	const location = useLocation();
-	const navigate = useNavigate();
+	const { pathname } = useLocation();
 	const { projectId, appId } = useParams<{ projectId?: string; appId?: string }>();
-
-	// User initials
-	const initials = user.name
-		? user.name
-				.split(" ")
-				.map((n: string) => n[0])
-				.join("")
-				.toUpperCase()
-				.slice(0, 2)
-		: (user.email || user.primary_email)?.charAt(0).toUpperCase() || "U";
-
-	// Check if link is active
-	const isLinkActive = (path: string) => {
-		if (path === "/projects" && location.pathname === "/projects") return true;
-		if (path !== "/projects" && location.pathname.startsWith(path)) return true;
-		return false;
-	};
+	const groups = navigationFor({ projectId, appId, paymentPlayground: user.paymentPlayground });
+	const active = activeItem(groups, pathname);
+	const email = user.email || user.primary_email || "";
 
 	return (
-		<Sidebar size="loose" className="bg-background xl:bg-transparent max-lg:border-r border-border">
+		<Sidebar className="h-full text-sm">
 			<SidebarHeader>
-				{/* Logo */}
-				<Link to="/projects" className="flex items-center gap-2 no-underline">
-					<SidebarLogo>
-						<img src="/favicon.png" alt="Nube Auth" className="size-8" />
-						<span className="font-semibold">Nube Auth</span>
-					</SidebarLogo>
-					<span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{config.envTag}</span>
-				</Link>
+				{projectId ? (
+					<Switcher projectId={projectId} appId={appId} />
+				) : (
+					<Link to="/home" className="flex h-12 items-center px-2.5 no-underline">
+						<BrandLockup envTag={config.envTag} />
+					</Link>
+				)}
 			</SidebarHeader>
 
 			<SidebarContent>
-				<SidebarMenu>
-					<SidebarList>
-						<Navigation
-							location={location}
-							projectId={projectId}
-							appId={appId}
-							isLinkActive={isLinkActive}
-							paymentPlayground={user.paymentPlayground}
-						/>
-					</SidebarList>
+				<SidebarMenu aria-label="Main">
+					{groups.map((group) => (
+						<SidebarGroup key={group.title} aria-label={group.title}>
+							<SidebarGroupTitle className="pb-1 text-[13px] font-normal">
+								{group.title}
+							</SidebarGroupTitle>
+							<SidebarList>
+								{group.items.map((item) => {
+									const isActive = item === active;
+									return (
+										<SidebarItem key={item.to}>
+											<SidebarItemButton
+												render={
+													<Link to={item.to} aria-current={isActive ? "page" : undefined} />
+												}
+												active={isActive}
+												className={cn(
+													"font-medium",
+													isActive &&
+														"text-(--sidebar-active-text) **:[svg]:text-(--sidebar-active-text)",
+												)}
+											>
+												<Icon icon={item.icon} />
+												{item.label}
+											</SidebarItemButton>
+										</SidebarItem>
+									);
+								})}
+							</SidebarList>
+						</SidebarGroup>
+					))}
 				</SidebarMenu>
 			</SidebarContent>
 
 			<SidebarFooter>
-				<SidebarMenu>
-					<SidebarList>
-						<SidebarItem>
-							<Menu>
-								<MenuTrigger
-									data-slot="sidebar-item-button"
-									render={
-										<SidebarItemButton className="border border-border">
-											<Avatar className="bg-primary text-white">
-												<AvatarFallback>{initials}</AvatarFallback>
-											</Avatar>
-											<div className="flex flex-col items-start">
-												<span className="font-medium text-sm">{user.name || "Admin"}</span>
-												<span className="text-xs text-muted">
-													{user.email || user.primary_email}
-												</span>
-											</div>
-											<Icon icon={IconType.ArrowDown} className="ml-auto" size={16} />
-										</SidebarItemButton>
-									}
-								/>
-								<MenuPopup className="w-(--anchor-width)" side="top">
-									<MenuItem onClick={() => navigate("/profile")}>
-										<Icon icon={IconType.User} />
-										Profile
-									</MenuItem>
-									<MenuItem onClick={() => onLogout()} disabled={isLoggingOut}>
-										<Icon icon={IconType.Logout} />
-										{isLoggingOut ? "Logging out..." : "Logout"}
-									</MenuItem>
-								</MenuPopup>
-							</Menu>
-						</SidebarItem>
-					</SidebarList>
-				</SidebarMenu>
+				<Menu>
+					<MenuTrigger
+						data-slot="sidebar-item-button"
+						render={
+							<SidebarItemButton>
+								<Avatar size="sm">
+									<AvatarFallback>{initialsOf(user.name || email || "Admin")}</AvatarFallback>
+								</Avatar>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate font-medium">{user.name || "Admin"}</span>
+									<span className="block truncate text-[13px] text-muted">{email}</span>
+								</span>
+								<Icon icon={IconType.Unfold} size={16} />
+							</SidebarItemButton>
+						}
+					/>
+					<MenuPopup className="w-(--anchor-width)" side="top" size="compact">
+						<MenuItem render={<Link to="/profile" />}>
+							<Icon icon={IconType.User} />
+							Profile
+						</MenuItem>
+						<MenuItem onClick={onLogout} disabled={isLoggingOut}>
+							<Icon icon={IconType.Logout} />
+							{isLoggingOut ? "Signing out…" : "Sign out"}
+						</MenuItem>
+					</MenuPopup>
+				</Menu>
 			</SidebarFooter>
 		</Sidebar>
 	);
 }
 
-// Navigation Component
-function Navigation({
-	location,
-	projectId,
-	appId,
-	isLinkActive,
-	paymentPlayground,
-}: {
-	location: ReturnType<typeof useLocation>;
-	projectId?: string;
-	appId?: string;
-	isLinkActive: (path: string) => boolean;
-	paymentPlayground?: boolean;
-}) {
-	// Determine which items to show based on context
-	let items: Array<{ to: string; label: string; icon: (typeof IconType)[keyof typeof IconType] }> = [];
-
-	// Global context navigation items
-	const globalItems = [
-		{ to: "/projects", label: "Projects", icon: IconType.Home },
-		{ to: "/billing", label: "Billing", icon: IconType.CreditCard },
-		{ to: "/licenses", label: "Licenses", icon: IconType.License },
-		{ to: "/webhooks", label: "Webhooks", icon: IconType.CloudUpload },
-		{ to: "/refunds", label: "Refunds", icon: IconType.ReturnRequest },
-		{ to: "/export", label: "Export", icon: IconType.FileExport },
-		...(paymentPlayground ? [{ to: "/playground/payments", label: "Playground", icon: IconType.TestTube }] : []),
-	];
-
-	// Project context navigation items
-	const projectItems = projectId
-		? [
-				{
-					to: `/projects/${projectId}`,
-					label: "Overview",
-					icon: IconType.Dashboard,
-				},
-				{
-					to: `/projects/${projectId}/stats`,
-					label: "Statistics",
-					icon: IconType.ChartColumn,
-				},
-				{
-					to: `/projects/${projectId}/apps`,
-					label: "Apps",
-					icon: IconType.LayoutGrid,
-				},
-				{
-					to: `/projects/${projectId}/team`,
-					label: "Team",
-					icon: IconType.UserGroup,
-				},
-				{
-					to: `/projects/${projectId}/payment-providers`,
-					label: "Payment Providers",
-					icon: IconType.CreditCard,
-				},
-				{
-					to: `/projects/${projectId}/settings`,
-					label: "Settings",
-					icon: IconType.Settings,
-				},
-			]
-		: [];
-
-	// App context navigation items
-	const appItems =
-		projectId && appId
-			? [
-					{
-						to: `/projects/${projectId}/apps/${appId}`,
-						label: "Dashboard",
-						icon: IconType.Dashboard,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/users`,
-						label: "Users",
-						icon: IconType.User,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/licenses`,
-						label: "Licenses & Plans",
-						icon: IconType.License,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/subscriptions`,
-						label: "Subscriptions",
-						icon: IconType.CreditCard,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/promotions`,
-						label: "Promotions",
-						icon: IconType.Ticket,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/api-keys`,
-						label: "API Keys",
-						icon: IconType.Key,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/oauth`,
-						label: "OAuth Config",
-						icon: IconType.ShieldKey,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/payment`,
-						label: "Payment Config",
-						icon: IconType.CreditCard,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/developers`,
-						label: "Integration Guide",
-						icon: IconType.Code,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/webhooks`,
-						label: "Webhooks",
-						icon: IconType.CloudUpload,
-					},
-					{
-						to: `/projects/${projectId}/apps/${appId}/settings`,
-						label: "App Settings",
-						icon: IconType.Settings,
-					},
-				]
-			: [];
-
-	// Determine which items to show based on context
-	if (location.pathname.includes("/apps/") && projectId && appId) {
-		items = appItems;
-	} else if (
-		projectId &&
-		location.pathname.includes(`/projects/${projectId}`) &&
-		!location.pathname.includes("/apps/")
-	) {
-		items = projectItems;
-	} else {
-		items = globalItems;
-	}
+/** Shows the project or app you are in, and opens the others. */
+function Switcher({ projectId, appId }: { projectId: string; appId?: string }) {
+	const { data: project } = useProject(projectId);
+	const { data: app } = useApp(projectId, appId ?? "");
+	const current = appId ? app : project;
 
 	return (
-		<>
-			{items.map((item) => (
-				<SidebarItem key={item.to}>
-					<SidebarItemButton render={<Link to={item.to} />} active={isLinkActive(item.to)}>
-						<Icon icon={item.icon} />
-						{item.label}
+		<Menu>
+			<MenuTrigger
+				data-slot="sidebar-item-button"
+				render={
+					<SidebarItemButton className="h-12">
+						<span className="grid size-8.5 shrink-0 place-items-center rounded bg-primary text-white">
+							<EntityIcon
+								id={current?.icon}
+								fallbackId={appId ? DEFAULT_APP_ICON_ID : DEFAULT_PROJECT_ICON_ID}
+								size={18}
+							/>
+						</span>
+						<span className="min-w-0 flex-1">
+							<span className="block truncate font-semibold">{current?.name ?? "…"}</span>
+							<span className="block truncate text-[13px] text-muted">
+								{appId ? project?.name : "Project"}
+							</span>
+						</span>
+						<Icon icon={IconType.Unfold} size={16} />
 					</SidebarItemButton>
-				</SidebarItem>
+				}
+			/>
+			<MenuPopup
+				align="start"
+				size="compact"
+				className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto"
+			>
+				{appId && <AppChoices projectId={projectId} projectName={project?.name} />}
+				<ProjectChoices />
+			</MenuPopup>
+		</Menu>
+	);
+}
+
+// These two are only on the page while the menu is open, so the lists load when they are needed.
+function AppChoices({ projectId, projectName }: { projectId: string; projectName?: string }) {
+	const { data: apps, isPending } = useProjectApps(projectId);
+	return (
+		<MenuGroup>
+			<MenuGroupLabel>Apps in {projectName ?? "this project"}</MenuGroupLabel>
+			{isPending && <Spinner className="mx-auto my-2" />}
+			{apps?.map((app) => (
+				<MenuItem key={app.id} render={<Link to={`/projects/${projectId}/apps/${app.id}`} />}>
+					<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={16} />
+					<span className="truncate">{app.name}</span>
+				</MenuItem>
 			))}
-		</>
+		</MenuGroup>
+	);
+}
+
+function ProjectChoices() {
+	const { data: projects, isPending } = useProjects();
+	return (
+		<MenuGroup>
+			<MenuGroupLabel>Projects</MenuGroupLabel>
+			{isPending && <Spinner className="mx-auto my-2" />}
+			{projects?.map((project) => (
+				<MenuItem key={project.id} render={<Link to={`/projects/${project.id}`} />}>
+					<EntityIcon id={project.icon} fallbackId={DEFAULT_PROJECT_ICON_ID} size={16} />
+					<span className="truncate">{project.name}</span>
+				</MenuItem>
+			))}
+		</MenuGroup>
 	);
 }

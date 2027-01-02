@@ -1,8 +1,4 @@
 import {
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -24,6 +20,7 @@ import {
 	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
+import { PageTitle } from "../components/Page";
 import { useBillingPurchases, useBillingStats, useBillingTransactions } from "../hooks/api";
 import { providerLabel } from "../lib/providers";
 
@@ -77,14 +74,7 @@ export function BillingDashboardPage() {
 
 	return (
 		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Billing</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Billing</PageTitle>
 
 			{/* Page Header */}
 			<div className="flex justify-between items-center">

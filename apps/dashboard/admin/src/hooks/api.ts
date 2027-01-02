@@ -43,14 +43,7 @@ export async function fetchAPI<T>(path: string, options?: RequestInit, schema?: 
 
 	// Add CSRF token for state-changing requests
 	if (options?.method && !["GET", "HEAD", "OPTIONS"].includes(options.method.toUpperCase())) {
-		const csrf = csrfHeaders();
-		if (import.meta.env.DEV) {
-			console.log(`[fetchAPI] ${options.method} ${path}`, {
-				crsfHeaders: csrf,
-				allHeaders: headers,
-			});
-		}
-		Object.assign(headers, csrf);
+		Object.assign(headers, csrfHeaders());
 	}
 
 	const response = await pingpong(`${GATEWAY_URL}${path}`, {
@@ -145,7 +138,6 @@ export function useProjects() {
 		},
 		staleTime: 5 * 60 * 1000, // 5 minutes
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -162,6 +154,7 @@ export function useProjectsStats() {
 						totalLicenses: number;
 						activeLicenses: number;
 						totalRevenue: number;
+						revenueByCurrency: Record<string, number>;
 					}
 				>;
 			}>("/v1/admin/projects/stats");
@@ -169,7 +162,6 @@ export function useProjectsStats() {
 		},
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -188,6 +180,18 @@ export function useCreateProject() {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["projects"] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
+		},
+	});
+}
+
+export function useDeleteProject(projectId: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => fetchAPI<{ id: string }>(`/v1/admin/projects/${projectId}`, { method: "DELETE" }),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ["projects"] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
 		},
 	});
 }
@@ -208,6 +212,7 @@ export function useUpdateProject(projectId: string) {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["projects"] });
 			queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["project-overview", projectId] });
 		},
 	});
 }
@@ -221,7 +226,6 @@ export function useProject(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -253,7 +257,6 @@ export function useProjectApps(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -262,13 +265,20 @@ export function useProjectAppsStats(projectId: string) {
 		queryKey: ["project-apps-stats", projectId],
 		queryFn: async () => {
 			return fetchAPI<{
-				stats: Record<string, { users: number; licenses: number; activeLicenses: number; revenue: number }>;
+				stats: Record<
+					string,
+					{
+						users: number;
+						licenses: number;
+						activeLicenses: number;
+						revenueByCurrency: Record<string, number>;
+					}
+				>;
 			}>(`/v1/admin/projects/${projectId}/apps/stats`);
 		},
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -287,6 +297,8 @@ export function useCreateApp(projectId: string) {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["project-apps", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["project-apps-stats", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
 		},
 	});
 }
@@ -300,7 +312,6 @@ export function useApp(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -337,7 +348,6 @@ export function useLicenses() {
 		},
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -355,8 +365,14 @@ export function useProjectMembers(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
+}
+
+/** Your role in a project. Undefined until it is known. */
+export function useProjectRole(projectId: string) {
+	const { data: me } = useMe();
+	const { data: members } = useProjectMembers(projectId);
+	return members?.find((member) => member.userId === me?.id)?.role;
 }
 
 export function useProjectStats(projectId: string) {
@@ -368,7 +384,9 @@ export function useProjectStats(projectId: string) {
 				totalUsers: number;
 				totalLicenses: number;
 				activeLicenses: number;
-				licenseCounts: Record<string, number>;
+				licensesInUseByPlan: { plan: string; app: string; count: number }[];
+				/** The last 12 weeks, oldest first. */
+				newUsersByWeek: number[];
 				totalRevenue: number;
 				revenueByCurrency: Record<string, number>;
 			}>(`/v1/admin/projects/${projectId}/stats`);
@@ -376,7 +394,6 @@ export function useProjectStats(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -396,7 +413,6 @@ export function useAppStats(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -422,7 +438,6 @@ export function useAppUsers(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -447,7 +462,6 @@ export function useAppPlans(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -603,7 +617,6 @@ export function useProjectPaymentProviders(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -622,7 +635,6 @@ export function useAvailablePaymentProviders() {
 		enabled: true,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -641,7 +653,6 @@ export function useSelectedPaymentProvider(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 

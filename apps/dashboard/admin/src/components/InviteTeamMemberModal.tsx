@@ -1,108 +1,97 @@
 import {
+	Alert,
 	Button,
 	Dialog,
 	DialogBody,
+	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogPopup,
 	DialogTitle,
+	Field,
+	FieldDescription,
+	FieldLabel,
 	Input,
 	Label,
 } from "@nube-auth/components";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useInviteTeamMember } from "../hooks/api";
 import { Select } from "./Select";
 import { useToast } from "./Toast";
 
-interface InviteTeamMemberModalProps {
-	projectId: string;
-	onClose: () => void;
-}
+const ROLES = [
+	{ value: "admin", label: "Admin" },
+	{ value: "member", label: "Member" },
+];
 
-export function InviteTeamMemberModal({ projectId, onClose }: InviteTeamMemberModalProps) {
+export function InviteTeamMemberModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
 	const [email, setEmail] = useState("");
 	const [role, setRole] = useState("admin");
-	const inviteMutation = useInviteTeamMember(projectId);
+	const { mutate: invite, isPending, error } = useInviteTeamMember(projectId);
 	const { showToast } = useToast();
 
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-
-		if (!email) {
-			showToast("Please enter an email address", "warning");
-			return;
-		}
-
-		try {
-			const result = await inviteMutation.mutateAsync({ email, role });
-			if (result.type === "member") {
-				showToast("User added to project successfully!", "success");
-			} else {
-				showToast("Invitation sent! The user will be added when they sign up with this email.", "success");
-			}
-			onClose();
-		} catch (error: unknown) {
-			if (error && typeof error === "object" && "message" in error) {
-				showToast(`Failed to invite team member: ${(error as { message: string }).message}`, "error");
-			} else {
-				showToast("Failed to invite team member", "error");
-			}
-		}
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		invite(
+			{ email, role },
+			{
+				onSuccess: (result) => {
+					showToast(
+						result.type === "member" ? `${email} is now in the team` : `Invitation sent to ${email}`,
+						"success",
+					);
+					onClose();
+				},
+			},
+		);
 	};
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogPopup className="w-[90%] max-w-[500px]">
+			<DialogPopup>
 				<DialogHeader>
-					<DialogTitle>Invite Team Member</DialogTitle>
+					<DialogTitle>Invite someone</DialogTitle>
 				</DialogHeader>
-				<DialogBody>
-					<p className="text-sm mb-6" style={{ color: "var(--muted)" }}>
-						Add a team member to this project. They must have a Nube Auth account.
-					</p>
-
-					<form id="invite-team-member" onSubmit={handleSubmit}>
-						<div className="mb-5">
-							<Label htmlFor="email" className="font-semibold">
-								Email Address *
-							</Label>
+				<form onSubmit={submit}>
+					<DialogBody className="space-y-5">
+						<DialogDescription>
+							Someone with a Nube Auth account joins at once. Anyone else gets an email, and has 7 days to
+							sign in with that address.
+						</DialogDescription>
+						<Field>
+							<Label htmlFor="invite-email">Email</Label>
 							<Input
-								id="email"
+								id="invite-email"
 								type="email"
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
-								placeholder="user@example.com"
 								required
+								value={email}
+								onChange={(event) => setEmail(event.target.value)}
 							/>
-						</div>
-
-						<div className="mb-7">
-							<Label htmlFor="role" className="font-semibold">
-								Role *
-							</Label>
-							<Select
-								value={role}
-								onChange={(value) => setRole(value)}
-								options={[
-									{ value: "admin", label: "Admin" },
-									{ value: "member", label: "Member" },
-								]}
-							/>
-							<p className="text-xs mt-1.5" style={{ color: "var(--dimmed)" }}>
-								<strong>Admin:</strong> Can manage apps, users, and invite members.{" "}
-								<strong>Member:</strong> Read-only access.
-							</p>
-						</div>
-					</form>
-				</DialogBody>
-				<DialogFooter>
-					<Button type="button" variant="outline" onClick={onClose} disabled={inviteMutation.isPending}>
-						Cancel
-					</Button>
-					<Button type="submit" form="invite-team-member" disabled={inviteMutation.isPending}>
-						{inviteMutation.isPending ? "Inviting..." : "Invite Member"}
-					</Button>
-				</DialogFooter>
+						</Field>
+						<Field>
+							<FieldLabel>Role</FieldLabel>
+							<Select value={role} onChange={setRole} options={ROLES} className="w-full" />
+							<FieldDescription>
+								{role === "admin"
+									? "Can change everything except roles and payment providers."
+									: "Can look at everything except payment providers, and change nothing."}
+							</FieldDescription>
+						</Field>
+						{error && (
+							<Alert variant="danger" role="alert">
+								{error.message}
+							</Alert>
+						)}
+					</DialogBody>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={onClose}>
+							Cancel
+						</Button>
+						<Button type="submit" disabled={isPending}>
+							{isPending ? "Inviting…" : "Invite"}
+						</Button>
+					</DialogFooter>
+				</form>
 			</DialogPopup>
 		</Dialog>
 	);

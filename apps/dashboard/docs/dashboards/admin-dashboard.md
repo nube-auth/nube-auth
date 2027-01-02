@@ -3,22 +3,24 @@ title: Admin Dashboard
 description: Guide to the Nube Auth Admin Dashboard
 ---
 
-Open **[manage.nubeauth.com](https://manage.nubeauth.com)** and sign in with Google. The sidebar changes with where you are: all projects, one project, or one app.
+Open **[manage.nubeauth.com](https://manage.nubeauth.com)** and sign in with Google. The menu changes with where you are: everything, one project, or one app. Inside a project or an app, its name at the top of the menu opens the others.
 
 ## Projects
 
 ### Create a Project
 
-1. Open **Projects** and click **New Project**
+1. Open **Projects** and click **New project**
 2. Enter a name. The slug is filled in for you, and must not be in use yet
-3. Choose an icon and add a description if you like
-4. Click **Create Project**
+3. Add a description and choose an icon if you like
+4. Click **Create project**
 
 ### Overview and Statistics
 
-Both show the number of apps and users, the active licenses and the total revenue. The overview also lists the project's apps and team.
+**Overview** shows the number of apps and users, the licenses in use, what was paid, and the project's apps and team. Each currency has its own amount.
 
-### Settings
+**Statistics** shows the new users of each of the last 12 weeks, the licenses in use for each plan, and the users of each app.
+
+### Project Settings
 
 Change the name, slug and description, or delete the project. Only the owner can delete it.
 
@@ -30,7 +32,7 @@ Nobody can sign in to the apps of a deleted project. Deleting a project or an ap
 
 ### Create an App
 
-Open **Apps** in a project and click **New App**. There are four steps:
+Open **Apps** in a project and click **New app**. There are four steps:
 
 1. **Basics** - name, slug, icon and description
 2. **Sign-in** - Google, GitHub, redirect URIs and allowed hosts
@@ -134,19 +136,19 @@ The list in the dashboard has more names, which are not sent yet. See [how to ch
 
 ## Payment Providers
 
-Payments are set up per project, by its owner, in **Project → Payment Providers**. Add a provider, choose **Test** or **Production**, and enter its keys. They are encrypted, and the dashboard does not show them again.
+Payments are set up per project, by its owner, in **Payment providers**. Click **Add a provider**, choose **Test** or **Live**, and enter its keys. They are encrypted, and the dashboard does not show them again. To change one key later, enter them all again.
 
-The **default** provider takes the payments. You can change it here, or in **App → Payment Config**. Both change it for the whole project.
+The provider marked **Takes payments** is the one your apps use. Change it with **Use for payments** in the menu of another provider, or in **Payment config** in an app. Both change it for the whole project.
 
 ### Stripe
 
 1. Get your keys from the [Stripe Dashboard](https://dashboard.stripe.com)
 2. Add them to Nube Auth:
-   - **Publishable Key**
-   - **Secret Key**
-   - **Webhook Secret**
-3. In Stripe, add the webhook endpoint shown on the provider's page in the dashboard. It ends in this
-   configuration's ID: `https://api.nubeauth.com/v1/payment/webhooks/stripe/CFG0...`
+   - **Publishable key**
+   - **Secret key**
+   - **Webhook signing secret**, from step 3
+3. In Stripe, add the webhook address shown in the form. It ends in the ID of this provider:
+   `https://api.nubeauth.com/v1/payment/webhooks/stripe/CFG0...`. Stripe then gives you the signing secret
 4. Send it these events:
    - `checkout.session.completed`
    - `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`, for bank payments
@@ -156,14 +158,14 @@ The **default** provider takes the payments. You can change it here, or in **App
 
 ### Dodo Payments
 
-1. Copy the webhook URL shown in the form, and add it as an endpoint in your Dodo dashboard
-2. Enter the API key, and the webhook secret that Dodo gave you
+1. Copy the webhook address shown in the form, and add it as an endpoint in your Dodo dashboard
+2. Enter the API key, and the signing secret that Dodo gave you
 
 ## Team
 
-**Project → Team** lists the members and their [roles](/dashboards/overview#roles).
+**Team** in a project lists the members and their [roles](/dashboards/overview#roles).
 
-Owners and admins can click **Invite Member** and choose **Admin** or **Member**. Someone who already has a Nube Auth account is added at once. Anyone else gets an email, and joins when they sign in with that address within 7 days.
+Owners and admins can click **Invite someone** and choose **Admin** or **Member**. Someone who already has a Nube Auth account is added at once. Anyone else gets an email, and joins when they sign in with that address within 7 days.
 
 Only the owner can change a role. The owner cannot be removed.
 
@@ -182,9 +184,9 @@ Only the owner can change a role. The owner cannot be removed.
 
 A full refund ends the license once the payment provider confirms it. A partial refund leaves the license as it is.
 
-## Payment Webhooks
+## Provider Events
 
-**Webhooks** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details.
+**Provider events** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details.
 
 A failed event is tried again by itself a few times. You can also:
 

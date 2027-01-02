@@ -1,8 +1,4 @@
 import {
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
 	Card,
 	CardBody,
@@ -20,7 +16,7 @@ import {
 	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { PageTitle } from "../components/Page";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import { useBillingTransactions } from "../hooks/api";
@@ -161,16 +157,7 @@ export function TransactionExportPage() {
 
 	return (
 		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/billing" />}>Billing</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Transaction Export</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Export</PageTitle>
 
 			<Text className="text-muted">Export and analyze transaction history in CSV or JSON format</Text>
 
