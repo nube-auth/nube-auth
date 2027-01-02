@@ -155,6 +155,7 @@ statsRouter.get("/:projectId/stats", async (c: Context) => {
 		let totalLicenses = 0;
 		let activeLicenses = 0;
 		const licenseCounts: Record<string, number> = {};
+		const inUseByPlan = new Map<number, { plan: string; app: string; count: number }>();
 
 		for (const app of apps) {
 			const appLicenses = licensesByApp.get(app.id) ?? [];
@@ -170,11 +171,17 @@ statsRouter.get("/:projectId/stats", async (c: Context) => {
 				const plan = planMap.get(license.plan_id);
 				if (plan) {
 					licenseCounts[plan.slug] = (licenseCounts[plan.slug] || 0) + 1;
+					if (license.status === "active" || license.status === "trialing") {
+						const row = inUseByPlan.get(plan.id) ?? { plan: plan.name, app: app.name, count: 0 };
+						row.count++;
+						inUseByPlan.set(plan.id, row);
+					}
 				}
 			}
 		}
 
 		const totalUsers = await appUserQueries.countByProjectId(db, project.id);
+		const newUsersByWeek = await appUserQueries.countNewByWeek(db, project.id);
 		const revenueByCurrency = await paymentTransactionQueries.getRevenueByProjectIdGroupedByCurrency(
 			db,
 			project.id,
@@ -190,6 +197,8 @@ statsRouter.get("/:projectId/stats", async (c: Context) => {
 			totalLicenses,
 			activeLicenses,
 			licenseCounts,
+			licensesInUseByPlan: [...inUseByPlan.values()].sort((a, b) => b.count - a.count),
+			newUsersByWeek,
 			totalRevenue,
 			// Per-currency revenue in dollars (not cents)
 			revenueByCurrency: Object.fromEntries(
@@ -255,8 +264,16 @@ statsRouter.get("/:projectId/apps/stats", async (c: Context) => {
 		const userCountMap = new Map(userCounts);
 		const revenueMap = new Map(revenueByApp);
 
-		const appStats: Record<string, { users: number; licenses: number; activeLicenses: number; revenue: number }> =
-			{};
+		const appStats: Record<
+			string,
+			{
+				users: number;
+				licenses: number;
+				activeLicenses: number;
+				revenue: number;
+				revenueByCurrency: Record<string, number>;
+			}
+		> = {};
 
 		for (const app of apps) {
 			const appLicenses = licensesByApp.get(app.id) ?? [];
@@ -269,6 +286,9 @@ statsRouter.get("/:projectId/apps/stats", async (c: Context) => {
 				licenses: appLicenses.length,
 				activeLicenses,
 				revenue: totalRevenue,
+				revenueByCurrency: Object.fromEntries(
+					Object.entries(rev).map(([currency, cents]) => [currency, cents / 100]),
+				),
 			};
 		}
 

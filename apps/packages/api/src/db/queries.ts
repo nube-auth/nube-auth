@@ -396,7 +396,13 @@ export const projectInvitationQueries = {
 		return db
 			.select()
 			.from(project_invitations)
-			.where(and(eq(project_invitations.project_id, projectId), eq(project_invitations.status, "pending")));
+			.where(
+				and(
+					eq(project_invitations.project_id, projectId),
+					eq(project_invitations.status, "pending"),
+					isNull(project_invitations.deleted_at),
+				),
+			);
 	},
 
 	async findByEmail(db: DbClient, email: string) {
@@ -2492,6 +2498,26 @@ export const appUserQueries = {
 			.innerJoin(apps, eq(apps.id, app_users.app_id))
 			.where(and(eq(apps.project_id, projectId), eq(apps.is_test, false)));
 		return Number(result[0]?.count ?? 0);
+	},
+
+	/** People who first signed in to the project in each of the last `weeks` weeks, oldest first. */
+	async countNewByWeek(db: DbClient, projectId: number, weeks = 12, now = Date.now()): Promise<number[]> {
+		const joined = db
+			.select({ at: sql`min(${app_users.created_at})`.as("joined_at") })
+			.from(app_users)
+			.innerJoin(apps, eq(apps.id, app_users.app_id))
+			.where(and(eq(apps.project_id, projectId), eq(apps.is_test, false)))
+			.groupBy(app_users.user_id)
+			.as("joined");
+		const weeksAgo = (n: number) => sql.param(new Date(now - n * 7 * 86_400_000), app_users.created_at);
+		const columns = Object.fromEntries(
+			Array.from({ length: weeks }, (_, i) => [
+				`week${i}`,
+				sql<number>`count(case when ${joined.at} > ${weeksAgo(weeks - i)} and ${joined.at} <= ${weeksAgo(weeks - i - 1)} then 1 end)`,
+			]),
+		);
+		const [row] = await db.select(columns).from(joined);
+		return Array.from({ length: weeks }, (_, i) => Number(row?.[`week${i}`] ?? 0));
 	},
 };
 

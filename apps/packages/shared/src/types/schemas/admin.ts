@@ -250,7 +250,9 @@ export const ProjectOverviewResponseSchema = z.object({
 				.object({
 					users: z.number(),
 					licenses: z.number(),
+					/** Dollars only. revenueByCurrency has every currency. */
 					revenue: z.number(),
+					revenueByCurrency: z.record(z.string(), z.number()),
 				})
 				.nullable(),
 		}),
@@ -266,6 +268,7 @@ export const ProjectOverviewResponseSchema = z.object({
 		totalLicenses: z.number(),
 		activeLicenses: z.number(),
 		totalRevenue: z.number(),
+		revenueByCurrency: z.record(z.string(), z.number()),
 	}),
 });
 
