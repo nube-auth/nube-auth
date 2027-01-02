@@ -16,6 +16,7 @@
 		"build": "turbo run build",
 		"build:packages": "turbo build --filter='./apps/packages/*'",
 		"test": "turbo run test",
+		"test:pages": "pnpm --filter @nube-auth/page-tests test:pages",
 		"lint": "biome lint .",
 		"lint:fix": "biome lint --write --unsafe .",
 		"format": "biome format --write .",

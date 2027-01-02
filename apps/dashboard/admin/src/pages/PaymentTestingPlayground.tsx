@@ -256,6 +256,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">Project</label>
 									<Select
+										label="Project"
 										value={projectId}
 										onChange={setProjectId}
 										options={projectOptions}
@@ -268,6 +269,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">App</label>
 									<Select
+										label="App"
 										value={appId}
 										onChange={setAppId}
 										options={appOptions}
@@ -291,6 +293,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">User</label>
 									<Select
+										label="User"
 										value={userId}
 										onChange={setUserId}
 										options={userOptions}
@@ -316,6 +319,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">Plan</label>
 									<Select
+										label="Plan"
 										value={planId}
 										onChange={setPlanId}
 										options={planOptions}
@@ -351,6 +355,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">Provider</label>
 									<Select
+										label="Provider"
 										value={provider}
 										onChange={(value) => setProvider(value as "stripe" | "dodo")}
 										options={[
@@ -364,6 +369,7 @@ export default function PaymentTestingPlayground() {
 								<div>
 									<label className="block text-sm font-medium text-text-primary mb-1">Mode</label>
 									<Select
+										label="Mode"
 										value={mode}
 										onChange={(value) => setMode(value as "simulate" | "live")}
 										options={[

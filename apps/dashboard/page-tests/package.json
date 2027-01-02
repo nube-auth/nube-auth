@@ -1,0 +1,16 @@
+{
+	"name": "@nube-auth/page-tests",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test:pages": "playwright test",
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
+		"@playwright/test": "^1.66.1",
+		"@types/pg": "^8.23.1",
+		"pg": "^8.23.1",
+		"typescript": "catalog:"
+	}
+}

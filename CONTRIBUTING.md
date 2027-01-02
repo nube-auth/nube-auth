@@ -101,6 +101,20 @@ pnpm test                                  # everything
 A test for shared behaviour goes in `apps/packages/api/test`. Put it in `apps/cf/api/test` or `apps/services/api/test`
 only if it is about that platform.
 
+### Page tests
+
+These open every page of the four sites in a real browser, at desktop and phone size. They check that a page loads
+without errors, has one title, fits the screen and is accessible. The pages come from the code, so a new one is tested
+by itself. They need the docker compose setup running, with the `.env` it uses:
+
+```bash
+pnpm --filter @nube-auth/page-tests exec playwright install chromium   # once
+docker compose up -d --build
+pnpm test:pages
+```
+
+Each run adds a sample project to that database, so do not run them against an installation you use.
+
 ## Open a Pull Request
 
 1. Branch from `trunk`
