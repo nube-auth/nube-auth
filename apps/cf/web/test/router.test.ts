@@ -160,7 +160,7 @@ describe("web worker", () => {
 		);
 		expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
 		// Astro inlines small fonts as data: URLs.
-		expect(response.headers.get("content-security-policy")).toContain("font-src 'self' data:");
+		expect(response.headers.get("content-security-policy")).toContain("font-src 'self' data:;");
 		expect(response.headers.get("x-frame-options")).toBe("DENY");
 	});
 

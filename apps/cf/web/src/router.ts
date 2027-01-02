@@ -221,10 +221,10 @@ function assetCachePolicy(app: App, path: string): string {
 
 const COMMON_CSP = [
 	"default-src 'self'",
-	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https:",
 	// data: is for the small fonts Astro inlines into its stylesheets.
-	"font-src 'self' data: https://fonts.gstatic.com",
+	"font-src 'self' data:",
 	"object-src 'none'",
 	"base-uri 'self'",
 	"form-action 'self'",
