@@ -1,0 +1,27 @@
+apps/dashboard/docs/api/rest.md
+  s_70779757d93199::t_2ab5d0810ddeb8 61
+apps/dashboard/docs/api/authentication.md
+  s_70779757d93199::t_2ab5d0810ddeb8 26
+apps/dashboard/docs/index.md
+  s_70779757d93199::t_fa8bae942cc958 6-7,22,25-28,31,33-37,40,42-44,47,50,52-53,55-58,60-64,67,69-71,73-76,78,80,82-83
+apps/dashboard/docs/licensing/overview.md
+  s_70779757d93199::t_3ef58c5191984a 3,6,12-15,17-19,22,24-28,30,32-34,37-38,43-55,59,61,63,65-66,68,70-72,74-75,77-78,80,84-85,88,91-104,106,110-111,114-115
+apps/dashboard/docs/security/overview.md
+  s_70779757d93199::t_1f8922d4d00305 3,8,10-14,16,18-22,24,26,28,30,32-35,37,39,41,43-45,47,50,53,55,57-58,60,62,64,66-67,69,71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f6e6460b46ab385cb0ac804c204b28dba28e198",
+  "prompts": {},
+  "sessions": {
+    "s_70779757d93199": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38af4c86-6031-4c6d-8f3e-39671632eefd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
