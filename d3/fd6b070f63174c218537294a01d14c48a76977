@@ -1,0 +1,37 @@
+apps/packages/client/example.ts
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 142,144-145
+apps/packages/react/README.md
+  s_2cb6b6ad5c0380::t_0d599c9f465012 68
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 3,13,18-23,26,33-39,42,44,47,49-50,56-60,66,71,73-75,77,81-84,90-132,135,147,149-153,161-165,185
+apps/packages/shared/README.md
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 3,5-9
+  s_2cb6b6ad5c0380::t_0d599c9f465012 11-12
+apps/packages/auth/README.md
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 3,5-8,10,12-14,17,19,21-22
+apps/dashboard/home/README.md
+  s_2cb6b6ad5c0380::t_0d599c9f465012 14
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 1,3,5-8,10,12,15,17-22
+apps/packages/client/README.md
+  s_2cb6b6ad5c0380::t_33d88a36158a28 114-115,302,305-307,309,320-322
+  s_2cb6b6ad5c0380::t_697533ca067d50 326,328-332,334-335
+  s_2cb6b6ad5c0380::t_b6e0cf50e47673 5-7,24,35,42,58-59,66,74-77,86,90-92,95,97-98,104,112-113,134-135,161,166-167,214-215,230,235,249-255
+  s_2cb6b6ad5c0380::t_c4f0bc2cddb2ff 256-259
+apps/packages/components/README.md
+  s_2cb6b6ad5c0380::t_697533ca067d50 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d3fd6b070f63174c218537294a01d14c48a76977",
+  "prompts": {},
+  "sessions": {
+    "s_2cb6b6ad5c0380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49aa730-c756-4986-ab8d-ff00579fb74c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
