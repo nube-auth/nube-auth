@@ -62,42 +62,18 @@ describe("jobs table", () => {
 		expect(await db().select().from(jobs)).toHaveLength(1);
 	});
 
-	it("revives a dead webhook only for a fresh signed redelivery", async () => {
-		const key = "webhook-log:1";
-		const deliver = (signature: string) =>
-			add("billing.webhook", {
-				idempotencyKey: key,
-				payload: { signature, rawBody: signature },
-				webhookRedelivery: { logId: 1, signature },
-			});
-		const [first] = await deliver("original-signature");
-		expect(first).toBeDefined();
-		expect(await deliver("new-signature")).toHaveLength(0);
-		await db()
-			.update(jobs)
-			.set({
-				status: "dead",
-				attempts: 3,
-				last_error: "signature failed",
-			})
-			.where(eq(jobs.id, first!.id));
-
-		expect(await deliver("original-signature")).toHaveLength(0);
-		const deliveries = await Promise.all([deliver("new-signature"), deliver("new-signature")]);
-		expect(deliveries.flat()).toEqual([first]);
-		const [revived] = await db().select().from(jobs);
-		expect(revived).toMatchObject({
-			id: first!.id,
-			status: "pending",
-			attempts: 0,
-			last_error: null,
-			payload: { signature: "new-signature", rawBody: "new-signature" },
-		});
-
-		await processDue(db(), { "billing.webhook": async () => undefined }, 1_000);
-		expect(await deliver("another-signature")).toHaveLength(0);
-		const [done] = await db().select().from(jobs);
-		expect(done?.status).toBe("done");
+	it("claims only what it runs at once, so slow jobs are not taken over while they wait", async () => {
+		for (let i = 0; i < 12; i++) await add("slow");
+		const reserved: number[] = [];
+		const ran: number[] = [];
+		const slow = async (job: { payload: unknown }) => {
+			ran.push((job as unknown as { id: number }).id);
+			reserved.push((await db().select().from(jobs).where(eq(jobs.status, "running"))).length);
+			return undefined;
+		};
+		expect(await processDue(db(), { slow }, 2_000)).toEqual({ claimed: 12, done: 12, failed: 0 });
+		expect(new Set(ran).size).toBe(12);
+		expect(Math.max(...reserved)).toBeLessThanOrEqual(5);
 	});
 
 	it("rolls back a whole db.batch when one statement fails", async () => {

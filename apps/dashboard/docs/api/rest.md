@@ -100,7 +100,7 @@ These take the user's session token as a Bearer token.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/license/check` | Check a license by `licenseId`, `appId` and `deviceId`. Needs no token |
+| GET | `/license/check` | Check a license by `licenseId`, `appId` and `deviceId`, as a signed-in user |
 
 ### Your backend
 

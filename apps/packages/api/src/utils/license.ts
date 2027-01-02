@@ -7,6 +7,18 @@ const log = createLogger("license-utils");
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * A license's status right now. The stored one turns to "expired" only when the next upkeep runs
+ * (billing/jobs/expire-licenses.ts), so anything that decides about access asks this instead.
+ */
+export function licenseStatus(license: { status: string; valid_until: Date | null }): string {
+	const over = license.valid_until !== null && license.valid_until <= new Date();
+	return over && ["active", "trialing"].includes(license.status) ? "expired" : license.status;
+}
+
+export const isLicenseLive = (license: { status: string; valid_until: Date | null }): boolean =>
+	["active", "trialing"].includes(licenseStatus(license));
+
+/**
  * Auto-provision a license for a user on their first login to an app.
  * Uses the app's defaultPlanId from plan_settings JSONB.
  * No-op if the user already has a license, or if the app has no default plan.

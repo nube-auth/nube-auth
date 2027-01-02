@@ -74,23 +74,32 @@ async function seedApp() {
 }
 
 describe("long ID lists", () => {
-	it("filters by 150 app ids and still finds only the matching rows", async () => {
+	it("filters by 150 ids and still finds only the matching rows", async () => {
 		const d = db();
-		const { app, user, plan } = await seedApp();
-		const license = await licenseQueries.upsert(d, user.id, app.id, { public_id: uid("lic"), plan_id: plan.id });
+		const { app, project, user } = await seedApp();
+		const [config] = await d
+			.insert(payment_provider_configs)
+			.values({
+				public_id: uid("cfg"),
+				project_id: project.id,
+				provider: "stripe",
+				environment: "test",
+				credentials: "sealed",
+			})
+			.returning();
 		await d.insert(webhook_logs).values({
 			public_id: uid("whl"),
 			provider: "stripe",
+			provider_config_id: config!.id,
 			event_type: "invoice.paid",
 			request_body: {},
-			license_id: license.id,
 		});
 
-		const counts = await webhookLogQueries.countByStatus(d, [...manyIds(149), app.id]);
+		const counts = await webhookLogQueries.countByStatus(d, [...manyIds(149), project.id]);
 		expect(counts.reduce((sum, row) => sum + row.count, 0)).toBe(1);
 		expect(await webhookLogQueries.countByStatus(d, manyIds(150))).toEqual([]);
 
-		const logs = await webhookLogQueries.findAll(d, { appIds: [...manyIds(149), app.id] });
+		const logs = await webhookLogQueries.findAll(d, { projectIds: [...manyIds(149), project.id] });
 		expect(logs.total).toBe(1);
 		expect(await purchaseQueries.findAll(d, { appIds: manyIds(150) })).toEqual({ items: [], total: 0 });
 		expect(await paymentTransactionQueries.countRecent(d, 7, manyIds(150))).toBe(0);

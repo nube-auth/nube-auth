@@ -218,13 +218,10 @@ export interface UpdateProfileData {
 	avatar_url?: string;
 }
 
+/** The body of a failed request. NubeAuthError carries the same message and code. */
 export interface ApiError {
-	ok: false;
-	error: {
-		code: string;
-		message: string;
-		details?: Record<string, unknown>;
-	};
+	error?: string | { code?: string; message?: string };
+	code?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -653,7 +650,7 @@ export interface CreateCheckoutOptions {
 	 * finds or creates the customer itself.
 	 */
 	customerId?: string;
-	/** Number of units to purchase. Defaults to 1. */
+	/** @deprecated Ignored. A checkout sells one license. */
 	quantity?: number;
 	/**
 	 * Nube Auth promo code string (e.g. "LAUNCH50").

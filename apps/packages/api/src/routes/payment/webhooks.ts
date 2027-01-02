@@ -8,8 +8,7 @@
 import { serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { scopedEventId, WebhookLoggingService } from "../../billing/index.ts";
-import { enqueueWebhookProcessing } from "../../platform/background.ts";
+import { logRejectedWebhook, receiveWebhook, scopedEventId, verifyWebhook } from "../../billing/index.ts";
 import { getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { requiredParam } from "../../utils/route-param.ts";
@@ -33,7 +32,7 @@ export const webhookRoutes = new Hono();
 /**
  * Shared handler for both /:provider and /:provider/:configId routes.
  */
-async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string) {
+async function handleIncomingWebhook(c: Context, configPublicId?: string) {
 	try {
 		const provider = requiredParam(c, "provider");
 
@@ -64,68 +63,38 @@ async function handleIncomingWebhook(c: Context, providerConfigPublicId?: string
 		if (Buffer.byteLength(rawBody) > MAX_WEBHOOK_BODY_BYTES) {
 			return c.json({ error: "Webhook body is too large" }, 413);
 		}
-		const parsedBody = safeParseWebhookBody(rawBody);
-		const eventType = extractEventType(provider, parsedBody);
-
-		// Get client IP address for logging and fraud detection
-		const ipAddress = getClientIp(c) ?? "unknown";
-		const requestHeaders: Record<string, string> = {};
-		for (const name of STORED_WEBHOOK_HEADERS) {
-			const value = c.req.header(name);
-			if (value) requestHeaders[name] = value.slice(0, 512);
-		}
-
-		// Validate provider
-		const validProviders = ["stripe", "dodo"];
-		if (!validProviders.includes(provider)) {
+		if (provider !== "stripe" && provider !== "dodo") {
 			log.warn({ provider }, "Invalid provider in webhook");
 			return c.json({ error: "Invalid provider" }, 400);
 		}
 
-		// Extract the provider's canonical event ID at ingress so the unique
-		// (provider, event_id) constraint in webhook_logs can deduplicate replays.
-		// For Dodo, the Standard Webhooks spec uses the webhook-id header as the canonical ID.
-		const dodoEventId = provider === "dodo" ? c.req.header("webhook-id") : null;
-		const eventId = dodoEventId || extractEventId(provider, parsedBody);
+		const headers: Record<string, string> = {};
+		for (const name of STORED_WEBHOOK_HEADERS) {
+			const value = c.req.header(name);
+			if (value) headers[name] = value.slice(0, 512);
+		}
+		const received = { provider, headers, signature, ipAddress: getClientIp(c) ?? "unknown" };
 
-		// Store every incoming webhook first for full ingress audit trail.
-		const webhookLogId = await WebhookLoggingService.createWebhookLog({
-			provider,
-			eventType,
-			...(eventId ? { eventId: scopedEventId(eventId, providerConfigPublicId) } : {}),
-			requestBody: parsedBody,
-			requestHeaders,
-			signature,
-			ipAddress,
-			metadata: {
-				stage: "ingress",
-				routeProvider: provider,
-				...(providerConfigPublicId ? { providerConfigPublicId } : {}),
-			},
-		});
+		const { event, config } = await verifyWebhook({ provider, rawBody, signature, configPublicId });
+		if (!event || !config) {
+			log.warn({ provider, configPublicId }, "Webhook signature does not match");
+			if (config) {
+				await logRejectedWebhook({
+					...received,
+					providerConfigId: config.id,
+					eventType: `${provider}.rejected`,
+				});
+			}
+			// The provider shows this as failed and sends the event again later.
+			return c.json({ error: "Invalid signature" }, 400);
+		}
 
-		// Enqueue webhook processing (async)
-		await enqueueWebhookProcessing(
-			provider,
-			rawBody,
-			signature,
-			ipAddress,
-			webhookLogId > 0 ? webhookLogId : undefined,
-			providerConfigPublicId,
-			{ fromProvider: true },
+		await receiveWebhook(
+			{ ...received, providerConfigId: config.id, eventType: event.type, body: JSON.parse(rawBody) },
+			scopedEventId(event.id, config.public_id),
 		);
 
-		log.info(
-			{
-				provider,
-				ipAddress,
-				webhookLogId,
-				...(providerConfigPublicId ? { providerConfigPublicId } : {}),
-			},
-			"Webhook queued for processing",
-		);
-
-		// Return 200 immediately to acknowledge receipt
+		log.info({ provider, eventType: event.type, configId: config.public_id }, "Webhook queued for processing");
 		return c.json({ success: true, message: "Webhook received and queued" }, 200);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Webhook processing error");
@@ -145,51 +114,3 @@ webhookRoutes.post("/:provider/:configId", (c: Context) => handleIncomingWebhook
  * Receive webhook from payment provider
  */
 webhookRoutes.post("/:provider", (c: Context) => handleIncomingWebhook(c));
-
-/**
- * Get client IP address from request headers
- */
-function safeParseWebhookBody(rawBody: string): unknown {
-	try {
-		return JSON.parse(rawBody);
-	} catch {
-		return { rawBody };
-	}
-}
-
-function extractEventType(provider: string, payload: unknown): string {
-	if (!payload || typeof payload !== "object") {
-		return `${provider}.incoming`;
-	}
-
-	const body = payload as Record<string, unknown>;
-
-	if (provider === "dodo" || provider === "stripe") {
-		if (typeof body["type"] === "string") return body["type"];
-	}
-
-	return `${provider}.incoming`;
-}
-
-/**
- * Extract the provider's canonical event ID from the payload.
- * Used at ingress to populate webhook_logs.event_id so the unique
- * (provider, event_id) constraint can prevent duplicate processing.
- */
-function extractEventId(provider: string, payload: unknown): string | null {
-	if (!payload || typeof payload !== "object") return null;
-	const body = payload as Record<string, unknown>;
-
-	// Stripe: top-level "id" field (e.g. "evt_xxx")
-	if (provider === "stripe") {
-		if (typeof body["id"] === "string") return body["id"];
-	}
-
-	// Dodo: top-level "id" field — prefer header webhook-id but we don't have it here;
-	// fall back to body id if available
-	if (provider === "dodo") {
-		if (typeof body["id"] === "string") return body["id"];
-	}
-
-	return null;
-}

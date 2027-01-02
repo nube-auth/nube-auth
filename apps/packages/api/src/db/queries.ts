@@ -54,6 +54,10 @@ export const userQueries = {
 		return results[0];
 	},
 
+	async findByInternalIds_(db: DbClient, userIds: number[]) {
+		return userIds.length > 0 ? db.select().from(users).where(inIds(users.id, userIds)) : [];
+	},
+
 	async findByPublicId(db: DbClient, publicId: string) {
 		const results = await db.select().from(users).where(eq(users.public_id, publicId));
 		return results[0];
@@ -65,7 +69,10 @@ export const userQueries = {
 	},
 
 	async create(db: DbClient, data: typeof users.$inferInsert) {
-		const results = await db.insert(users).values(data).returning();
+		const results = await db
+			.insert(users)
+			.values({ ...data, primary_email: data.primary_email?.toLowerCase() ?? null })
+			.returning();
 		return results[0]!;
 	},
 
@@ -211,7 +218,7 @@ export const projectQueries = {
 		const memberOf = db
 			.select({ project_id: project_members.project_id })
 			.from(project_members)
-			.where(eq(project_members.user_id, userId));
+			.where(and(eq(project_members.user_id, userId), isNull(project_members.deleted_at)));
 		return db
 			.select()
 			.from(projects)
@@ -264,17 +271,20 @@ export const projectQueries = {
 		const timestamp = now.getTime();
 		const newSlug = `${project.slug}--deleted-${timestamp}`;
 
-		const results = await db
-			.update(projects)
-			.set({
-				slug: newSlug,
-				is_active: false,
-				deleted_at: now,
-				updated_at: now,
-			})
-			.where(eq(projects.id, projectId))
-			.returning();
-		return results[0]!;
+		const gone = { is_active: false, deleted_at: now, updated_at: now };
+		const [deleted] = await atomic(db, (tx) => [
+			tx
+				.update(projects)
+				.set({ slug: newSlug, ...gone })
+				.where(eq(projects.id, projectId))
+				.returning(),
+			// Nobody may sign in to an app of a project that is gone.
+			tx
+				.update(apps)
+				.set(gone)
+				.where(and(eq(apps.project_id, projectId), isNull(apps.deleted_at))),
+		]);
+		return deleted[0]!;
 	},
 };
 
@@ -1882,16 +1892,9 @@ function purchaseIdsInApps(appIds: number[]) {
 	return sql`${payment_transactions.purchase_id} IN (SELECT id FROM purchases WHERE app_id IN (${idList(appIds)}))`;
 }
 
-function webhookLogsInApps(appIds: number[]) {
-	return sql`(
-		${webhook_logs.payment_transaction_id} IN (
-			SELECT pt.id FROM payment_transactions pt
-			INNER JOIN purchases p ON p.id = pt.purchase_id
-			WHERE p.app_id IN (${idList(appIds)})
-		)
-		OR ${webhook_logs.license_id} IN (
-			SELECT id FROM licenses WHERE app_id IN (${idList(appIds)})
-		)
+function webhookLogsInProjects(projectIds: number[]) {
+	return sql`${webhook_logs.provider_config_id} IN (
+		SELECT id FROM payment_provider_configs WHERE project_id IN (${idList(projectIds)})
 	)`;
 }
 
@@ -2248,16 +2251,16 @@ export const webhookLogQueries = {
 			provider?: string | undefined;
 			status?: string | undefined;
 			eventType?: string | undefined;
-			appIds?: number[] | undefined;
+			projectIds?: number[] | undefined;
 			startDate?: Date | undefined;
 			endDate?: Date | undefined;
 			limit?: number | undefined;
 			offset?: number | undefined;
 		} = {},
 	) {
-		if (filters.appIds && filters.appIds.length === 0) return { items: [], total: 0 };
+		if (filters.projectIds && filters.projectIds.length === 0) return { items: [], total: 0 };
 		const conditions = [];
-		if (filters.appIds) conditions.push(webhookLogsInApps(filters.appIds));
+		if (filters.projectIds) conditions.push(webhookLogsInProjects(filters.projectIds));
 		if (filters.provider) conditions.push(eq(webhook_logs.provider, filters.provider));
 		if (filters.status) conditions.push(eq(webhook_logs.status, filters.status));
 		if (filters.eventType) conditions.push(eq(webhook_logs.event_type, filters.eventType));
@@ -2296,15 +2299,15 @@ export const webhookLogQueries = {
 	},
 
 	/** Count webhooks by status */
-	async countByStatus(db: DbClient, appIds?: number[]) {
-		if (appIds && appIds.length === 0) return [];
+	async countByStatus(db: DbClient, projectIds?: number[]) {
+		if (projectIds && projectIds.length === 0) return [];
 		return db
 			.select({
 				status: webhook_logs.status,
 				count: sql<number>`count(*)`,
 			})
 			.from(webhook_logs)
-			.where(appIds ? webhookLogsInApps(appIds) : undefined)
+			.where(projectIds ? webhookLogsInProjects(projectIds) : undefined)
 			.groupBy(webhook_logs.status);
 	},
 
@@ -2352,6 +2355,16 @@ export const appUserQueries = {
 			.where(and(eq(app_users.app_id, appId), eq(app_users.user_id, userId)))
 			.limit(1);
 		return results.length > 0;
+	},
+
+	/** Which of these users have signed in to the app themselves, rather than been added by it. */
+	async findSignedIn(db: DbClient, appId: number, userIds: number[]): Promise<Set<number>> {
+		if (userIds.length === 0) return new Set();
+		const rows = await db
+			.selectDistinct({ id: sessions.user_id })
+			.from(sessions)
+			.where(and(eq(sessions.app_id, appId), inIds(sessions.user_id, userIds)));
+		return new Set(rows.map((row) => row.id));
 	},
 
 	async countByAppId(db: DbClient, appId: number) {

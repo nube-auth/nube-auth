@@ -30,7 +30,7 @@ const GATEWAY_URL = config.gatewayUrl;
 import { csrfHeaders } from "../lib/csrf";
 
 // Helper to make authenticated API calls
-async function fetchAPI<T>(path: string, options?: RequestInit, schema?: any): Promise<T> {
+export async function fetchAPI<T>(path: string, options?: RequestInit, schema?: any): Promise<T> {
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
 	};
@@ -398,24 +398,24 @@ export function useAppStats(projectId: string, appId: string) {
 	});
 }
 
+export interface AppUser {
+	id: string;
+	name: string | null;
+	email: string;
+	avatarUrl: string | null;
+	primaryEmailVerified: boolean;
+	plan: string | null;
+	status: string;
+	licenseId: string | null;
+	createdAt: number;
+	licenseValidUntil: number | null;
+}
+
 export function useAppUsers(projectId: string, appId: string) {
 	return useQuery({
 		queryKey: ["app-users", projectId, appId],
 		queryFn: async () => {
-			return fetchAPI<{
-				users: Array<{
-					id: string;
-					name: string | null;
-					email: string;
-					avatarUrl: string | null;
-					primaryEmailVerified: boolean;
-					plan: string;
-					status: string;
-					createdAt: number;
-					licenseValidUntil: number | null;
-				}>;
-				total: number;
-			}>(`/v1/admin/projects/${projectId}/apps/${appId}/users`);
+			return fetchAPI<{ users: AppUser[]; total: number }>(`/v1/admin/projects/${projectId}/apps/${appId}/users`);
 		},
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
@@ -554,31 +554,6 @@ export function useRemoveTeamMember(projectId: string) {
 	});
 }
 
-// License Management
-export function useRenewLicense(projectId: string, appId: string) {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (userId: string) => {
-			return fetchAPI<{
-				success: boolean;
-				message: string;
-				license: {
-					id: string;
-					plan: string;
-					status: string;
-					validUntil: number | null;
-				};
-			}>(`/v1/admin/projects/${projectId}/apps/${appId}/users/${userId}/renew`, {
-				method: "POST",
-			});
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["app-users", projectId, appId] });
-			queryClient.invalidateQueries({ queryKey: ["app-user", projectId, appId] });
-		},
-	});
-}
-
 export function useRemoveAppUser(projectId: string, appId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -611,72 +586,6 @@ export function useRemoveAppUser(projectId: string, appId: string) {
 /**
  * Get available OAuth providers for an app (from platform level)
  */
-export function useAvailableOAuthProviders(appId: string) {
-	return useQuery({
-		queryKey: ["oauth-providers", "available", appId],
-		queryFn: async () => {
-			const data = await fetchAPI<{ providers: any[] }>(`/v1/admin/apps/${appId}/oauth/available`);
-			return data.providers;
-		},
-		enabled: !!appId,
-		staleTime: 5 * 60 * 1000,
-		refetchOnWindowFocus: false,
-		refetchOnMount: false,
-	});
-}
-
-/**
- * Get selected OAuth providers for an app
- */
-export function useSelectedOAuthProviders(appId: string) {
-	return useQuery({
-		queryKey: ["oauth-providers", "selected", appId],
-		queryFn: async () => {
-			const data = await fetchAPI<{ providers: any[] }>(`/v1/admin/apps/${appId}/oauth/selected`);
-			return data.providers;
-		},
-		enabled: !!appId,
-		staleTime: 5 * 60 * 1000,
-		refetchOnWindowFocus: false,
-		refetchOnMount: false,
-	});
-}
-
-/**
- * Select OAuth provider for app
- */
-export function useSelectOAuthProvider(appId: string) {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (data: { oauthProviderId: number; displayOrder?: number; customButtonText?: string }) => {
-			return fetchAPI<{ selection: any }>(`/v1/admin/apps/${appId}/oauth/select`, {
-				method: "POST",
-				body: JSON.stringify(data),
-			});
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["oauth-providers", "selected", appId] });
-		},
-	});
-}
-
-/**
- * Deselect OAuth provider for app
- */
-export function useDeselectOAuthProvider(appId: string) {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (providerId: number) => {
-			return fetchAPI<{ success: boolean }>(`/v1/admin/apps/${appId}/oauth/${providerId}/deselect`, {
-				method: "DELETE",
-			});
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["oauth-providers", "selected", appId] });
-		},
-	});
-}
-
 // ===== Payment Provider Hooks =====
 
 /**
@@ -1020,27 +929,6 @@ export function useBillingStats(filters?: { start_date?: string; end_date?: stri
 // ============================================
 // PAYMENT PROVIDER HEALTH
 // ============================================
-
-interface ProviderHealth {
-	provider: string;
-	healthy: boolean;
-	lastWebhook?: string;
-	lastWebhookStatus?: "success" | "failed";
-	successRate: number;
-	failedWebhooks: number;
-}
-
-export function useProviderHealth(providerId: string) {
-	return useQuery({
-		queryKey: ["provider-health", providerId],
-		queryFn: async () => {
-			return fetchAPI<{ data: ProviderHealth }>(`/v1/admin/payment-providers/${providerId}/health`);
-		},
-		enabled: !!providerId,
-		staleTime: 1 * 60 * 1000, // 1 minute for fresher health data
-		refetchOnWindowFocus: false,
-	});
-}
 
 // ============================================
 // WEBHOOK MONITORING
@@ -1426,6 +1314,7 @@ export function useUpdateV2License(appId: string) {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["v2-licenses", appId] });
 			queryClient.invalidateQueries({ queryKey: ["v2-license-summary", appId] });
+			queryClient.invalidateQueries({ queryKey: ["app-users"] });
 		},
 	});
 }
@@ -1463,8 +1352,8 @@ export interface V2Subscription {
 	price?: { priceId: string; billingType: string; interval: string | null; amountCents: number };
 	status: string;
 	provider: string | null;
-	currentPeriodStart: string | null;
-	currentPeriodEnd: string | null;
+	billingPeriodStart: string | null;
+	billingPeriodEnd: string | null;
 	cancelAtPeriodEnd: boolean;
 	createdAt: string;
 }

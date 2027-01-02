@@ -103,6 +103,13 @@ describe("admin routes through the gateway", () => {
 		expect(bearer.status).toBe(401);
 	});
 
+	it("an admin can change their own name", async () => {
+		const admin = await adminUser();
+		expect((await admin.write("PATCH", "/v1/admin/me", { name: " Ada " })).status).toBe(200);
+		expect(await (await admin.read("/v1/admin/me")).json()).toMatchObject({ name: "Ada" });
+		expect((await admin.write("PATCH", "/v1/admin/me", { name: " " })).status).toBe(400);
+	});
+
 	it("needs the CSRF token on writes", async () => {
 		const admin = await adminUser();
 		const missing = await admin.http.send("/v1/admin/projects", {

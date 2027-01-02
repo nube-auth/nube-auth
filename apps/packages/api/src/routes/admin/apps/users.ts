@@ -10,10 +10,14 @@ import {
 	planQueries,
 	projectMemberQueries,
 	projectQueries,
+	subscriptionQueries,
 	userQueries,
 } from "../../../db/index.ts";
 import { getClientIp } from "../../../platform/client-info.ts";
+import { appProfiles } from "../../../utils/app-profile.ts";
+import { licenseStatus } from "../../../utils/license.ts";
 import { requiredParam } from "../../../utils/route-param.ts";
+import { endSubscriptions } from "../../../utils/subscription-actions.ts";
 
 import { log } from "./shared.ts";
 
@@ -62,32 +66,33 @@ userRoutes.get("/:projectId/apps/:appId/users", async (c: Context) => {
 			if (plan) planMap.set(planId, { name: plan.name, slug: plan.slug });
 		}
 
-		const usersList = await Promise.all(
-			appUserRows.map(async (row) => {
-				const user = await userQueries.findByInternalId_(db, row.user_id);
-				if (!user) return null;
-
-				const license = licenseByUserId.get(user.id);
-				const plan = license ? planMap.get(license.plan_id) : undefined;
-
-				return {
-					id: user.public_id,
-					name: user.name || null,
-					email: user.primary_email,
-					avatarUrl: user.avatar_url || null,
-					primaryEmailVerified: user.primary_email_verified,
-					plan: plan?.slug ?? null,
-					status: license?.status ?? "no_license",
-					createdAt: Math.floor(new Date(row.created_at).getTime() / 1000),
-					lastSeenAt: Math.floor(new Date(row.last_seen_at).getTime() / 1000),
-					licenseValidUntil: license?.valid_until
-						? Math.floor(new Date(license.valid_until).getTime() / 1000)
-						: null,
-				};
-			}),
+		const userRows = await userQueries.findByInternalIds_(
+			db,
+			appUserRows.map((row) => row.user_id),
 		);
+		const usersById = new Map(userRows.map((user) => [user.id, user]));
+		const profileOf = await appProfiles(db, app.id, userRows);
 
-		const validUsers = usersList.filter((u) => u !== null);
+		const validUsers = appUserRows.flatMap((row) => {
+			const user = usersById.get(row.user_id);
+			if (!user) return [];
+			const license = licenseByUserId.get(user.id);
+			const plan = license ? planMap.get(license.plan_id) : undefined;
+			return {
+				id: user.public_id,
+				...profileOf(user),
+				email: user.primary_email,
+				primaryEmailVerified: user.primary_email_verified,
+				plan: plan?.slug ?? null,
+				status: license ? licenseStatus(license) : "no_license",
+				licenseId: license?.public_id ?? null,
+				createdAt: Math.floor(new Date(row.created_at).getTime() / 1000),
+				lastSeenAt: Math.floor(new Date(row.last_seen_at).getTime() / 1000),
+				licenseValidUntil: license?.valid_until
+					? Math.floor(new Date(license.valid_until).getTime() / 1000)
+					: null,
+			};
+		});
 
 		return c.json({
 			users: validUsers,
@@ -150,11 +155,21 @@ userRoutes.post("/:projectId/apps/:appId/users/:userId", async (c: Context) => {
 			return c.json({ error: "Forbidden" }, 403);
 		}
 
+		// First at the payment provider. If it refuses, the user stays, so nobody is charged for nothing.
+		const stopped = await endSubscriptions(db, {
+			app,
+			user: targetUser,
+			subs: await subscriptionQueries.findAllByUserAndApp(db, targetUser.id, app.id),
+			adminId: requester.id,
+			reason: "User removed from the app",
+		});
+		if (!stopped.ok) return c.json({ error: stopped.error }, stopped.status);
+
 		// Sessions, subscriptions, every license and its activations, and the membership go in one batch.
 		const removal = await appUserQueries.removeUserFromApp(db, app.id, targetUser.id);
 		const result = {
 			revokedSessions: removal.revokedSessions,
-			endedSubscriptions: removal.endedSubscriptions,
+			endedSubscriptions: stopped.ended,
 			deactivatedActivations: removal.deactivatedActivations,
 			licenseRemoved: removal.licensesRemoved > 0,
 			licensesRemoved: removal.licensesRemoved,

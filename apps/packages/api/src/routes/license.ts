@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { activationQueries, appQueries, getDb, licenseQueries, planQueries, priceQueries } from "../db/index.ts";
 import { getAuth } from "../middleware/auth.ts";
 import { createLogger } from "../platform/logger.ts";
+import { isLicenseLive, licenseStatus } from "../utils/license.ts";
 import { requiredParam } from "../utils/route-param.ts";
 
 const log = createLogger("license-routes");
@@ -34,20 +35,7 @@ licenseRoutes.get("/check", async (c: Context) => {
 		// Verify this license belongs to the claimed app (prevent cross-app probing)
 		if (license.app_id !== app.id) return c.json({ valid: false, reason: "app_mismatch" });
 
-		const now = new Date();
-		const isExpired = license.valid_until && new Date(license.valid_until) < now;
-		if (isExpired || license.status === "expired") {
-			return c.json({ valid: false, reason: "expired" });
-		}
-		if (license.status === "canceled") {
-			return c.json({ valid: false, reason: "canceled" });
-		}
-		if (license.status === "suspended") {
-			return c.json({ valid: false, reason: "suspended" });
-		}
-		if (license.status !== "active" && license.status !== "trialing") {
-			return c.json({ valid: false, reason: license.status });
-		}
+		if (!isLicenseLive(license)) return c.json({ valid: false, reason: licenseStatus(license) });
 
 		// Update last_seen_at on the matching device activation (best-effort)
 		try {
@@ -100,7 +88,7 @@ licenseRoutes.get("/:appId", async (c: Context) => {
 		return c.json({
 			licenseId: license.public_id,
 			appId: app.public_id,
-			status: license.status,
+			status: licenseStatus(license),
 			source: license.source ?? null,
 			maxActivations: license.max_activations ?? null,
 			validFrom: Math.floor(license.created_at.getTime() / 1000),

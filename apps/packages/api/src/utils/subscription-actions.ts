@@ -1,13 +1,13 @@
 /**
- * Cancelling and resuming a user's subscription, shared by the user's own routes and the
- * app-backend routes. The change is made at the payment provider first: if the provider
+ * Cancelling and resuming a user's subscription, shared by the user's own routes, the app-backend
+ * routes and the admin dashboard. The change is made at the payment provider first: if the provider
  * refuses, nothing changes here, so NubeAuth never shows a subscription as canceled while
  * the provider keeps charging for it.
  */
 
 import { createId, serializeError } from "@nube-auth/shared";
 import type { subscriptions } from "#runtime/schema.ts";
-import { adapterForProviderConfig } from "../billing/index.ts";
+import { adapterForProviderConfig, licenseManager } from "../billing/index.ts";
 import type { Database } from "../db/index.ts";
 import { licenseHistoryQueries, licenseQueries, planQueries, priceQueries, subscriptionQueries } from "../db/index.ts";
 import { createLogger } from "../platform/logger.ts";
@@ -64,20 +64,25 @@ export async function pickSubscription(
 export const canCancel = (sub: Subscription) => LIVE_STATUSES.includes(sub.status) && !sub.cancel_at_period_end;
 export const canResume = (sub: Subscription) => sub.status === "canceled" && sub.cancel_at_period_end;
 
+type Actor = { actor: "user" | "app" } | { actor: "admin"; adminId: number };
+
+/** A user or app cancels at the end of the paid period. An admin ends it at once. */
 export async function cancelSubscription(
 	db: Database,
-	params: { app: AppRef; user: UserRef; sub: Subscription; reason?: string; actor: "user" | "app" },
+	params: { app: AppRef; user: UserRef; sub: Subscription; reason?: string | undefined } & Actor,
 ): Promise<ActionResult> {
 	const { app, user, sub, reason, actor } = params;
-	if (!canCancel(sub)) return { ok: false, status: 400, error: "Subscription is not active" };
+	if (actor === "admin" ? sub.ended_at : !canCancel(sub)) {
+		return { ok: false, status: 400, error: "Subscription is not active" };
+	}
 
 	const now = new Date();
-	const isTrial = sub.status === "trialing";
+	// A trial ends at once too.
+	const endNow = actor === "admin" || sub.status === "trialing";
 
-	// A trial ends at once; a paid subscription runs to the end of the period it was paid for.
 	try {
 		const adapter = await adapterForProviderConfig(db, sub.provider_config_id);
-		await adapter.cancelSubscription(sub.provider_subscription_id, isTrial);
+		await adapter.cancelSubscription(sub.provider_subscription_id, endNow);
 	} catch (error) {
 		log.error(
 			{ err: serializeError(error as Error), subId: sub.public_id },
@@ -86,10 +91,9 @@ export async function cancelSubscription(
 		return { ok: false, status: 502, error: "The payment provider could not cancel the subscription" };
 	}
 
-	const changedBy =
-		actor === "user" ? { changed_by_user_id: user.id, changed_by_system: false } : { changed_by_system: true };
+	const changedById = actor === "user" ? user.id : actor === "admin" ? params.adminId : undefined;
 
-	if (isTrial) {
+	if (endNow) {
 		await subscriptionQueries.update(db, sub.id, {
 			status: "canceled",
 			canceled_at: now,
@@ -97,23 +101,9 @@ export async function cancelSubscription(
 			cancel_at_period_end: false,
 		});
 
-		// Single-license apps move the user to their free plan. With multiple licenses the
-		// trial's own license simply ends.
-		const freePlan = app.multiple_licenses ? undefined : await planQueries.findByAppAndSlug(db, app.id, "free");
-		if (freePlan) {
-			await licenseQueries.transitionToFreePlan(db, sub.license_id, freePlan.id);
-		} else {
-			await licenseQueries.update(db, sub.license_id, { status: "canceled", valid_until: now });
-		}
-
-		await licenseHistoryQueries.create(db, {
-			public_id: createId("licenseHistory"),
-			license_id: sub.license_id,
-			change_type: "status_changed",
-			old_value: { status: "trialing" },
-			new_value: freePlan ? { status: "canceled", source: "auto_free" } : { status: "canceled" },
+		await licenseManager.endPaidAccess(sub.license_id, {
 			reason: `${actor}_canceled`,
-			...changedBy,
+			changedByUserId: changedById,
 			notes: reason ?? null,
 		});
 	} else {
@@ -130,12 +120,13 @@ export async function cancelSubscription(
 			old_value: { subscription_status: sub.status },
 			new_value: { subscription_status: "canceled", cancel_at_period_end: true },
 			reason: `${actor}_canceled`,
-			...changedBy,
+			changed_by_user_id: changedById ?? null,
+			changed_by_system: changedById === undefined,
 			notes: reason ?? null,
 		});
 	}
 
-	const accessUntil = isTrial ? now : (sub.billing_period_end ?? sub.next_billing_date);
+	const accessUntil = endNow ? now : (sub.billing_period_end ?? sub.next_billing_date);
 	const license = await licenseQueries.findByInternalId_(db, sub.license_id);
 
 	try {
@@ -144,7 +135,7 @@ export async function cancelSubscription(
 			licenseId: license?.public_id ?? null,
 			userId: user.public_id,
 			status: "canceled",
-			cancelAtPeriodEnd: !isTrial,
+			cancelAtPeriodEnd: !endNow,
 			canceledAt: now.toISOString(),
 			accessUntil: accessUntil ? new Date(accessUntil).toISOString() : null,
 			reason: reason || `${actor}_canceled`,
@@ -169,9 +160,26 @@ export async function cancelSubscription(
 	};
 }
 
+/**
+ * Ends every subscription among these that still runs, before the license it pays for goes away.
+ * Otherwise the provider would go on charging for it.
+ */
+export async function endSubscriptions(
+	db: Database,
+	params: { app: AppRef; user: UserRef; subs: Subscription[]; adminId: number; reason: string },
+): Promise<{ ok: true; ended: number } | Extract<ActionResult, { ok: false }>> {
+	const running = params.subs.filter((sub) => !sub.ended_at);
+	for (const sub of running) {
+		const { app, user, adminId, reason } = params;
+		const result = await cancelSubscription(db, { app, user, sub, reason, actor: "admin", adminId });
+		if (!result.ok) return result;
+	}
+	return { ok: true, ended: running.length };
+}
+
 export async function resumeSubscription(
 	db: Database,
-	params: { app: AppRef; user: UserRef; sub: Subscription; actor: "user" | "app" },
+	params: { app: AppRef; user: UserRef; sub: Subscription } & Actor,
 ): Promise<ActionResult> {
 	const { app, user, sub, actor } = params;
 	if (!canResume(sub)) {
@@ -205,7 +213,8 @@ export async function resumeSubscription(
 		old_value: { subscription_status: "canceled" },
 		new_value: { subscription_status: "active", resumed: true },
 		reason: `${actor}_resumed`,
-		...(actor === "user" ? { changed_by_user_id: user.id, changed_by_system: false } : { changed_by_system: true }),
+		changed_by_user_id: actor === "user" ? user.id : actor === "admin" ? params.adminId : null,
+		changed_by_system: actor === "app",
 		notes: null,
 	});
 
@@ -219,7 +228,7 @@ export async function resumeSubscription(
 			userId: user.public_id,
 			status: "active",
 			resumedAt,
-			source: actor === "user" ? "user_action" : "app_action",
+			source: `${actor}_action`,
 		});
 	} catch (webhookEventError) {
 		log.error(

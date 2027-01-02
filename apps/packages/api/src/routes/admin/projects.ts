@@ -1,7 +1,7 @@
 import { createId, DEFAULT_PROJECT_ICON_ID, idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { auditLogQueries, getDb, projectMemberQueries, projectQueries, userQueries } from "../../db/index.ts";
+import { auditLogQueries, getDb, projectMemberQueries, projectQueries } from "../../db/index.ts";
 import { getClientIp } from "../../platform/client-info.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { generateProjectSlug, slugify } from "../../utils/slug.ts";
@@ -28,61 +28,6 @@ projectsRouter.get("/", async (c: Context) => {
 
 		// Get user
 		const user = c.get("auth")?.user;
-		if (!user) {
-			return c.json({ error: "User not found" }, 404);
-		}
-
-		// Get projects owned by user
-		const ownedProjects = await projectQueries.findByOwnerId(db, user.id);
-
-		// Get projects where user is a member
-		const memberProjects = await projectQueries.findByUserId(db, user.id);
-
-		// Combine and deduplicate
-		const allProjectIds = new Set<number>();
-		const allProjects = [];
-
-		for (const project of [...ownedProjects, ...memberProjects]) {
-			if (!allProjectIds.has(project.id)) {
-				allProjectIds.add(project.id);
-				allProjects.push(project);
-			}
-		}
-
-		return c.json({
-			projects: allProjects.map((p) => ({
-				id: p.public_id,
-				name: p.name,
-				slug: p.slug,
-				description: p.description || undefined,
-				icon: p.icon,
-				createdAt: new Date(p.created_at).toISOString(),
-				updatedAt: new Date(p.updated_at).toISOString(),
-			})),
-			total: allProjects.length,
-		});
-	} catch (error) {
-		log.error({ err: serializeError(error as Error) }, "Get projects error");
-		return c.json({ error: "Failed to get projects" }, 500);
-	}
-});
-
-/**
- * GET /users/:userId/projects
- * List projects for a user (owner or member)
- */
-projectsRouter.get("/users/:userId/projects", async (c: Context) => {
-	try {
-		const userId = c.req.param("userId");
-
-		if (!userId || !idPatterns.user.test(userId)) {
-			return c.json({ error: "Invalid userId" }, 400);
-		}
-
-		const db = getDb();
-
-		// Get user
-		const user = await userQueries.findByPublicId(db, userId);
 		if (!user) {
 			return c.json({ error: "User not found" }, 404);
 		}

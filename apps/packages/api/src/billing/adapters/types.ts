@@ -7,7 +7,6 @@ export interface CreateCheckoutParams {
 	customerId: string;
 	customerEmail: string;
 	productId: string;
-	quantity?: number;
 	successUrl: string;
 	cancelUrl: string;
 	metadata?: Record<string, string>;
@@ -39,7 +38,6 @@ export interface WebhookEvent {
 	id: string;
 	type: string;
 	data: unknown;
-	rawBody: string;
 }
 
 export interface PaymentDetails {
@@ -53,6 +51,10 @@ export interface PaymentDetails {
 	subscriptionId?: string;
 	/** Tax amount in smallest currency unit (cents). Only populated by Dodo. */
 	taxAmount?: number;
+	/** When the time this payment covers ends, if the provider says so. */
+	periodEnd?: Date;
+	/** Set while a free trial runs: the card is charged for the first time after this. */
+	trialEnd?: Date;
 	/** Set on a refund that gave back only part of the payment, which leaves the license alone. */
 	partialRefund?: boolean;
 	metadata?: Record<string, string>;

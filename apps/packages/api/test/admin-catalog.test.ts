@@ -2,10 +2,12 @@ import { id } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { outboundDeps } from "#runtime/outbound.ts";
-import { app_webhooks, licenses, outbound_webhook_logs } from "#runtime/schema.ts";
+import { app_users, app_webhooks, apps, licenses, outbound_webhook_logs, plans, users } from "#runtime/schema.ts";
 import { queued, runDueJobs } from "#test/harness.ts";
+import { digestSecret } from "../src/db/secret-box.ts";
 import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
-import { db } from "./helpers.ts";
+import { APP_SECRET, bearer, client } from "./gateway-helpers.ts";
+import { db, uniqueEmail } from "./helpers.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -13,7 +15,7 @@ async function setup() {
 	const admin = await adminUser();
 	const projectId = await createProject(admin);
 	const app = await createApp(admin, projectId);
-	return { admin, base: `/v1/admin/apps/${app.id}`, appId: app.id };
+	return { admin, projectId, base: `/v1/admin/apps/${app.id}`, appId: app.id };
 }
 
 async function createPlan(admin: Awaited<ReturnType<typeof adminUser>>, base: string) {
@@ -74,6 +76,51 @@ describe("admin catalog routes", () => {
 		expect(rows).toHaveLength(1);
 		const listed = await admin.read(`${base}/licenses`);
 		expect(listed.status).toBe(200);
+	});
+
+	it("the lists still work for an app with more than 100 users", async () => {
+		const { admin, base, appId, projectId } = await setup();
+		const plan = await createPlan(admin, base);
+		const [planRow] = await db().select().from(plans).where(eq(plans.public_id, plan.planId));
+		const [appRow] = await db()
+			.update(apps)
+			.set({ client_secret_hash: digestSecret(APP_SECRET) })
+			.where(eq(apps.public_id, appId))
+			.returning();
+		const many = Array.from({ length: 105 }, () => String(next()).padStart(9, "0"));
+		for (let i = 0; i < many.length; i += 10) {
+			const added = await db()
+				.insert(users)
+				.values(
+					many.slice(i, i + 10).map((n) => ({ public_id: `USR0${n}`, primary_email: uniqueEmail("many") })),
+				)
+				.returning();
+			await db()
+				.insert(licenses)
+				.values(
+					added.map((user) => ({
+						public_id: user.public_id.replace("USR0", "LIC0"),
+						user_id: user.id,
+						app_id: appRow!.id,
+						plan_id: planRow!.id,
+					})),
+				);
+			await db()
+				.insert(app_users)
+				.values(added.map((user) => ({ app_id: appRow!.id, user_id: user.id })));
+		}
+
+		const listed = await admin.read(`${base}/licenses`);
+		expect(listed.status).toBe(200);
+		expect(((await listed.json()) as { total: number }).total).toBe(105);
+		const people = await admin.read(`/v1/admin/projects/${projectId}/apps/${appId}/users`);
+		const shown = ((await people.json()) as { users: { licenseId: string }[] }).users;
+		expect(shown).toHaveLength(105);
+		// The Users page changes a license by this id.
+		const path = `${base}/licenses/${shown[0]!.licenseId}`;
+		expect((await admin.write("PATCH", path, { status: "suspended" })).status).toBe(200);
+		const backend = await client().get(`/v1/app/${appId}/users?limit=500`, bearer(APP_SECRET));
+		expect(((await backend.json()) as { users: unknown[] }).users).toHaveLength(105);
 	});
 
 	it("the global licenses list answers for an admin", async () => {

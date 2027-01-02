@@ -52,7 +52,6 @@ import {
 	useProject,
 	useRevokeV2License,
 	useSyncPrice,
-	useUpdateV2License,
 	useUpdateV2Plan,
 	useUpdateV2Price,
 	useV2LicenseHistory,
@@ -1028,7 +1027,6 @@ function LicensesTab({
 	});
 	const { data: summary } = useV2LicenseSummary(appId);
 	const grantLicense = useGrantV2License(appId);
-	const _updateLicense = useUpdateV2License(appId);
 	const revokeLicense = useRevokeV2License(appId);
 	const { data: plansData } = useV2Plans(appId);
 
@@ -1037,7 +1035,6 @@ function LicensesTab({
 		userId: "",
 		planId: "",
 		priceId: "",
-		maxActivations: "",
 		note: "",
 	});
 	const [saving, setSaving] = useState(false);
@@ -1058,12 +1055,11 @@ function LicensesTab({
 				userId: grantForm.userId,
 				planId: grantForm.planId,
 				priceId: grantForm.priceId || undefined,
-				maxActivations: grantForm.maxActivations ? parseInt(grantForm.maxActivations, 10) : undefined,
 				note: grantForm.note || undefined,
 			});
 			showToast("License granted", "success");
 			setShowGrantModal(false);
-			setGrantForm({ userId: "", planId: "", priceId: "", maxActivations: "", note: "" });
+			setGrantForm({ userId: "", planId: "", priceId: "", note: "" });
 		} catch (err) {
 			showToast(err instanceof Error ? err.message : "Failed to grant license", "error");
 		} finally {
@@ -1178,7 +1174,6 @@ function LicensesTab({
 							<TableHead>Status</TableHead>
 							<TableHead>Source</TableHead>
 							<TableHead>Valid Until</TableHead>
-							<TableHead>Activations</TableHead>
 							<TableHead>Actions</TableHead>
 						</tr>
 					</TableHeader>
@@ -1239,12 +1234,6 @@ function LicensesTab({
 									</Text>
 								</TableCell>
 								<TableCell>
-									<Text className="text-sm">
-										{lic.activationsCount ?? 0}
-										{lic.maxActivations ? ` / ${lic.maxActivations}` : ""}
-									</Text>
-								</TableCell>
-								<TableCell>
 									<div className="flex gap-1">
 										<Button
 											size="sm"
@@ -1288,15 +1277,6 @@ function LicensesTab({
 									{ value: "", label: "Select plan..." },
 									...plans.map((p) => ({ value: p.planId, label: p.name })),
 								]}
-							/>
-						</div>
-						<div>
-							<Label>Max Activations (optional)</Label>
-							<Input
-								type="number"
-								value={grantForm.maxActivations}
-								onChange={(e) => setGrantForm({ ...grantForm, maxActivations: e.target.value })}
-								placeholder="5"
 							/>
 						</div>
 						<div>

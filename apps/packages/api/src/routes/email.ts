@@ -28,6 +28,9 @@ const log = createLogger("email-routes");
 
 export const emailRoutes = new Hono();
 
+/** Phone keyboards start with a capital and end with a space. It is the same address. */
+const normalizeEmail = (email: unknown) => (typeof email === "string" ? email.trim().toLowerCase() : undefined);
+
 /**
  * Shared logic to complete email authentication:
  * creates user if missing, ensures license, sets up app_user, and creates Core session.
@@ -147,12 +150,13 @@ async function completeEmailAuth(
  * Send a code and a magic link by email
  */
 emailRoutes.post("/start", async (c: Context) => {
-	const { email, name, appId, redirectUrl } = (await c.req.json()) as {
+	const { name, appId, redirectUrl, ...body } = (await c.req.json()) as {
 		email?: string;
 		name?: string;
 		appId?: string;
 		redirectUrl?: string;
 	};
+	const email = normalizeEmail(body.email);
 
 	if (!email?.includes("@")) {
 		return c.json({ error: "Invalid email" }, 400);
@@ -255,12 +259,13 @@ emailRoutes.post("/start", async (c: Context) => {
  * Verify OTP and create session
  */
 emailRoutes.post("/verify", async (c: Context) => {
-	const { email, otp, appId, name } = (await c.req.json()) as {
+	const { otp, appId, name, ...body } = (await c.req.json()) as {
 		email?: string;
 		otp?: string;
 		appId?: string;
 		name?: string;
 	};
+	const email = normalizeEmail(body.email);
 
 	if (!email?.includes("@")) {
 		return c.json({ error: "Invalid email" }, 400);

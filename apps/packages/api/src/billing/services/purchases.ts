@@ -34,6 +34,29 @@ import type { PaymentDetails } from "../adapters/types.ts";
 
 const log = createLogger("purchases-service");
 
+const DAY_MS = 24 * 60 * 60_000;
+/** Providers charge for the next period a little after the last one ends. Nobody loses access meanwhile. */
+const RENEWAL_SLACK_MS = DAY_MS;
+const ONE_TIME_EXPIRY = new Date("2099-12-31T23:59:59.000Z");
+
+/** When the period this payment covers ends. Null for a price that is paid once. */
+function periodEndOf(
+	price: { billing_type: string | null; interval: string | null; duration_days: number | null },
+	said: Date | undefined,
+	recorded: Date | null | undefined,
+): Date | null {
+	if (price.billing_type !== "recurring" || !price.interval) return null;
+	let end = said;
+	if (!end) {
+		end = new Date();
+		if (price.duration_days) end.setUTCDate(end.getUTCDate() + price.duration_days);
+		else if (price.interval === "year") end.setUTCFullYear(end.getUTCFullYear() + 1);
+		else end.setUTCMonth(end.getUTCMonth() + 1);
+	}
+	// Dodo reports a renewal twice, and an old event can arrive late. Neither takes paid time away.
+	return recorded && recorded > end ? recorded : end;
+}
+
 interface CreatePurchaseParams {
 	paymentDetails: PaymentDetails;
 	providerConfigId: number;
@@ -273,19 +296,18 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			log.info({ purchaseId: purchase.public_id }, "Purchase record created by webhook");
 		}
 
-		// Calculate valid_until based on billing type:
-		// - one_time: always 2099-12-31 (permanent access after a single payment)
-		// - recurring: derive from interval (30 days for month, 365 for year)
-		const ONE_TIME_EXPIRY = new Date("2099-12-31T23:59:59.000Z");
-		let validUntil: Date;
-		if (price.billing_type === "one_time") {
-			validUntil = ONE_TIME_EXPIRY;
-		} else if (price.billing_type === "recurring" && price.interval) {
-			const daysToAdd = price.duration_days ?? (price.interval === "year" ? 365 : 30);
-			validUntil = new Date(Date.now() + daysToAdd * 24 * 60 * 60 * 1000);
-		} else {
-			validUntil = ONE_TIME_EXPIRY;
-		}
+		const existingSubscription = paymentDetails.subscriptionId
+			? await db.query.subscriptions.findFirst({
+					where: (s, { and, eq: eqCol }) =>
+						and(
+							eqCol(s.provider_config_id, providerConfigId),
+							eqCol(s.provider_subscription_id, paymentDetails.subscriptionId!),
+						),
+					columns: { id: true, billing_period_end: true },
+				})
+			: undefined;
+		const periodEnd = periodEndOf(price, paymentDetails.periodEnd, existingSubscription?.billing_period_end);
+		const validUntil = periodEnd ? new Date(periodEnd.getTime() + RENEWAL_SLACK_MS) : ONE_TIME_EXPIRY;
 
 		// Which license this payment belongs to.
 		// - Apps with one license per user: always that license (sourceRef '').
@@ -463,8 +485,15 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			.set({ payment_transaction_id: paymentTransaction.id })
 			.where(eq(purchases.id, purchase.id));
 
-		// Record promotion redemption and increment usage counters
-		if (promoCodeRow && paymentDetails.status === "succeeded") {
+		// Record promotion redemption and increment usage counters. An event that is run again, or a
+		// renewal that names the first purchase, does not redeem the code a second time.
+		const redeemed = promoCodeRow
+			? await db.query.promotion_redemptions.findFirst({
+					where: eq(promotion_redemptions.purchase_id, purchase.id),
+					columns: { id: true },
+				})
+			: undefined;
+		if (promoCodeRow && !redeemed && paymentDetails.status === "succeeded") {
 			try {
 				await db.insert(promotion_redemptions).values({
 					public_id: id.request(),
@@ -495,14 +524,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		}
 
 		if (paymentDetails.subscriptionId) {
-			const existingSubscription = await db.query.subscriptions.findFirst({
-				where: (s, { and, eq: eqCol }) =>
-					and(
-						eqCol(s.provider_config_id, providerConfigId),
-						eqCol(s.provider_subscription_id, paymentDetails.subscriptionId!),
-					),
-				columns: { id: true },
-			});
+			const status = paymentDetails.trialEnd ? "trialing" : "active";
 
 			// Upsert subscription: create on first payment, update billing dates on renewal.
 			// A plain INSERT would violate the unique(provider_config_id, provider_subscription_id)
@@ -510,7 +532,7 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 			const [subscription] = await db
 				.insert(subscriptions)
 				.values({
-					public_id: id.request(),
+					public_id: id.subscription(),
 					user_id: user.id,
 					app_id: app.id,
 					license_id: license.id,
@@ -519,27 +541,28 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 					provider,
 					provider_subscription_id: paymentDetails.subscriptionId,
 					provider_customer_id: paymentDetails.customerId || null,
-					status: "active",
+					status,
 					billing_interval: price.interval || "month",
 					billing_period_start: new Date(),
-					billing_period_end: validUntil,
-					next_billing_date: validUntil,
+					billing_period_end: periodEnd,
+					next_billing_date: periodEnd,
 					cancel_at_period_end: false,
 					canceled_at: null,
 					ended_at: null,
 					amount_cents: price.amount_cents,
 					currency: price.currency || "usd",
 					metadata: paymentDetails.metadata || {},
-					trial_start: null,
-					trial_end: null,
+					trial_start: paymentDetails.trialEnd ? new Date() : null,
+					trial_end: paymentDetails.trialEnd ?? null,
 				})
 				.onConflictDoUpdate({
 					target: [subscriptions.provider_config_id, subscriptions.provider_subscription_id],
 					set: {
-						status: "active",
+						status,
 						billing_period_start: new Date(),
-						billing_period_end: validUntil,
-						next_billing_date: validUntil,
+						billing_period_end: periodEnd,
+						next_billing_date: periodEnd,
+						grace_period_end: null,
 						license_id: license.id,
 						updated_at: new Date(),
 					},
@@ -638,9 +661,3 @@ export async function createPurchaseRecords(db: Database, params: CreatePurchase
 		throw error;
 	}
 }
-/**
- * Legacy export for backward compatibility
- */
-export const PurchasesService = {
-	createRecords: createPurchaseRecords,
-};

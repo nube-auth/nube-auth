@@ -18,7 +18,7 @@ import {
 	auditLogQueries,
 	eq,
 	getDb,
-	inArray,
+	inIds,
 	isNull,
 	planQueries,
 	priceQueries,
@@ -216,11 +216,7 @@ plansRouter.get("/", async (c: Context) => {
 						.select()
 						.from(prices)
 						.where(
-							and(
-								inArray(prices.plan_id, planIds),
-								eq(prices.is_active, true),
-								isNull(prices.deleted_at),
-							),
+							and(inIds(prices.plan_id, planIds), eq(prices.is_active, true), isNull(prices.deleted_at)),
 						)
 				: [];
 			const pricesByPlanId = new Map<number, typeof activePrices>();

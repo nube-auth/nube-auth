@@ -37,7 +37,13 @@ export const Select: React.FC<SelectProps> = ({
 	};
 
 	return (
-		<SeliaSelect value={value} onValueChange={handleValueChange} disabled={disabled}>
+		<SeliaSelect
+			// Items are held as { value, label }: giving the whole option shows its label, not its value.
+			value={options.find((option) => option.value === value) ?? null}
+			isItemEqualToValue={(item, selected) => (item as SelectOption)?.value === (selected as SelectOption)?.value}
+			onValueChange={handleValueChange}
+			disabled={disabled}
+		>
 			<SelectTrigger className={className}>
 				<SelectValue placeholder={placeholder} />
 			</SelectTrigger>

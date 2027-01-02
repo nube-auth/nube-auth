@@ -1,15 +1,15 @@
 import { serializeError } from "@nube-auth/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { providerEventId, RefundError, refundPurchase } from "../../billing/index.ts";
+import { providerEventId, RefundError, refundPurchase, requeueWebhook } from "../../billing/index.ts";
 import {
 	and,
 	appQueries,
 	apps,
 	getDb,
 	inArray,
+	inIds,
 	isNull,
-	licenseQueries,
 	paymentProviderConfigQueries,
 	paymentTransactionQueries,
 	projectMemberQueries,
@@ -18,10 +18,8 @@ import {
 	sql,
 	subscriptions,
 	userQueries,
-	webhook_logs,
 	webhookLogQueries,
 } from "../../db/index.ts";
-import { enqueueWebhookProcessing } from "../../platform/background.ts";
 import { createLogger } from "../../platform/logger.ts";
 
 const log = createLogger("admin-billing-routes");
@@ -206,6 +204,8 @@ function parseDateFilters(query: Record<string, string | undefined>) {
 }
 
 interface BillingScope {
+	/** The caller's role in each of their projects, by project id. */
+	roles: Map<number, string>;
 	appIds: number[];
 	canWrite: (appId: number) => boolean;
 }
@@ -220,11 +220,12 @@ async function loadBillingScope(c: Context): Promise<BillingScope | null> {
 		? await db
 				.select({ id: apps.id, project_id: apps.project_id })
 				.from(apps)
-				.where(and(inArray(apps.project_id, projectIds), isNull(apps.deleted_at)))
+				.where(and(inIds(apps.project_id, projectIds), isNull(apps.deleted_at)))
 		: [];
 	const roles = new Map(memberships.map((membership) => [membership.project_id, membership.role]));
 	const appProject = new Map(appRows.map((app) => [app.id, app.project_id]));
 	return {
+		roles,
 		appIds: appRows.map((app) => app.id),
 		canWrite(appId: number) {
 			const projectId = appProject.get(appId);
@@ -235,22 +236,13 @@ async function loadBillingScope(c: Context): Promise<BillingScope | null> {
 	};
 }
 
-async function webhookAppId(
-	db: ReturnType<typeof getDb>,
-	webhook: { payment_transaction_id: number | null; license_id: number | null },
-) {
-	if (webhook.payment_transaction_id) {
-		const tx = await paymentTransactionQueries.findByInternalId_(db, webhook.payment_transaction_id);
-		if (tx) {
-			const purchase = await purchaseQueries.findByInternalId_(db, tx.purchase_id);
-			if (purchase) return purchase.app_id;
-		}
-	}
-	if (webhook.license_id) {
-		const license = await licenseQueries.findByInternalId_(db, webhook.license_id);
-		if (license) return license.app_id;
-	}
-	return null;
+/** The event, if it came from a payment account of one of the caller's projects. */
+async function findWebhook(db: ReturnType<typeof getDb>, scope: BillingScope, publicId: string) {
+	const webhook = await webhookLogQueries.findByPublicId(db, publicId);
+	if (!webhook?.provider_config_id) return undefined;
+	const config = await paymentProviderConfigQueries.findByInternalId_(db, webhook.provider_config_id);
+	const role = config && scope.roles.get(config.project_id);
+	return role ? { webhook, canWrite: role === "owner" || role === "admin" } : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,11 +271,11 @@ billingRouter.get("/stats", async (c) => {
 						.where(
 							and(
 								inArray(subscriptions.status, ["active", "trialing", "past_due"]),
-								inArray(subscriptions.app_id, scope.appIds),
+								inIds(subscriptions.app_id, scope.appIds),
 							),
 						)
 				: Promise.resolve([{ count: 0 }]),
-			webhookLogQueries.countByStatus(db, scope.appIds),
+			webhookLogQueries.countByStatus(db, [...scope.roles.keys()]),
 		]);
 
 		// Compute totals from grouped results (convert cents to dollars)
@@ -488,7 +480,7 @@ billingRouter.get("/webhooks", async (c) => {
 			provider: query["provider"] || undefined,
 			status: query["status"] || undefined,
 			eventType: query["event_type"] || undefined,
-			appIds: scope.appIds,
+			projectIds: [...scope.roles.keys()],
 			startDate,
 			endDate,
 			limit,
@@ -515,13 +507,10 @@ billingRouter.get("/webhooks/:webhookId", async (c) => {
 
 		const scope = await loadBillingScope(c);
 		if (!scope) return c.json({ error: "Unauthorized" }, 401);
-		const webhook = await webhookLogQueries.findByPublicId(db, webhookId);
-		const appId = webhook ? await webhookAppId(db, webhook) : null;
-		if (!webhook || appId == null || !scope.appIds.includes(appId)) {
-			return c.json({ error: "Webhook log not found" }, 404);
-		}
+		const found = await findWebhook(db, scope, webhookId);
+		if (!found) return c.json({ error: "Webhook log not found" }, 404);
 
-		return c.json(formatWebhookDetail(webhook));
+		return c.json(formatWebhookDetail(found.webhook));
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Failed to fetch webhook detail");
 		return c.json({ error: "Failed to fetch webhook log" }, 500);
@@ -538,55 +527,21 @@ billingRouter.post("/webhooks/:webhookId/retry", async (c) => {
 
 		const scope = await loadBillingScope(c);
 		if (!scope) return c.json({ error: "Unauthorized" }, 401);
-		const webhook = await webhookLogQueries.findByPublicId(db, webhookId);
-		const appId = webhook ? await webhookAppId(db, webhook) : null;
-		if (!webhook || appId == null || !scope.canWrite(appId)) {
-			return c.json({ error: "Webhook log not found" }, 404);
-		}
+		const found = await findWebhook(db, scope, webhookId);
+		if (!found?.canWrite) return c.json({ error: "Webhook log not found" }, 404);
+		const { webhook } = found;
 
-		if (!["failed", "signature_failed", "skipped"].includes(webhook.status)) {
+		if (!(await requeueWebhook(db, webhook, ["failed"], "Queued again from the admin dashboard"))) {
 			return c.json(
 				{
-					error: `Webhook retry allowed only for failed/signature_failed/skipped. Current status: ${webhook.status}`,
+					error:
+						webhook.status === "signature_failed"
+							? "This event was never verified. Check the signing secret, then send it again from the payment provider."
+							: `Only failed webhooks can be retried. Current status: ${webhook.status}`,
 				},
 				400,
 			);
 		}
-
-		if (!webhook.signature) {
-			return c.json({ error: "Cannot retry webhook: missing stored signature" }, 400);
-		}
-
-		const rawBody =
-			typeof webhook.request_body === "string"
-				? webhook.request_body
-				: typeof (webhook.request_body as Record<string, unknown> | null)?.["rawBody"] === "string"
-					? String((webhook.request_body as Record<string, unknown>)["rawBody"])
-					: JSON.stringify(webhook.request_body ?? {});
-
-		await db
-			.update(webhook_logs)
-			.set({
-				status: "not_started",
-				processing_started_at: null,
-				processing_completed_at: null,
-				processing_duration_ms: null,
-				error_message: null,
-				error_stack: null,
-				retry_count: sql`${webhook_logs.retry_count} + 1`,
-				last_retry_at: new Date(),
-				notes: "Manual retry requested from admin dashboard",
-				updated_at: new Date(),
-			})
-			.where(sql`${webhook_logs.id} = ${webhook.id}`);
-
-		await enqueueWebhookProcessing(
-			webhook.provider,
-			rawBody,
-			webhook.signature,
-			webhook.ip_address || "unknown",
-			webhook.id,
-		);
 
 		return c.json({
 			success: true,

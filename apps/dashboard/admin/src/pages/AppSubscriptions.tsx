@@ -112,13 +112,11 @@ export function AppSubscriptionsPage() {
 
 	const getAvailableActions = (sub: V2Subscription) => {
 		const actions: { action: string; label: string; variant: "outline" | "danger" }[] = [];
-		if (sub.status === "active" || sub.status === "trialing") {
-			actions.push({ action: "pause", label: "Pause", variant: "outline" });
-			actions.push({ action: "cancel", label: "Cancel", variant: "danger" });
-		}
-		if (sub.status === "paused") {
+		if (sub.status === "canceled" && sub.cancelAtPeriodEnd) {
 			actions.push({ action: "resume", label: "Resume", variant: "outline" });
-			actions.push({ action: "cancel", label: "Cancel", variant: "danger" });
+		}
+		if (["active", "trialing", "past_due", "paused"].includes(sub.status) || sub.cancelAtPeriodEnd) {
+			actions.push({ action: "cancel", label: "End now", variant: "danger" });
 		}
 		return actions;
 	};
@@ -263,13 +261,13 @@ export function AppSubscriptionsPage() {
 								<TableCell>
 									<div>
 										<Text className="text-xs text-muted">
-											{sub.currentPeriodStart
-												? new Date(sub.currentPeriodStart).toLocaleDateString()
+											{sub.billingPeriodStart
+												? new Date(sub.billingPeriodStart).toLocaleDateString()
 												: "—"}
 										</Text>
-										{sub.currentPeriodEnd && (
+										{sub.billingPeriodEnd && (
 											<Text className="text-xs text-muted">
-												→ {new Date(sub.currentPeriodEnd).toLocaleDateString()}
+												→ {new Date(sub.billingPeriodEnd).toLocaleDateString()}
 											</Text>
 										)}
 									</div>

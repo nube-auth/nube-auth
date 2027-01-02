@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import {
 	auditLogQueries,
 	getDb,
-	inArray,
+	inIds,
 	projectInvitationQueries,
 	projectMemberQueries,
 	projectQueries,
@@ -44,7 +44,7 @@ membersRouter.get("/:projectId/members", async (c: Context) => {
 
 		const memberUserIds = [...new Set(members.map((member) => member.user_id))];
 		const memberUsers = memberUserIds.length
-			? await db.select().from(users).where(inArray(users.id, memberUserIds))
+			? await db.select().from(users).where(inIds(users.id, memberUserIds))
 			: [];
 		const membersByUserId = new Map(memberUsers.map((user) => [user.id, user]));
 		const membersList = members.map((member) => {

@@ -9,7 +9,7 @@ import {
 	appQueries,
 	appUserQueries,
 	getDb,
-	inArray,
+	inIds,
 	isNull,
 	licenseHistoryQueries,
 	licenseQueries,
@@ -23,6 +23,8 @@ import {
 import { appSecretMiddleware } from "../middleware/app-credentials.ts";
 import { createLogger } from "../platform/logger.ts";
 import { fireWebhookEvent } from "../platform/outbound-webhooks.ts";
+import { appProfiles } from "../utils/app-profile.ts";
+import { licenseStatus } from "../utils/license.ts";
 import { requiredParam } from "../utils/route-param.ts";
 import {
 	canCancel,
@@ -98,15 +100,16 @@ appRoutes.get("/:appId/users", async (c: Context) => {
 	const uniqueUserIds = [...new Set(paginated.map((license) => license.user_id))];
 	const uniquePlanIds = [...new Set(paginated.map((license) => license.plan_id))];
 	const [userRows, planRows] = await Promise.all([
-		uniqueUserIds.length ? db.select().from(users).where(inArray(users.id, uniqueUserIds)) : [],
+		uniqueUserIds.length ? db.select().from(users).where(inIds(users.id, uniqueUserIds)) : [],
 		uniquePlanIds.length
 			? db
 					.select()
 					.from(plans)
-					.where(and(inArray(plans.id, uniquePlanIds), isNull(plans.deleted_at)))
+					.where(and(inIds(plans.id, uniquePlanIds), isNull(plans.deleted_at)))
 			: [],
 	]);
 	const userMap = new Map(userRows.map((user) => [user.id, user]));
+	const profileOf = await appProfiles(db, app.id, userRows);
 	const planMap = new Map(planRows.map((plan) => [plan.id, plan]));
 	const listed = paginated.map((license) => {
 		const user = userMap.get(license.user_id);
@@ -114,12 +117,12 @@ appRoutes.get("/:appId/users", async (c: Context) => {
 		return {
 			userId: user?.public_id ?? null,
 			email: user?.primary_email ?? null,
-			name: user?.name ?? null,
+			name: user ? profileOf(user).name : null,
 			emailVerified: user?.primary_email_verified ?? false,
 			createdAt: user ? new Date(user.created_at).toISOString() : null,
 			license: {
 				licenseId: license.public_id,
-				status: license.status,
+				status: licenseStatus(license),
 				source: license.source ?? null,
 				maxActivations: license.max_activations ?? null,
 				validFrom: Math.floor(license.created_at.getTime() / 1000),
@@ -150,7 +153,7 @@ async function describeLicense(
 	const subscription = (await subscriptionQueries.findByLicenseId(db, license.id))[0] ?? null;
 	return {
 		licenseId: license.public_id,
-		status: license.status,
+		status: licenseStatus(license),
 		source: license.source ?? null,
 		maxActivations: license.max_activations ?? null,
 		validFrom: Math.floor(license.created_at.getTime() / 1000),
@@ -362,11 +365,11 @@ appRoutes.get("/:appId/users/:userId", async (c: Context) => {
 		((await appUserQueries.exists(db, app.id, user.id)) ||
 			(await licenseQueries.findByUserAndApp(db, user.id, app.id)));
 	if (!user || !isAppUser) return c.json({ error: "User not found" }, 404);
+	const profileOf = await appProfiles(db, app.id, [user]);
 	return c.json({
 		userId: user.public_id,
 		email: user.primary_email,
-		name: user.name ?? null,
-		avatarUrl: user.avatar_url ?? null,
+		...profileOf(user),
 		emailVerified: user.primary_email_verified ?? false,
 		createdAt: new Date(user.created_at).toISOString(),
 	});

@@ -23,40 +23,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { PageLoader } from "../components/PageLoader";
-import config from "../config";
-import { useMe } from "../hooks/api";
-import { pingpong } from "../lib/pingpong";
-
-// Helper to normalize headers to Record<string, string>
-function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
-	if (!headers) return {};
-	if (headers instanceof Headers) {
-		return Object.fromEntries(headers.entries());
-	}
-	if (Array.isArray(headers)) {
-		return Object.fromEntries(headers);
-	}
-	return headers;
-}
-
-async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
-	const response = await pingpong(`${config.gatewayUrl}${path}`, {
-		method: options?.method,
-		credentials: "include",
-		body: options?.body,
-		headers: {
-			"Content-Type": "application/json",
-			...normalizeHeaders(options?.headers),
-		},
-	});
-
-	if (!response.ok()) {
-		const error = response.data ?? { message: "Request failed" };
-		throw new Error(error.message || "Request failed");
-	}
-
-	return response.data as T;
-}
+import { fetchAPI, useMe } from "../hooks/api";
 
 export function ProfilePage() {
 	const queryClient = useQueryClient();

@@ -1,0 +1,3 @@
+ALTER TABLE "webhook_logs" ADD COLUMN "provider_config_id" integer;--> statement-breakpoint
+ALTER TABLE "webhook_logs" ADD CONSTRAINT "webhook_logs_provider_config_id_payment_provider_configs_id_fk" FOREIGN KEY ("provider_config_id") REFERENCES "public"."payment_provider_configs"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "webhook_logs_provider_config_id_idx" ON "webhook_logs" USING btree ("provider_config_id");

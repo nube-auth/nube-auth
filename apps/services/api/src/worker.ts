@@ -1,5 +1,6 @@
 // Background jobs: emails, provider webhooks, outbound webhooks and plan sync. Run as many as needed.
 
+import { expireLicenses } from "@nube-auth/api/billing/jobs/expire-licenses.ts";
 import { rescueWebhookLogs } from "@nube-auth/api/billing/jobs/webhook-rescue.ts";
 import { handlers } from "@nube-auth/api/handlers.ts";
 import { purgeExpiredSessions } from "@nube-auth/api/platform/app-sessions.ts";
@@ -15,6 +16,7 @@ const workers = startWorkers(handlers);
 // Redis expires old jobs and rate limits by itself; these live in Postgres.
 const upkeep = await startSchedule("upkeep", TEN_MINUTES, async () => {
 	await rescueWebhookLogs();
+	await expireLicenses();
 	await purgeExpiredSessions();
 	await purgeExpiredCodes();
 });

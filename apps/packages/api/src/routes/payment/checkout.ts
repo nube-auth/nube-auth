@@ -7,21 +7,23 @@
 
 import { id, serializeError } from "@nube-auth/shared";
 import { z } from "zod";
-import { createProviderAdapter, decryptProviderCredentials } from "../../billing/index.ts";
+import { adapterForConfig, type PaymentProviderAdapter } from "../../billing/index.ts";
 import {
 	and,
 	appQueries,
+	asc,
+	desc,
 	eq,
 	getDb,
 	payment_provider_configs,
 	plans,
+	price_provider_refs,
 	priceQueries,
 	promotionCodeQueries,
 	promotionPlanQueries,
 	promotionProviderRefQueries,
 	promotionQueries,
 	purchases,
-	readSealedSecret,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
@@ -31,7 +33,6 @@ const log = createLogger("checkout");
 export const CheckoutSchema = z.object({
 	appId: z.string(),
 	priceId: z.string(),
-	quantity: z.number().int().positive().optional().default(1),
 	successUrl: z.string().url(),
 	cancelUrl: z.string().url(),
 	metadata: z.record(z.string(), z.string()).optional(),
@@ -115,15 +116,6 @@ export async function startCheckout(params: {
 
 	const price = await priceQueries.findByPublicId(db, request.priceId);
 	if (!price?.is_active) return { ok: false, status: 400, error: "Invalid price ID" };
-	if (!price.external_provider || !price.external_price_id) {
-		return {
-			ok: false,
-			status: 400,
-			error: "Price not synced to a payment provider",
-			details: "Sync the plan to a provider in the NubeAuth admin before accepting payments",
-		};
-	}
-
 	const plan = await db.query.plans.findFirst({
 		where: eq(plans.id, price.plan_id),
 		columns: { public_id: true, name: true, is_active: true, deleted_at: true },
@@ -137,29 +129,43 @@ export async function startCheckout(params: {
 		return { ok: false, status: 400, error: "Price does not belong to this app" };
 	}
 
-	const [config] = await db
-		.select()
-		.from(payment_provider_configs)
+	// The price as one payment account knows it. A project may have several accounts, test and live
+	// ones too, and each has its own ID for the price.
+	const [target] = await db
+		.select({ config: payment_provider_configs, externalPriceId: price_provider_refs.external_price_id })
+		.from(price_provider_refs)
+		.innerJoin(payment_provider_configs, eq(payment_provider_configs.id, price_provider_refs.provider_config_id))
 		.where(
 			and(
+				eq(price_provider_refs.price_id, price.id),
+				eq(price_provider_refs.is_active, true),
 				eq(payment_provider_configs.project_id, app.project_id),
-				eq(payment_provider_configs.provider, price.external_provider),
 				eq(payment_provider_configs.is_active, true),
 			),
 		)
+		// The project's default account, else a live one before a test one ("production" < "test").
+		.orderBy(
+			desc(payment_provider_configs.is_default),
+			asc(payment_provider_configs.environment),
+			asc(payment_provider_configs.id),
+		)
 		.limit(1);
-	if (!config) return { ok: false, status: 400, error: "No active payment provider configuration found" };
+	if (!target) {
+		return {
+			ok: false,
+			status: 400,
+			error: "Price not synced to a payment provider",
+			details: "Sync the plan to a provider in the NubeAuth admin before accepting payments",
+		};
+	}
+	const { config, externalPriceId } = target;
 
-	let credentials: Record<string, unknown>;
+	let adapter: PaymentProviderAdapter;
 	try {
-		credentials = decryptProviderCredentials(config);
+		adapter = adapterForConfig(config);
 	} catch (error) {
 		log.error({ err: serializeError(error as Error), configId: config.public_id }, "Failed to decrypt credentials");
 		return { ok: false, status: 500, error: "Provider configuration error" };
-	}
-	if (config.provider === "dodo") {
-		credentials["environment"] = config.environment === "production" ? "live_mode" : "test_mode";
-		credentials["webhookSecret"] = readSealedSecret(config.webhook_secret_enc);
 	}
 
 	const discount = await resolveDiscount(db, request.promoCode, price, config.id);
@@ -167,11 +173,10 @@ export async function startCheckout(params: {
 	// Known before the payment page exists, so the webhook finds this purchase instead of adding one.
 	const purchaseId = id.request();
 
-	const session = await createProviderAdapter(config.provider, credentials).createCheckout({
+	const session = await adapter.createCheckout({
 		customerId: "",
 		customerEmail: payer.email,
-		productId: price.external_price_id,
-		quantity: request.quantity,
+		productId: externalPriceId,
 		successUrl: request.successUrl,
 		cancelUrl: request.cancelUrl,
 		metadata: {

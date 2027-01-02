@@ -5,7 +5,16 @@
  */
 
 import { id, serializeError } from "@nube-auth/shared";
-import { eq, getDb, license_history, licenseQueries, licenses } from "../../db/index.ts";
+import {
+	appQueries,
+	eq,
+	getDb,
+	license_history,
+	licenseHistoryQueries,
+	licenseQueries,
+	licenses,
+	planQueries,
+} from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
 const log = createLogger("license-manager");
@@ -20,7 +29,8 @@ export type ChangeType =
 	| "canceled"
 	| "suspended"
 	| "refunded"
-	| "reactivated";
+	| "reactivated"
+	| "payment_failed";
 
 interface LicenseStateTransition {
 	licenseId: number;
@@ -348,35 +358,35 @@ export const licenseManager = {
 	},
 
 	/**
-	 * Find license by user email and app
+	 * The paid time is over. An app with one license per user puts them back on its free plan, if it
+	 * has one. Otherwise the license ends.
 	 */
-	async findLicenseByEmailAndApp(userEmail: string, appId: number) {
+	async endPaidAccess(
+		licenseId: number,
+		why: { reason: string; changedByUserId?: number | undefined; notes?: string | null },
+	): Promise<void> {
 		const db = getDb();
+		const license = await licenseQueries.findByInternalId_(db, licenseId);
+		if (!license) return;
+		const app = await appQueries.findByInternalId_(db, license.app_id);
+		const freePlan =
+			app && !app.multiple_licenses ? await planQueries.findByAppAndSlug(db, app.id, "free") : undefined;
 
-		try {
-			const user = await db.query.users.findFirst({
-				where: (u, { eq: eqCol }) => eqCol(u.primary_email, userEmail.toLowerCase()),
-				columns: { id: true },
-			});
+		if (freePlan) await licenseQueries.transitionToFreePlan(db, license.id, freePlan.id);
+		else await licenseQueries.update(db, license.id, { status: "canceled", valid_until: new Date() });
 
-			if (!user) return null;
-
-			const license = await db.query.licenses.findFirst({
-				where: (l, { and: andOp, eq: eqCol, isNull: isNullOp }) =>
-					andOp(eqCol(l.user_id, user.id), eqCol(l.app_id, appId), isNullOp(l.deleted_at)),
-			});
-
-			return license || null;
-		} catch (error) {
-			log.error(
-				{
-					err: serializeError(error as Error),
-					userEmail,
-					appId,
-				},
-				"Failed to find license by email and app",
-			);
-			throw error;
-		}
+		await licenseHistoryQueries.create(db, {
+			public_id: id.auditLog(),
+			license_id: license.id,
+			change_type: "status_changed",
+			old_value: { status: license.status, plan_id: license.plan_id },
+			new_value: freePlan
+				? { status: "active", plan_id: freePlan.id, source: "auto_free" }
+				: { status: "canceled", plan_id: license.plan_id },
+			reason: why.reason,
+			changed_by_user_id: why.changedByUserId ?? null,
+			changed_by_system: why.changedByUserId === undefined,
+			notes: why.notes ?? null,
+		});
 	},
 };

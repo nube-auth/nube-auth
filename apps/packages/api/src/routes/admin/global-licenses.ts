@@ -1,6 +1,6 @@
 import { serializeError } from "@nube-auth/shared";
 import { Hono } from "hono";
-import { and, apps, getDb, inArray, isNull, licenses, plans, projectMemberQueries } from "../../db/index.ts";
+import { and, apps, getDb, inIds, isNull, licenses, plans, projectMemberQueries } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
 const log = createLogger("admin-global-licenses");
@@ -31,7 +31,7 @@ globalLicensesRouter.get("/", async (c) => {
 		const memberApps = await db
 			.select({ id: apps.id, public_id: apps.public_id })
 			.from(apps)
-			.where(and(inArray(apps.project_id, projectIds), isNull(apps.deleted_at)));
+			.where(and(inIds(apps.project_id, projectIds), isNull(apps.deleted_at)));
 		if (memberApps.length === 0) return c.json({ licenses: [] });
 
 		const appIds = memberApps.map((app) => app.id);
@@ -46,13 +46,13 @@ globalLicensesRouter.get("/", async (c) => {
 				created_at: licenses.created_at,
 			})
 			.from(licenses)
-			.where(inArray(licenses.app_id, appIds));
+			.where(inIds(licenses.app_id, appIds));
 
 		const planIds = [...new Set(licenseRows.map((license) => license.plan_id))];
 		const planRows =
 			planIds.length === 0
 				? []
-				: await db.select({ id: plans.id, name: plans.name }).from(plans).where(inArray(plans.id, planIds));
+				: await db.select({ id: plans.id, name: plans.name }).from(plans).where(inIds(plans.id, planIds));
 		const planNames = new Map(planRows.map((plan) => [plan.id, plan.name]));
 
 		return c.json({

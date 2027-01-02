@@ -57,7 +57,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 				product_cart: [
 					{
 						product_id: params.productId,
-						quantity: params.quantity ?? 1,
+						quantity: 1,
 					},
 				],
 				// Prevent customers from applying arbitrary discount codes on the hosted checkout UI.
@@ -125,7 +125,6 @@ export class DodoAdapter implements PaymentProviderAdapter {
 				id: headers["webhook-id"] ?? `${event.type}-${event.timestamp}`,
 				type: event.type,
 				data: event.data,
-				rawBody,
 			};
 		} catch (error) {
 			this.log.error({ err: serializeError(error as Error) }, "Dodo webhook verification failed");
@@ -182,7 +181,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 				{ err: serializeError(error as Error), eventType: event.type },
 				"Failed to extract Dodo payment details",
 			);
-			return null;
+			throw error;
 		}
 	}
 
@@ -225,6 +224,7 @@ export class DodoAdapter implements PaymentProviderAdapter {
 			customerEmail: customer?.email ?? "",
 			subscriptionId: subscriptionId,
 			productId: String(data["product_id"] ?? ""),
+			...(data["next_billing_date"] ? { periodEnd: new Date(String(data["next_billing_date"])) } : {}),
 			taxAmount: taxAmount > 0 ? taxAmount : undefined,
 			metadata,
 		};
@@ -261,6 +261,8 @@ export class DodoAdapter implements PaymentProviderAdapter {
 			}
 			this.log.info({ subscriptionId, immediate }, "Dodo subscription canceled");
 		} catch (error) {
+			// It ended at Dodo already, so there is nothing left to charge for.
+			if (immediate && error instanceof DodoPayments.APIError && error.status === 404) return;
 			this.log.error(
 				{ err: serializeError(error as Error), subscriptionId },
 				"Failed to cancel Dodo subscription",
