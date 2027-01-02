@@ -19,7 +19,6 @@ import {
 } from "@nube-auth/components";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import config from "../config";
-import { useProjects } from "../hooks/api";
 
 interface AppSidebarProps {
 	user: {
@@ -35,7 +34,6 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const { projectId, appId } = useParams<{ projectId?: string; appId?: string }>();
-	const { data: projects = [] } = useProjects();
 
 	// User initials
 	const initials = user.name
@@ -144,7 +142,7 @@ function Navigation({
 		{ to: "/webhooks", label: "Webhooks", icon: IconType.CloudUpload },
 		{ to: "/refunds", label: "Refunds", icon: IconType.ReturnRequest },
 		{ to: "/export", label: "Export", icon: IconType.FileExport },
-		{ to: "/playground/payments", label: "Test Playground", icon: IconType.TestTube },
+		{ to: "/playground/payments", label: "Playground", icon: IconType.TestTube },
 	];
 
 	// Project context navigation items

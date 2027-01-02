@@ -41,13 +41,8 @@ import {
 	useUpdatePaymentProvider,
 } from "../hooks/api";
 
-type Provider = "lemonsqueezy" | "dodo" | "stripe";
+type Provider = "dodo" | "stripe";
 type Environment = "test" | "production";
-
-interface LemonSqueezyConfig {
-	storeId: string;
-	apiKey: string;
-}
 
 interface DodoConfig {
 	apiKey: string;
@@ -61,7 +56,7 @@ interface StripeConfig {
 	webhookSecret: string;
 }
 
-type ProviderConfig = LemonSqueezyConfig | DodoConfig | StripeConfig;
+type ProviderConfig = DodoConfig | StripeConfig;
 
 interface PaymentProviderItem {
 	id: string;
@@ -87,6 +82,7 @@ export default function ProjectPaymentProvidersPage() {
 	const selectDefaultMutation = useSelectDefaultProjectProvider(projectId!);
 
 	const [showForm, setShowForm] = useState(false);
+	const [showInactive, setShowInactive] = useState(false);
 	const [editingProvider, setEditingProvider] = useState<PaymentProviderItem | null>(null);
 	const [detailProvider, setDetailProvider] = useState<PaymentProviderItem | null>(null);
 	const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -159,7 +155,7 @@ export default function ProjectPaymentProvidersPage() {
 						name: formData.name || null,
 						...(hasCredentials ? { credentials: copy as Record<string, string> } : {}),
 						webhookSecret: (formData.config as any).webhookSecret || undefined,
-						isActive: true,
+						isActive: editingProvider.isActive, // editing must not silently reactivate
 					},
 				});
 				showToast("Provider updated successfully", "success");
@@ -195,6 +191,20 @@ export default function ProjectPaymentProvidersPage() {
 		}
 	};
 
+	const handleToggleActive = async (provider: PaymentProviderItem) => {
+		try {
+			await updateMutation.mutateAsync({
+				projectId: projectId!,
+				providerId: provider.id,
+				data: { isActive: !provider.isActive },
+			});
+			showToast(provider.isActive ? "Provider deactivated" : "Provider activated", "success");
+			refetch();
+		} catch (error: any) {
+			showToast(error.message || "Failed to update provider", "error");
+		}
+	};
+
 	const handleDelete = async (providerId: string) => {
 		try {
 			await deleteMutation.mutateAsync({ projectId: projectId!, providerId });
@@ -207,8 +217,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const getEmptyConfig = (provider: Provider): ProviderConfig => {
 		switch (provider) {
-			case "lemonsqueezy":
-				return { storeId: "", apiKey: "" };
 			case "dodo":
 				return { apiKey: "", webhookSecret: "", publicKey: "" };
 			case "stripe":
@@ -220,10 +228,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const validateConfig = (provider: Provider, config: ProviderConfig): boolean => {
 		switch (provider) {
-			case "lemonsqueezy": {
-				const c = config as LemonSqueezyConfig;
-				return !!(c.storeId && c.apiKey);
-			}
 			case "dodo": {
 				const c = config as DodoConfig;
 				// Step-2 edit: provider exists but has no webhook secret — only webhookSecret required
@@ -245,35 +249,6 @@ export default function ProjectPaymentProvidersPage() {
 
 	const renderConfigFields = () => {
 		switch (formData.provider) {
-			case "lemonsqueezy": {
-				const config = formData.config as LemonSqueezyConfig;
-				return (
-					<>
-						<div className="space-y-1.5">
-							<Label>Store ID</Label>
-							<Input
-								type="text"
-								value={config.storeId || ""}
-								onChange={(e) =>
-									setFormData({ ...formData, config: { ...config, storeId: e.target.value } })
-								}
-								required
-							/>
-						</div>
-						<div className="space-y-1.5">
-							<Label>API Key</Label>
-							<Input
-								type="password"
-								value={config.apiKey || ""}
-								onChange={(e) =>
-									setFormData({ ...formData, config: { ...config, apiKey: e.target.value } })
-								}
-								required
-							/>
-						</div>
-					</>
-				);
-			}
 			case "dodo": {
 				const cfg = formData.config as DodoConfig;
 				// Step-2 edit: provider exists but has no webhook secret yet — only ask for the secret
@@ -463,7 +438,6 @@ export default function ProjectPaymentProvidersPage() {
 										disabled={!!editingProvider}
 										options={[
 											{ value: "stripe", label: "Stripe" },
-											{ value: "lemonsqueezy", label: "Lemon Squeezy" },
 											{ value: "dodo", label: "Dodo Payments" },
 										]}
 									/>
@@ -655,94 +629,126 @@ export default function ProjectPaymentProvidersPage() {
 					</CardBody>
 				</Card>
 			) : (
-				<DataTable>
-					<TableHeader>
-						<tr>
-							<TableHead>Provider</TableHead> <TableHead>Name</TableHead>{" "}
-							<TableHead>Environment</TableHead>
-							<TableHead>Status</TableHead>
-							<TableHead>Default</TableHead>
-							<TableHead>Created</TableHead>
-							<TableHead className="text-right">Actions</TableHead>
-						</tr>
-					</TableHeader>
-					<TableBody>
-						{providers.map((provider) => (
-							<DataTableRow key={provider.id}>
-								<TableCell>
-									<Chip variant="primary" size="sm">
-										{provider.provider}
-									</Chip>
-								</TableCell>{" "}
-								<TableCell className="text-14px text-muted">
-									{provider.name || <span className="text-muted">—</span>}
-								</TableCell>{" "}
-								<TableCell>
-									<Chip
-										variant={provider.environment === "production" ? "success" : "warning"}
-										size="sm"
-									>
-										{provider.environment}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									<Chip variant={provider.isActive ? "success" : "default"} size="sm">
-										{provider.isActive ? "Active" : "Inactive"}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									{provider.isDefault ? (
-										<Chip variant="info" size="sm">
-											Default
-										</Chip>
-									) : (
-										<span className="text-muted text-12px">—</span>
-									)}
-								</TableCell>
-								<TableCell className="text-14px text-muted">
-									{new Date(provider.createdAt).toLocaleDateString()}
-								</TableCell>
-								<TableCell className="text-right">
-									<div className="flex gap-2 justify-end">
-										<Button variant="outline" size="sm" onClick={() => setDetailProvider(provider)}>
-											View
-										</Button>
-										<Button variant="outline" size="sm" onClick={() => handleEdit(provider)}>
-											Edit
-										</Button>
-										{!provider.isDefault && provider.isActive && (
-											<Button
-												variant="primary"
+				<>
+					{providers.some((p) => !p.isActive) && (
+						<div className="flex justify-end mb-2">
+							<Button variant="outline" size="sm" onClick={() => setShowInactive(!showInactive)}>
+								{showInactive ? "Hide inactive" : "Show inactive"}
+							</Button>
+						</div>
+					)}
+					<DataTable>
+						<TableHeader>
+							<tr>
+								<TableHead>Provider</TableHead> <TableHead>Name</TableHead>{" "}
+								<TableHead>Environment</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead>Default</TableHead>
+								<TableHead>Created</TableHead>
+								<TableHead className="text-right">Actions</TableHead>
+							</tr>
+						</TableHeader>
+						<TableBody>
+							{providers
+								.filter((p) => showInactive || p.isActive)
+								.map((provider) => (
+									<DataTableRow key={provider.id}>
+										<TableCell>
+											<Chip variant="primary" size="sm">
+												{provider.provider}
+											</Chip>
+										</TableCell>{" "}
+										<TableCell className="text-14px text-muted">
+											{provider.name || <span className="text-muted">—</span>}
+										</TableCell>{" "}
+										<TableCell>
+											<Chip
+												variant={provider.environment === "production" ? "success" : "warning"}
 												size="sm"
-												onClick={async () => {
-													try {
-														await selectDefaultMutation.mutateAsync(provider.id);
-														showToast("Set as default", "success");
-														refetch();
-													} catch (err: any) {
-														showToast(err?.message || "Failed to set default", "error");
-													}
-												}}
-												disabled={selectDefaultMutation.isPending}
 											>
-												Make Default
-											</Button>
-										)}
-										<Button
-											variant="danger"
-											size="sm"
-											className="text-danger-foreground"
-											onClick={() => setDeleteTargetId(provider.id)}
-											disabled={deleteMutation.isPending}
-										>
-											Delete
-										</Button>
-									</div>
-								</TableCell>
-							</DataTableRow>
-						))}
-					</TableBody>
-				</DataTable>
+												{provider.environment}
+											</Chip>
+										</TableCell>
+										<TableCell>
+											<Chip variant={provider.isActive ? "success" : "default"} size="sm">
+												{provider.isActive ? "Active" : "Inactive"}
+											</Chip>
+										</TableCell>
+										<TableCell>
+											{provider.isDefault ? (
+												<Chip variant="info" size="sm">
+													Default
+												</Chip>
+											) : (
+												<span className="text-muted text-12px">—</span>
+											)}
+										</TableCell>
+										<TableCell className="text-14px text-muted">
+											{new Date(provider.createdAt).toLocaleDateString()}
+										</TableCell>
+										<TableCell className="text-right">
+											<div className="flex gap-2 justify-end">
+												<Button
+													variant="outline"
+													size="sm"
+													onClick={() => setDetailProvider(provider)}
+												>
+													View
+												</Button>
+												<Button
+													variant="outline"
+													size="sm"
+													onClick={() => handleEdit(provider)}
+												>
+													Edit
+												</Button>
+												{!provider.isDefault && provider.isActive && (
+													<Button
+														variant="primary"
+														size="sm"
+														onClick={async () => {
+															try {
+																await selectDefaultMutation.mutateAsync(provider.id);
+																showToast("Set as default", "success");
+																refetch();
+															} catch (err: any) {
+																showToast(
+																	err?.message || "Failed to set default",
+																	"error",
+																);
+															}
+														}}
+														disabled={selectDefaultMutation.isPending}
+													>
+														Make Default
+													</Button>
+												)}
+												{!provider.isDefault && (
+													<Button
+														variant="outline"
+														size="sm"
+														onClick={() => handleToggleActive(provider)}
+														disabled={updateMutation.isPending}
+													>
+														{provider.isActive ? "Deactivate" : "Activate"}
+													</Button>
+												)}
+												<Button
+													variant="danger"
+													size="sm"
+													className="text-danger-foreground"
+													onClick={() => setDeleteTargetId(provider.id)}
+													disabled={deleteMutation.isPending}
+												>
+													Delete
+												</Button>
+											</div>
+										</TableCell>
+									</DataTableRow>
+								))}
+						</TableBody>
+					</DataTable>
+				</>
 			)}
 
 			<ConfirmModal

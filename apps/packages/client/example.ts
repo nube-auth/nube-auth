@@ -14,21 +14,21 @@ import { NubeAuthClient, NubeAuthError, verifyWebhookSignature } from "./src/ind
 
 /** Web / browser apps — cookies are sent automatically */
 const webClient = new NubeAuthClient({
-	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:3004",
+	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:8787",
 	appId: process.env.NUBE_APP_ID ?? "APP0abc123",
 	onSessionExpired: () => console.log("[auth] session expired — redirect to login"),
 });
 
 /** Native app or CLI — pass a Bearer session token obtained via OAuth */
 const nativeClient = new NubeAuthClient({
-	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:3004",
+	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:8787",
 	appId: process.env.NUBE_APP_ID ?? "APP0abc123",
 	sessionToken: process.env.NUBE_SESSION_TOKEN,
 });
 
 /** Server-side backend — reads plans, creates checkouts, calls catalog */
 const serverClient = new NubeAuthClient({
-	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:3004",
+	gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:8787",
 	appId: process.env.NUBE_APP_ID ?? "APP0abc123",
 	appSecret: process.env.NUBE_APP_SECRET,
 	sessionToken: process.env.NUBE_SESSION_TOKEN, // user session from request context
@@ -74,7 +74,7 @@ async function exampleOAuth() {
 
 	// Step 3 — construct an authenticated client for all subsequent calls
 	const authedClient = new NubeAuthClient({
-		gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:3004",
+		gatewayUrl: process.env.NUBE_GATEWAY_URL ?? "http://localhost:8787",
 		appId,
 		sessionToken,
 	});

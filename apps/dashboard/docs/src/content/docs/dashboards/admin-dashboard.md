@@ -216,8 +216,7 @@ Configure payment providers at the project level:
 2. Click **"Add Provider"**
 3. Select provider:
    - **Stripe**
-   - **LemonSqueezy**
-   - More coming soon
+   - **Dodo**
 4. Choose environment:
    - **Test** - For development
    - **Production** - For live payments
@@ -232,15 +231,6 @@ Configure payment providers at the project level:
    - **Secret Key** - Private key for backend
    - **Webhook Secret** - For webhook verification
 3. Configure webhook endpoint: `https://api.nubeauth.com/v1/webhooks/stripe`
-
-### LemonSqueezy Setup
-
-1. Get API key from [LemonSqueezy Dashboard](https://app.lemonsqueezy.com)
-2. Add to Nube Auth:
-   - **API Key**
-   - **Store ID**
-   - **Webhook Secret**
-3. Configure webhook: `https://api.nubeauth.com/v1/webhooks/lemonsqueezy`
 
 ### App Payment Settings
 
@@ -339,7 +329,7 @@ Filter transactions by:
 - **Date Range** - Last 7/30/90 days
 - **Project** - Specific project
 - **App** - Specific app
-- **Provider** - Stripe, LemonSqueezy
+- **Provider** - Stripe, Dodo
 - **Status** - Success, failed, pending
 
 ### Exporting Data
@@ -360,7 +350,7 @@ View all webhook events:
 
 1. Navigate to **Webhooks** (global sidebar)
 2. Filter by:
-   - **Provider** - Stripe, LemonSqueezy
+   - **Provider** - Stripe, Dodo
    - **Event Type** - payment_succeeded, subscription_cancelled, etc.
    - **Status** - Success, failed
    - **Date Range**

@@ -44,8 +44,6 @@ export default function AppPaymentSettingsPage() {
 		switch (provider.toLowerCase()) {
 			case "stripe":
 				return <Icon icon={IconType.Stripe} size={24} />;
-			case "lemonsqueezy":
-				return <span className="text-2xl">🍋</span>;
 			case "dodo":
 				return <span className="text-2xl">🦤</span>;
 			default:

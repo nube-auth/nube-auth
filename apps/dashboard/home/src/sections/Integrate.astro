@@ -1,0 +1,126 @@
+---
+import { Code } from 'astro:components';
+import config from '../config';
+
+const steps = [
+  {
+    title: 'Send them to sign in',
+    body: 'The client builds the address and a secret verifier. Keep the verifier; it proves the reply is yours.',
+    code: `import { NubeAuthClient } from '@nube-auth/client';
+
+const nube = new NubeAuthClient({
+  gatewayUrl: '${config.gatewayUrl}',
+  appId: 'APP0x7k2',
+});
+
+const { url, codeVerifier } = await nube.app.buildOAuthUrl({
+  returnTo: 'https://yourapp.com/auth',
+});
+sessionStorage.setItem('verifier', codeVerifier);
+location.assign(url);`,
+  },
+  {
+    title: 'Swap the code for a session',
+    body: 'They come back to your page with a code that works once, for 60 seconds.',
+    code: `const code = new URLSearchParams(location.search).get('code');
+
+const { sessionToken } = await nube.app.exchangeCode(code, {
+  codeVerifier: sessionStorage.getItem('verifier'),
+});`,
+  },
+  {
+    title: 'Ask what they can use',
+    body: 'Check whenever it matters. There is nothing to sync and no payment webhook to write.',
+    code: `const user = new NubeAuthClient({
+  gatewayUrl: '${config.gatewayUrl}',
+  appId: 'APP0x7k2',
+  sessionToken,
+});
+
+if (await user.license.isActive()) unlockPro();`,
+  },
+];
+---
+
+<section id="integrate" class="band">
+  <div class="wrap">
+    <h2 class="display display-2">Three calls, start to finish.</h2>
+    <p class="lede">
+      Before you start, create a project in the <a class="text-link" href={config.adminLoginUrl}>admin console</a>, add your
+      app and list its redirect addresses. There are hooks for React and a guide for{' '}
+      <a class="text-link" href={`${config.docsUrl}/integration/browser-extension`}>browser extensions</a> too.
+    </p>
+
+    <ol>
+      {steps.map((step, index) => (
+        <li>
+          <div>
+            <h3 class="display display-3">{index + 1}. {step.title}</h3>
+            <p>{step.body}</p>
+          </div>
+          <Code code={step.code} lang="ts" theme="css-variables" />
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .band {
+    padding-block: clamp(72px, 9vw, 128px);
+    background: var(--sheet);
+
+    --astro-code-foreground: var(--plate-ink);
+    --astro-code-background: var(--plate);
+    --astro-code-token-keyword: #ff9dbd;
+    --astro-code-token-string: #7fe3d5;
+    --astro-code-token-string-expression: #7fe3d5;
+    --astro-code-token-function: #b9bcff;
+    --astro-code-token-constant: #b9bcff;
+    --astro-code-token-parameter: var(--plate-ink);
+    --astro-code-token-punctuation: var(--plate-dim);
+    --astro-code-token-comment: var(--plate-dim);
+  }
+
+  .lede {
+    margin-top: 20px;
+    max-width: 60ch;
+  }
+
+  ol {
+    display: grid;
+    gap: clamp(32px, 4vw, 48px);
+    margin: clamp(40px, 5vw, 72px) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 16px 32px;
+  }
+
+  li p {
+    margin: 10px 0 0;
+    max-width: 38ch;
+    color: var(--ink-2);
+  }
+
+  li :global(pre) {
+    margin: 0;
+    padding: 22px 24px;
+    border-radius: 10px;
+    font: 400 13px / 1.7 var(--mono);
+  }
+
+  li :global(pre code) {
+    font-size: inherit;
+  }
+
+  @media (max-width: 860px) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

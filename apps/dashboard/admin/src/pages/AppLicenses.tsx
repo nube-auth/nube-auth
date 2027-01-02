@@ -351,6 +351,7 @@ function PlansTab({
 										</Button>
 										<Button size="sm" variant="danger" onClick={() => setDeleteTarget(plan)}>
 											<Icon icon={IconType.Delete} size={14} />
+											Delete plan
 										</Button>
 									</div>
 								</div>
@@ -531,7 +532,7 @@ function PlansTab({
 				onClose={() => setDeleteTarget(null)}
 				onConfirm={() => handleDelete(deleteTarget!)}
 				title="Delete Plan"
-				message={`Are you sure you want to delete plan "${deleteTarget?.name}"? This cannot be undone.`}
+				message={`Delete "${deleteTarget?.name}" and stop new purchases for this plan? Existing licenses and purchase records will be kept.`}
 				confirmText="Delete"
 				variant="danger"
 			/>
@@ -555,6 +556,8 @@ function PricesSection({
 	const { data, isLoading } = useV2Prices(appId, plan.planId);
 	const createPrice = useCreateV2Price(appId, plan.planId);
 	const syncPrice = useSyncPrice(appId, plan.planId);
+	const updatePrice = useUpdateV2Price(appId, plan.planId);
+	const [statusTarget, setStatusTarget] = useState<V2Price | null>(null);
 	const [syncingPriceId, setSyncingPriceId] = useState<string | null>(null);
 
 	const handleSync = async (priceId: string) => {
@@ -600,6 +603,18 @@ function PricesSection({
 	const [editing, setEditing] = useState<V2Price | null>(null);
 
 	const prices = data?.prices ?? [];
+
+	const handlePriceStatus = async () => {
+		if (!statusTarget) return;
+		const isActive = !statusTarget.isActive;
+		try {
+			await updatePrice.mutateAsync({ priceId: statusTarget.priceId, data: { isActive } });
+			showToast(isActive ? "Price restored" : "Price archived", "success");
+		} catch (err) {
+			showToast(err instanceof Error ? err.message : "Failed to update price status", "error");
+			throw err;
+		}
+	};
 
 	const handleCreate = async () => {
 		const parsed = parseFloat(form.amount);
@@ -672,7 +687,7 @@ function PricesSection({
 										{price.billingType}
 									</Chip>
 									<Chip size="sm" variant={price.isActive ? "success" : "default"}>
-										{price.isActive ? "active" : "inactive"}
+										{price.isActive ? "active" : "archived"}
 									</Chip>
 								</div>
 								<Text className="text-muted text-xs">
@@ -741,6 +756,15 @@ function PricesSection({
 										Sync
 									</button>
 								</div>
+								<Button
+									size="sm"
+									variant="outline"
+									className="mt-3"
+									disabled={updatePrice.isPending}
+									onClick={() => setStatusTarget(price)}
+								>
+									{price.isActive ? "Archive price" : "Restore price"}
+								</Button>
 							</div>
 						);
 					})}
@@ -848,6 +872,20 @@ function PricesSection({
 					</DialogFooter>
 				</DialogPopup>
 			</Dialog>
+
+			<ConfirmModal
+				isOpen={!!statusTarget}
+				onClose={() => setStatusTarget(null)}
+				onConfirm={handlePriceStatus}
+				title={statusTarget?.isActive ? "Archive price" : "Restore price"}
+				message={
+					statusTarget?.isActive
+						? "Archive this price to stop new checkouts. Existing licenses and purchase records will be kept."
+						: "Make this price available for new checkouts again."
+				}
+				confirmText={statusTarget?.isActive ? "Archive" : "Restore"}
+				variant={statusTarget?.isActive ? "warning" : "info"}
+			/>
 
 			{editing && (
 				<EditPriceDialog

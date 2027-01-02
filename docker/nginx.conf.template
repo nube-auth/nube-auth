@@ -1,0 +1,71 @@
+# The four sites, one port each. When the container starts, nginx's own image fills in the
+# ${UPPER_CASE} values. The rules are the ones in apps/cf/web/src/router.ts.
+
+map $server_port $site {
+	4321 home;
+	4322 docs;
+	5173 user;
+	5174 admin;
+}
+
+map "$status $uri" $cache_policy {
+	default "public, max-age=3600";
+	"~^[45]" "no-store";
+	"~\.(html|webmanifest)$" "no-cache";
+	"~/(manifest\.json|hashmap\.json|sw\.js|service-worker\.js)$" "no-cache";
+	"~ /(assets|_astro)/.*[.-][A-Za-z0-9_-]{8}\.(lean\.)?[a-z0-9]+$" "public, max-age=31536000, immutable";
+	"~ /assets/entity-icons-[0-9a-f]{12}/" "public, max-age=31536000, immutable";
+}
+
+# 'unsafe-inline' does not let any script run on home and docs: each page also carries a policy naming
+# its own scripts (apps/cf/web/scripts/script-hashes.mjs), and a script must pass both.
+map $site $csp_scripts {
+	default "script-src 'self' 'unsafe-inline'; connect-src 'self'";
+	~^(user|admin)$ "script-src 'self' 'nonce-$request_id'; connect-src 'self' ${GATEWAY_PUBLIC_URL}";
+}
+
+# Headers set here reach every site only while no server or location below adds one of its own.
+add_header Cache-Control $cache_policy always;
+add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; $csp_scripts" always;
+add_header X-Content-Type-Options nosniff always;
+add_header X-Frame-Options DENY always;
+add_header Referrer-Policy strict-origin-when-cross-origin always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+add_header Strict-Transport-Security "max-age=31536000" always;
+
+server_tokens off;
+gzip on;
+gzip_vary on;
+gzip_proxied any;
+gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
+# The dashboards
+server {
+	listen 5173;
+	listen 5174;
+	root /usr/share/nginx/html/$site;
+
+	sub_filter_once off;
+	sub_filter '<head>' '<head><script nonce="$request_id">window.__NUBAUTH_CONFIG__={"gatewayUrl":"${GATEWAY_PUBLIC_URL}","homeUrl":"${HOME_URL}","docsUrl":"${DOCS_URL}","envTag":"${ENV_TAG}","cookieNamespace":"${COOKIE_NAMESPACE}"};</script>';
+	sub_filter '<script' '<script nonce="$request_id"';
+
+	# Unknown paths are pages of the dashboard, but a missing script or image stays a 404.
+	location / {
+		try_files $uri /index.html;
+	}
+	location ~ \.(?!html$)[A-Za-z0-9]+$ {
+		try_files $uri =404;
+	}
+}
+
+# Home and docs
+server {
+	listen 4321;
+	listen 4322;
+	root /usr/share/nginx/html/$site;
+	error_page 404 /404.html;
+
+	location / {
+		try_files $uri $uri.html $uri/index.html =404;
+	}
+}

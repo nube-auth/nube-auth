@@ -3,22 +3,45 @@ title: Authentication API
 description: Authentication endpoints reference
 ---
 
-## Start OAuth Flow
+Apps sign users in with the browser flow below and end up with a `sessionToken`, an opaque string they send as a Bearer token. The `@nube-auth/client` package does all of this for you.
 
-Initiate OAuth authentication with a provider.
+## Start Sign-in
+
+Send the browser here. It is redirected to the provider and then back to `return_to`.
 
 ```http
-POST /v1/auth/login
+GET /v1/auth/start?provider=google&audience=app&app_id=APP0...&return_to=https://yourapp.com/auth/callback
+```
+
+| Parameter | Description |
+|-----------|-------------|
+| `provider` | `google` or `github` |
+| `audience` | `app` for your own app |
+| `app_id` | Your app's ID |
+| `return_to` | Where to send the user afterwards. It must be one of the app's registered redirect URIs |
+| `code_challenge` | PKCE challenge (S256). Recommended for native and single-page apps |
+| `price_id` | Optional. Goes to checkout for this price after sign-in |
+| `promo_code` | Optional. Applied to that checkout |
+
+The browser comes back to `return_to` with `?code=...`, or `?error=...` if sign-in failed. The browser that starts the flow has to finish it, within five minutes.
+
+---
+
+## Exchange the Code
+
+The code works once.
+
+```http
+POST /v1/auth/token
 ```
 
 ### Request
 
 ```json
 {
-  "provider": "google",
-  "redirectUri": "https://yourapp.com/auth/callback",
-  "scopes": ["email", "profile"],
-  "state": "optional-state-value"
+  "code": "code-from-the-redirect",
+  "app_id": "APP0...",
+  "code_verifier": "only-if-you-sent-a-code_challenge"
 }
 ```
 
@@ -26,58 +49,20 @@ POST /v1/auth/login
 
 ```json
 {
-  "data": {
-    "authUrl": "https://accounts.google.com/o/oauth2/v2/auth?...",
-    "state": "state-value"
-  }
+  "sessionToken": "opaque-session-token",
+  "userId": "USR0...",
+  "appId": "APP0..."
 }
 ```
 
 ---
 
-## Handle OAuth Callback
+## Start Email Sign-in
 
-Exchange OAuth code for tokens.
-
-```http
-POST /v1/auth/callback
-```
-
-### Request
-
-```json
-{
-  "provider": "google",
-  "code": "oauth-code-from-provider",
-  "state": "state-value"
-}
-```
-
-### Response
-
-```json
-{
-  "data": {
-    "user": {
-      "id": "usr_abc123",
-      "email": "user@example.com",
-      "name": "John Doe"
-    },
-    "accessToken": "eyJ...",
-    "refreshToken": "eyJ...",
-    "expiresAt": "2024-01-01T00:15:00Z"
-  }
-}
-```
-
----
-
-## Send Magic Link
-
-Send a passwordless login link via email.
+Emails the user a six-digit code and a magic link.
 
 ```http
-POST /v1/auth/magic-link
+POST /v1/email/start
 ```
 
 ### Request
@@ -85,119 +70,52 @@ POST /v1/auth/magic-link
 ```json
 {
   "email": "user@example.com",
-  "redirectUri": "https://yourapp.com/auth/verify"
+  "appId": "APP0...",
+  "redirectUrl": "https://yourapp.com/auth/callback"
 }
 ```
 
-### Response
-
-```json
-{
-  "data": {
-    "sent": true,
-    "expiresAt": "2024-01-01T00:10:00Z"
-  }
-}
-```
+The magic link opens `redirectUrl` with a `code` to exchange as above.
 
 ---
 
-## Verify Magic Link
-
-Verify a magic link token.
+## Verify the Email Code
 
 ```http
-POST /v1/auth/verify
+POST /v1/email/verify
 ```
 
 ### Request
 
 ```json
 {
-  "token": "magic-link-token"
+  "email": "user@example.com",
+  "otp": "123456",
+  "appId": "APP0..."
 }
 ```
 
-### Response
-
-```json
-{
-  "data": {
-    "user": {
-      "id": "usr_abc123",
-      "email": "user@example.com"
-    },
-    "accessToken": "eyJ...",
-    "refreshToken": "eyJ...",
-    "expiresAt": "2024-01-01T00:15:00Z"
-  }
-}
-```
-
----
-
-## Refresh Token
-
-Get a new access token using a refresh token.
-
-```http
-POST /v1/auth/refresh
-```
-
-### Request
-
-```json
-{
-  "refreshToken": "eyJ..."
-}
-```
-
-### Response
-
-```json
-{
-  "data": {
-    "accessToken": "eyJ...",
-    "refreshToken": "eyJ...",
-    "expiresAt": "2024-01-01T00:15:00Z"
-  }
-}
-```
+The response includes `sessionToken`, `exchangeCode` and `userId`. Three wrong codes lock the address for a while.
 
 ---
 
 ## Logout
 
-Revoke the current session.
+Ends the session of the dashboard cookie sent with the request.
 
 ```http
 POST /v1/auth/logout
 ```
 
-### Headers
+To end every session of a user, call `DELETE /v1/me/sessions` with their Bearer token.
 
-```
-Authorization: Bearer ACCESS_TOKEN
-```
+## Errors
 
-### Response
+Errors are JSON with an `error` field:
 
-```json
-{
-  "data": {
-    "success": true
-  }
-}
-```
-
-## Error Codes
-
-| Code | Description |
-|------|-------------|
-| `INVALID_PROVIDER` | Unknown OAuth provider |
-| `INVALID_CODE` | OAuth code invalid or expired |
-| `INVALID_STATE` | State mismatch (CSRF) |
-| `MAGIC_LINK_EXPIRED` | Magic link has expired |
-| `MAGIC_LINK_USED` | Magic link already used |
-| `REFRESH_TOKEN_EXPIRED` | Refresh token has expired |
-| `REFRESH_TOKEN_REVOKED` | Session was revoked |
+| Status | `error` | Meaning |
+|--------|---------|---------|
+| 400 | `invalid_or_expired_code` | The code is unknown, expired or already used |
+| 400 | `code_verifier_required` | Sign-in started with a PKCE challenge, so the verifier is needed |
+| 400 | `invalid_code_verifier` | The verifier does not match the challenge |
+| 429 | `Too many requests` | See the `Retry-After` header |

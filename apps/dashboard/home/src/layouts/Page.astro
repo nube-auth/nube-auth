@@ -1,0 +1,13 @@
+---
+// Single-column page: pricing, support, legal text and 404.
+import Layout from './Layout.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+---
+
+<Layout {...Astro.props}>
+  <div class="page"><slot /></div>
+</Layout>

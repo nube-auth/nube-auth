@@ -5,6 +5,7 @@ import {
 	LicensesListResponseSchema,
 	ProjectDTOSchema,
 	ProjectMembersListResponseSchema,
+	ProjectOverviewResponseSchema,
 	ProjectsListResponseSchema,
 } from "@nube-auth/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -94,13 +95,16 @@ export interface AdminUser {
 }
 
 export function useMe() {
-	return useQuery<AdminUser>({
+	return useQuery<AdminUser | null>({
 		queryKey: ["admin", "me"],
 		queryFn: async () => {
-			// /v1/admin/me is protected by authMiddleware - no separate status check needed
-			const res = await pingpong(`${GATEWAY_URL}/v1/admin/me`, { credentials: "include" });
-			if (!res.ok()) throw new Error("Unauthorized");
-			return res.data as AdminUser;
+			const response = await fetch(`${GATEWAY_URL}/v1/admin/me`, {
+				credentials: "include",
+				signal: AbortSignal.timeout(8_000),
+			});
+			if (response.status === 401) return null;
+			if (!response.ok) throw new Error("Could not check the admin session");
+			return (await response.json()) as AdminUser;
 		},
 		retry: false,
 		refetchOnWindowFocus: false,
@@ -189,7 +193,7 @@ export function useCreateProject() {
 export function useUpdateProject(projectId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: async (data: { name: string; slug: string; description?: string }) => {
+		mutationFn: async (data: { name: string; slug: string; description?: string; icon?: string }) => {
 			return fetchAPI<Project>(
 				`/v1/admin/projects/${projectId}`,
 				{
@@ -216,6 +220,20 @@ export function useProject(projectId: string) {
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
 		refetchOnMount: false,
+	});
+}
+
+export function useProjectOverview(projectId: string) {
+	return useQuery({
+		queryKey: ["project-overview", projectId],
+		queryFn: () =>
+			fetchAPI<ReturnType<typeof ProjectOverviewResponseSchema.parse>>(
+				`/v1/admin/projects/${projectId}/overview`,
+				undefined,
+				ProjectOverviewResponseSchema,
+			),
+		enabled: !!projectId,
+		refetchOnWindowFocus: false,
 	});
 }
 
@@ -851,7 +869,7 @@ interface BillingPurchase {
 	id: string;
 	app_id: string;
 	user_id: string;
-	provider: "lemon_squeezy" | "paddle";
+	provider: "stripe" | "dodo";
 	provider_purchase_id: string;
 	amount: number;
 	currency: string;
@@ -869,7 +887,7 @@ interface BillingTransaction {
 	status: "pending" | "completed" | "failed";
 	amount: number;
 	currency: string;
-	provider: "lemon_squeezy" | "paddle";
+	provider: "stripe" | "dodo";
 	created_at: string;
 	updated_at: string;
 	purchase?: BillingPurchase;
@@ -1030,7 +1048,7 @@ export function useProviderHealth(providerId: string) {
 
 interface WebhookLog {
 	id: string;
-	provider: "lemon_squeezy" | "paddle" | "stripe" | "dodo";
+	provider: "stripe" | "dodo";
 	event_type: string;
 	event_id: string;
 	status: "not_started" | "picked" | "processing" | "completed" | "failed" | "signature_failed" | "skipped";
@@ -1122,7 +1140,7 @@ export function useRetryWebhook() {
 
 interface Refund {
 	id: string;
-	provider: "lemon_squeezy" | "paddle";
+	provider: "stripe" | "dodo";
 	purchase_id: string;
 	amount: number;
 	currency: string;

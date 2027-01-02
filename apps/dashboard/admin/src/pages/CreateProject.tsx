@@ -13,6 +13,7 @@ import {
 	Text,
 	Textarea,
 } from "@nube-auth/components";
+import { DEFAULT_PROJECT_ICON_ID } from "@nube-auth/shared";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { IconPicker } from "../components/IconPicker";
@@ -21,7 +22,7 @@ import { useCreateProject } from "../hooks/api";
 export function CreateProjectPage() {
 	const navigate = useNavigate();
 	const createProjectMutation = useCreateProject();
-	const [formData, setFormData] = useState({ name: "", slug: "", description: "", icon: "dashboard" });
+	const [formData, setFormData] = useState({ name: "", slug: "", description: "", icon: DEFAULT_PROJECT_ICON_ID });
 
 	// Mirrors the server-side slugify() — only lowercase alphanumeric + hyphens
 	const generateSlug = (name: string) => {
@@ -45,7 +46,7 @@ export function CreateProjectPage() {
 		e.preventDefault();
 		createProjectMutation.mutate(formData, {
 			onSuccess: (newProject) => {
-				setFormData({ name: "", slug: "", description: "", icon: "dashboard" });
+				setFormData({ name: "", slug: "", description: "", icon: DEFAULT_PROJECT_ICON_ID });
 				navigate(`/projects/${newProject.id}`, {
 					state: { toast: { message: "Project created successfully!", type: "success" } },
 				});
@@ -109,11 +110,10 @@ export function CreateProjectPage() {
 						</Field>
 						{/* Project Icon */}
 						<Field>
-							<Label>Project Icon</Label>
 							<IconPicker
 								selectedIconId={formData.icon}
 								onSelect={(icon) => setFormData({ ...formData, icon })}
-								label=""
+								label="Project Icon"
 							/>
 						</Field>
 						{/* Description */}

@@ -69,7 +69,7 @@ export function isBlockedIp(address: string): boolean {
 	}
 
 	const hextets = ipv6Hextets(raw);
-	if (!hextets || hextets.length !== 8) return true;
+	if (hextets?.length !== 8) return true;
 	const values = hextets.map((part) => Number.parseInt(part, 16));
 	if (values.some((value) => !Number.isInteger(value) || value < 0 || value > 0xffff)) return true;
 	if (values.every((value) => value === 0)) return true;
@@ -144,6 +144,8 @@ export async function assertSafeOutboundUrl(raw: string, options: OutboundUrlOpt
 	return url;
 }
 
+const MAX_RESPONSE_BYTES = 16 * 1024;
+
 function pinnedWebhookRequest(
 	url: URL,
 	address: string,
@@ -163,8 +165,11 @@ function pinnedWebhookRequest(
 			},
 			(incoming) => {
 				const chunks: Buffer[] = [];
-				incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
-				incoming.on("end", () => {
+				let received = 0;
+				let settled = false;
+				const finish = () => {
+					if (settled) return;
+					settled = true;
 					const status = incoming.statusCode ?? 0;
 					if (status >= 300 && status < 400) {
 						reject(new UnsafeOutboundUrlError("Webhook redirects are not allowed"));
@@ -175,8 +180,19 @@ function pinnedWebhookRequest(
 						if (typeof value === "string") headers.set(name, value);
 						else if (Array.isArray(value)) headers.set(name, value.join(", "));
 					}
-					resolve(new Response(Buffer.concat(chunks), { status, headers }));
+					resolve(new Response(Buffer.concat(chunks).subarray(0, MAX_RESPONSE_BYTES), { status, headers }));
+				};
+				incoming.on("data", (chunk: Buffer) => {
+					chunks.push(chunk);
+					received += chunk.length;
+					// The endpoint decides how much it sends, so stop once there is enough to log.
+					if (received >= MAX_RESPONSE_BYTES) {
+						finish();
+						req.destroy();
+					}
 				});
+				incoming.on("end", finish);
+				incoming.on("error", reject);
 			},
 		);
 		req.setTimeout(init.timeoutMs, () => req.destroy(new Error("Webhook delivery timed out")));

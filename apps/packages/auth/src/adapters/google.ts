@@ -116,16 +116,15 @@ export class GoogleOAuthAdapter implements OAuthAdapter {
 					log.debug({ parsed: true }, "Parsed response body");
 				} catch (error) {
 					log.error(
-						{ body: response.body, parseError: error instanceof Error ? error.message : String(error) },
+						{ parseError: error instanceof Error ? error.message : String(error) },
 						"Failed to parse body",
 					);
-					throw new Error(`Failed to parse token response: ${response.body}`);
+					throw new Error("Failed to parse token response");
 				}
 			}
 
 			log.debug(
 				{
-					rawData,
 					keys: rawData ? Object.keys(rawData) : null,
 					hasAccessToken: !!rawData?.access_token,
 					accessTokenType: typeof rawData?.access_token,
@@ -157,7 +156,7 @@ export class GoogleOAuthAdapter implements OAuthAdapter {
 		try {
 			// For OpenID Connect, if it looks like a JWT (has dots), verify and decode it
 			if (idTokenOrAccessToken.includes(".")) {
-				log.debug({ tokenPrefix: idTokenOrAccessToken.substring(0, 20) }, "Verifying id_token JWT");
+				log.debug("Verifying id_token JWT");
 				const decoded = await verifyGoogleIdToken(idTokenOrAccessToken, this.clientId);
 
 				log.debug(
@@ -194,7 +193,6 @@ export class GoogleOAuthAdapter implements OAuthAdapter {
 				{
 					tokenType: typeof idTokenOrAccessToken,
 					tokenLength: idTokenOrAccessToken?.length,
-					tokenPrefix: idTokenOrAccessToken?.substring(0, 20),
 				},
 				"Fetching user profile with access token",
 			);

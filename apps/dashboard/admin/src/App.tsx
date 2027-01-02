@@ -1,6 +1,6 @@
 import { cycleTheme, DocsLink, Spinner, ThemeToggle, Toast, useTheme } from "@nube-auth/components";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type React from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Toast";
@@ -8,48 +8,75 @@ import config from "./config";
 import { useLogout, useMe } from "./hooks/api";
 import { AppSidebar } from "./layouts/AppSidebar";
 import { DashboardLayout } from "./layouts/DashboardLayout";
-import { AppApiKeysPage } from "./pages/AppApiKeys";
-import { AppDetailPage } from "./pages/AppDetail";
-import { AppDevelopersPage } from "./pages/AppDevelopers";
-import { AppLicensesPage } from "./pages/AppLicenses";
-import AppOAuthPage from "./pages/AppOAuth";
-import AppPaymentSettingsPage from "./pages/AppPaymentSettings";
-import { AppPromotionsPage } from "./pages/AppPromotions";
-import { AppSettingsPage } from "./pages/AppSettings";
-import { AppSetupPage } from "./pages/AppSetup";
-import { AppSubscriptionsPage } from "./pages/AppSubscriptions";
-import { AppUsersPage } from "./pages/AppUsers";
-import { AppWebhooksPage } from "./pages/AppWebhooks";
-import { BillingDashboardPage } from "./pages/BillingDashboard";
-import { CreateProjectPage } from "./pages/CreateProject";
-import { HomePage } from "./pages/Home";
-import { LicensesPage } from "./pages/Licenses";
 import { LoginPage } from "./pages/Login";
 import { NotFoundPage } from "./pages/NotFound";
-import { OnboardingPage } from "./pages/Onboarding";
-import PaymentTestingPlayground from "./pages/PaymentTestingPlayground";
-import { ProfilePage } from "./pages/Profile";
-import { ProjectAppsPage } from "./pages/ProjectApps";
-import { ProjectDetailPage } from "./pages/ProjectDetail";
-import ProjectPaymentProvidersPage from "./pages/ProjectPaymentProviders";
-import { ProjectSettingsPage } from "./pages/ProjectSettings";
-import { ProjectStatsPage } from "./pages/ProjectStats";
-import ProjectsPage from "./pages/Projects";
-import { ProjectTeamPage } from "./pages/ProjectTeam";
-import RefundProcessingPage from "./pages/RefundProcessing";
 import { RootPage } from "./pages/Root";
-import TransactionExportPage from "./pages/TransactionExport";
-import WebhookMonitoringPage from "./pages/WebhookMonitoring";
+
+const AppApiKeysPage = lazy(() => import("./pages/AppApiKeys").then((module) => ({ default: module.AppApiKeysPage })));
+const AppDetailPage = lazy(() => import("./pages/AppDetail").then((module) => ({ default: module.AppDetailPage })));
+const AppDevelopersPage = lazy(() =>
+	import("./pages/AppDevelopers").then((module) => ({ default: module.AppDevelopersPage })),
+);
+const AppLicensesPage = lazy(() =>
+	import("./pages/AppLicenses").then((module) => ({ default: module.AppLicensesPage })),
+);
+const AppOAuthPage = lazy(() => import("./pages/AppOAuth"));
+const AppPaymentSettingsPage = lazy(() => import("./pages/AppPaymentSettings"));
+const AppPromotionsPage = lazy(() =>
+	import("./pages/AppPromotions").then((module) => ({ default: module.AppPromotionsPage })),
+);
+const AppSettingsPage = lazy(() =>
+	import("./pages/AppSettings").then((module) => ({ default: module.AppSettingsPage })),
+);
+const AppSetupPage = lazy(() => import("./pages/AppSetup").then((module) => ({ default: module.AppSetupPage })));
+const AppSubscriptionsPage = lazy(() =>
+	import("./pages/AppSubscriptions").then((module) => ({ default: module.AppSubscriptionsPage })),
+);
+const AppUsersPage = lazy(() => import("./pages/AppUsers").then((module) => ({ default: module.AppUsersPage })));
+const AppWebhooksPage = lazy(() =>
+	import("./pages/AppWebhooks").then((module) => ({ default: module.AppWebhooksPage })),
+);
+const BillingDashboardPage = lazy(() =>
+	import("./pages/BillingDashboard").then((module) => ({ default: module.BillingDashboardPage })),
+);
+const CreateProjectPage = lazy(() =>
+	import("./pages/CreateProject").then((module) => ({ default: module.CreateProjectPage })),
+);
+const HomePage = lazy(() => import("./pages/Home").then((module) => ({ default: module.HomePage })));
+const LicensesPage = lazy(() => import("./pages/Licenses").then((module) => ({ default: module.LicensesPage })));
+const OnboardingPage = lazy(() => import("./pages/Onboarding").then((module) => ({ default: module.OnboardingPage })));
+const PaymentTestingPlayground = lazy(() => import("./pages/PaymentTestingPlayground"));
+const ProfilePage = lazy(() => import("./pages/Profile").then((module) => ({ default: module.ProfilePage })));
+const ProjectAppsPage = lazy(() =>
+	import("./pages/ProjectApps").then((module) => ({ default: module.ProjectAppsPage })),
+);
+const ProjectDetailPage = lazy(() =>
+	import("./pages/ProjectDetail").then((module) => ({ default: module.ProjectDetailPage })),
+);
+const ProjectPaymentProvidersPage = lazy(() => import("./pages/ProjectPaymentProviders"));
+const ProjectSettingsPage = lazy(() =>
+	import("./pages/ProjectSettings").then((module) => ({ default: module.ProjectSettingsPage })),
+);
+const ProjectStatsPage = lazy(() =>
+	import("./pages/ProjectStats").then((module) => ({ default: module.ProjectStatsPage })),
+);
+const ProjectsPage = lazy(() => import("./pages/Projects"));
+const ProjectTeamPage = lazy(() =>
+	import("./pages/ProjectTeam").then((module) => ({ default: module.ProjectTeamPage })),
+);
+const RefundProcessingPage = lazy(() => import("./pages/RefundProcessing"));
+const TransactionExportPage = lazy(() => import("./pages/TransactionExport"));
+const WebhookMonitoringPage = lazy(() => import("./pages/WebhookMonitoring"));
 
 const queryClient = new QueryClient();
 
 // Theme wrapper to apply theme globally to all routes
-function ThemeWrapper({ children }: { children: React.ReactNode }) {
+function ThemeWrapper({ children }: { children: ReactNode }) {
 	useTheme(); // Initialize theme on document root
 	return <>{children}</>;
 }
 
-function ProtectedLayout({ children }: { children: React.ReactNode }) {
+function ProtectedLayout({ children }: { children: ReactNode }) {
 	const { data: user, isLoading } = useMe();
 	const { theme, setTheme } = useTheme();
 	const { mutate: logout, isPending: isLoggingOut } = useLogout();
@@ -82,7 +109,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
 			sidebar={<AppSidebar user={user} onLogout={logout} isLoggingOut={isLoggingOut} />}
 			topBar={topBar}
 		>
-			{children}
+			<Suspense fallback={<Spinner className="mx-auto my-10" />}>{children}</Suspense>
 		</DashboardLayout>
 	);
 }

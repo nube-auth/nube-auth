@@ -6,9 +6,9 @@
 	"type": "module",
 	"scripts": {
 		"dev": "turbo run dev",
-		"dev:gateway": "pnpm --filter @nube-auth/gateway dev",
-		"dev:core": "pnpm --filter @nube-auth/core dev",
-		"dev:workers": "pnpm --filter @nube-auth/workers dev",
+		"dev:api": "pnpm --filter @nube-auth/api-node dev",
+		"dev:worker": "pnpm --filter @nube-auth/api-node dev:worker",
+		"dev:cf": "pnpm --filter @nube-auth/cf-api dev",
 		"dev:admin": "pnpm --filter @nube-auth/dashboard-admin dev",
 		"dev:user": "pnpm --filter @nube-auth/dashboard-user dev",
 		"dev:home": "pnpm --filter @nube-auth/dashboard-home dev",
@@ -23,28 +23,20 @@
 		"check": "biome check .",
 		"check:fix": "biome check --max-diagnostics 100 --write .",
 		"typecheck": "turbo run typecheck",
-		"db:migrate": "turbo run db:migrate",
-		"db:push": "pnpm --filter @nube-auth/db run db:push",
-		"db:studio": "pnpm --filter @nube-auth/db run db:studio",
-		"db:generate": "pnpm --filter @nube-auth/db run db:generate",
-		"db:fresh": "pnpm --filter @nube-auth/db run db:fresh",
-		"seed:project": "pnpm --filter @nube-auth/db run seed:project",
 		"prepare": "husky"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.4",
+		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^25.0.3",
 		"@types/pg": "^8.23.1",
-		"@types/react": "^18.3.27",
-		"@vitejs/plugin-react": "^5.1.2",
-		"concurrently": "^9.2.1",
-		"dotenv": "^17.2.3",
+		"@types/react": "^19.3.4",
+		"dotenv": "^18.0.10",
 		"dotenv-cli": "^11.1.0",
 		"husky": "^9.1.7",
-		"lint-staged": "^16.2.7",
-		"tsx": "^4.23.15",
-		"turbo": "^2.11.10",
-		"typescript": "^7.0.2"
+		"lint-staged": "^17.7.1",
+		"tsx": "^4.23.18",
+		"turbo": "^2.11.18",
+		"typescript": "^7.1.2"
 	},
 	"engines": {
 		"node": ">=24.0.0",
@@ -52,11 +44,10 @@
 	},
 	"packageManager": "pnpm@12.16.1",
 	"dependencies": {
-		"@pingpong-js/fetch": "^1.0.2",
+		"@pingpong-js/fetch": "^3.0.0",
 		"clsx": "^2.0.0",
 		"pino": "^10.4.0",
-		"pino-pretty": "^13.2.0",
-		"tailwind-merge": "^3.7.0",
+		"tailwind-merge": "^3.7.3",
 		"tailwindcss": "^4.3.3"
 	}
 }

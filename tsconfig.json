@@ -12,22 +12,12 @@
 		"paths": {
 			"@nube-auth/auth": ["./apps/packages/auth/src"],
 			"@nube-auth/auth/*": ["./apps/packages/auth/src/*"],
-			"@nube-auth/billing": ["./apps/packages/billing/src"],
-			"@nube-auth/billing/*": ["./apps/packages/billing/src/*"],
-			"@nube-auth/cache": ["./apps/packages/cache/src"],
-			"@nube-auth/cache/*": ["./apps/packages/cache/src/*"],
 			"@nube-auth/client": ["./apps/packages/client/src"],
 			"@nube-auth/client/*": ["./apps/packages/client/src/*"],
-			"@nube-auth/db": ["./apps/packages/db/src"],
-			"@nube-auth/db/*": ["./apps/packages/db/src/*"],
-			"@nube-auth/queue": ["./apps/packages/queue/src"],
-			"@nube-auth/queue/*": ["./apps/packages/queue/src/*"],
 			"@nube-auth/react": ["./apps/packages/react/src"],
 			"@nube-auth/react/*": ["./apps/packages/react/src/*"],
 			"@nube-auth/shared": ["./apps/packages/shared/src"],
-			"@nube-auth/shared/*": ["./apps/packages/shared/src/*"],
-			"@nube-auth/core": ["./apps/services/core/src"],
-			"@nube-auth/core/*": ["./apps/services/core/src/*"]
+			"@nube-auth/shared/*": ["./apps/packages/shared/src/*"]
 		},
 
 		/* Strict mode (enables strict null checks and type checking) */

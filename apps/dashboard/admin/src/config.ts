@@ -17,7 +17,7 @@ const runtime = typeof window !== "undefined" ? window.__NUBAUTH_CONFIG__ : unde
 export const config = {
 	homeUrl: runtime?.homeUrl || import.meta.env.VITE_HOME_URL || "http://localhost:4321",
 	docsUrl: runtime?.docsUrl || import.meta.env.VITE_DOCS_URL || "http://localhost:4322",
-	gatewayUrl: runtime?.gatewayUrl || import.meta.env.VITE_GATEWAY_URL || "http://localhost:3004",
+	gatewayUrl: runtime?.gatewayUrl || import.meta.env.VITE_GATEWAY_URL || "http://localhost:8787",
 	envTag: runtime?.envTag || import.meta.env.VITE_ENV_TAG || "Beta",
 };
 

@@ -22,11 +22,11 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@pingpong-js/fetch": "^1.0.1"
+		"@pingpong-js/fetch": "^3.0.0"
 	},
 	"devDependencies": {
-		"tsdown": "^0.23.4",
-		"typescript": "^7.0.2"
+		"tsdown": "^0.23.13",
+		"typescript": "^7.1.2"
 	},
 	"keywords": [
 		"auth",

@@ -41,7 +41,7 @@ test("hosts follow the domain variable", async () => {
 	assert.equal(staging.docs, "https://s-docs.nubeauth.com");
 	assert.equal(staging.gateway, "https://s-api.nubeauth.com");
 
-	const production = nubeHosts("example.com", "production");
+	const production = nubeHosts("https://example.com//", "production");
 	assert.equal(production.site, "https://www.example.com");
 	assert.equal(production.admin, "https://manage.example.com");
 	assert.equal(production.user, "https://me.example.com");

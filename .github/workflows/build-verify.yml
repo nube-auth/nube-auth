@@ -1,118 +1,52 @@
 name: Lint, Typecheck & Test
 
+# Checks both versions of the API: on Cloudflare Workers, and on Node with Postgres and Redis.
+# It reads code only: it uses no repository secrets, the token is read-only, and every action is
+# pinned to a commit SHA.
+
 on:
   push:
-    branches: [staging, trunk]
+    branches: [trunk, staging, cf-workers]
   pull_request:
-    branches: [staging, trunk]
+    branches: [trunk, staging, cf-workers]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # ── Job 1: Lint & Format Check ──────────────────────────────────────────
-  lint:
-    name: Lint & Format
+  verify:
+    name: Lint, typecheck & test
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check formatting
-        run: pnpm run format:check
-
-      - name: Run linter
-        run: pnpm run lint
-
-  # ── Job 2: Type Check ─────────────────────────────────────────────────────
-  typecheck:
-    name: Type Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build packages
-        run: pnpm run build:packages
-
-      - name: Type check all workspaces
-        run: pnpm run typecheck
-
-  # ── Job 3: Tests ──────────────────────────────────────────────────────────
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    needs: [lint, typecheck]
+    timeout-minutes: 20
+    # The addresses apps/services/api/vitest.config.ts expects.
     services:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: nube-auth
-          POSTGRES_PASSWORD: nube-auth-test
-          POSTGRES_DB: nube-auth-test
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
+          POSTGRES_USER: nube
+          POSTGRES_PASSWORD: nube
+          POSTGRES_DB: nube_test
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 12
+        ports: ["15432:5432"]
       redis:
         image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 6379:6379
-    env:
-      NODE_ENV: test
-      DATABASE_URL: postgresql://nube-auth:nube-auth-test@localhost:5432/nube-auth-test
-      REDIS_URL: redis://localhost:6379
-      SESSION_SECRET: test-session-secret-32-bytes-long!!
-      S2S_SECRET: test-s2s-secret-32-bytes-long!!!
-      ENCRYPTION_KEY: test-encryption-key-32-bytes-long!!
-      JWT_SECRET: test-jwt-secret-32-bytes-long!!!!
-      PAYMENT_CONFIGS_KEY: test-payment-configs-key-32-bytes!
-      EMAIL_API_KEY: test-email-api-key
-      EMAIL_FROM: test@nubeauth.com
-      GATEWAY_PUBLIC_URL: http://localhost:3004
-      CORE_INTERNAL_URL: http://localhost:3003
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 12
+        ports: ["16379:6379"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -120,8 +54,41 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run DB migrations
-        run: pnpm run db:push
+      - name: Lint and format
+        run: pnpm run check
 
-      - name: Run tests
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Test
         run: pnpm run test
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start everything
+        run: |
+          secret() { openssl rand -hex 32; }
+          sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(secret)/" \
+              -e "s/^SESSION_SECRET=.*/SESSION_SECRET=$(secret)/" \
+              -e "s/^OTP_PEPPER=.*/OTP_PEPPER=$(secret)/" \
+              -e "s/^PAYMENT_CONFIGS_KEY=.*/PAYMENT_CONFIGS_KEY=$(secret)/" .env.example > .env
+          docker compose up -d --build
+
+      - name: Check each part answers
+        run: |
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8787/ready
+          for port in 4321 4322 5173 5174; do curl -fsS -o /dev/null -w "$port %{http_code}\n" "http://localhost:$port/"; done
+          curl -fsS http://localhost:5174/projects/any | grep -q '"gatewayUrl":"http://localhost:8787"'
+          docker compose logs worker | grep -q "worker running"
+
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 100

@@ -25,6 +25,7 @@ import {
 } from "@nube-auth/components";
 import { useState } from "react";
 import { useBillingPurchases, useBillingStats, useBillingTransactions } from "../hooks/api";
+import { providerLabel } from "../lib/providers";
 
 export function BillingDashboardPage() {
 	const [dateRange, setDateRange] = useState<{ start?: string; end?: string }>({});
@@ -183,11 +184,7 @@ export function BillingDashboardPage() {
 										<Card key={provider}>
 											<CardBody>
 												<Text className="text-muted mb-2 font-medium capitalize">
-													{provider === "lemon_squeezy"
-														? "LemonSqueezy"
-														: provider === "paddle"
-															? "Paddle"
-															: provider}
+													{providerLabel(provider)}
 												</Text>
 												<Heading size="md" className="mb-0">
 													{formatCurrency(amount as number)}
@@ -267,7 +264,7 @@ export function BillingDashboardPage() {
 											<DataTableRow key={purchase.id}>
 												<TableCell>{formatDate(purchase.created_at)}</TableCell>
 												<TableCell className="capitalize">
-													{purchase.provider === "lemon_squeezy" ? "LemonSqueezy" : "Paddle"}
+													{providerLabel(purchase.provider)}
 												</TableCell>
 												<TableCell className="font-medium">
 													{formatCurrency(purchase.amount, purchase.currency)}
@@ -328,7 +325,7 @@ export function BillingDashboardPage() {
 												<TableCell>{formatDate(txn.created_at)}</TableCell>
 												<TableCell className="capitalize">{txn.type}</TableCell>
 												<TableCell className="capitalize">
-													{txn.provider === "lemon_squeezy" ? "LemonSqueezy" : "Paddle"}
+													{providerLabel(txn.provider)}
 												</TableCell>
 												<TableCell className="font-medium">
 													{txn.type === "refund" ? "-" : ""}
@@ -365,7 +362,7 @@ export function BillingDashboardPage() {
 									</Heading>
 									<Text className="text-muted max-w-md mx-auto">
 										Monitor your payment metrics and transaction history. Use the tabs above to view
-										detailed purchases and transactions from LemonSqueezy and Paddle.
+										detailed purchases and transactions from your payment providers.
 									</Text>
 								</CardBody>
 							</Card>

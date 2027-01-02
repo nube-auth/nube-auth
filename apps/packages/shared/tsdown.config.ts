@@ -18,7 +18,6 @@ export default defineConfig([
 	{
 		entry: {
 			"env-loader": "src/env-loader.ts",
-			email: "src/email.ts",
 			"outbound-url": "src/outbound-url.ts",
 		},
 		format: ["esm"],
