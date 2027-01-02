@@ -18,7 +18,9 @@ for (const app of ["admin", "user"] as const) {
 			await context.addCookies(
 				Object.entries(cookies[app]).map(([name, value]) => ({ name, value, domain: "localhost", path: "/" })),
 			);
-			const path = route.replace(":projectId", projectId).replace(":appId", appId).replace("*", "/no-such-page");
+			// "*" is the route for addresses that do not exist.
+			const path =
+				route === "*" ? "/no-such-page" : route.replace(":projectId", projectId).replace(":appId", appId);
 			await checkPage(page, `${sites[app]}${path}`);
 			await expect(page.locator("h1")).not.toHaveText(/^Sign in/);
 		});
