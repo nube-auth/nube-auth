@@ -5,7 +5,7 @@ import { z } from "zod";
 import {
 	appQueries,
 	getDb,
-	inArray,
+	inIds,
 	licenseQueries,
 	licenses,
 	planQueries,
@@ -87,12 +87,12 @@ subscriptionsRouter.get("/", async (c: Context) => {
 		const licenseIds = [...new Set(filtered.flatMap((sub) => (sub.license_id ? [sub.license_id] : [])))];
 		const priceIds = [...new Set(filtered.flatMap((sub) => (sub.price_id ? [sub.price_id] : [])))];
 		const [userRows, licenseRows, priceRows] = await Promise.all([
-			userIds.length ? db.select().from(users).where(inArray(users.id, userIds)) : [],
-			licenseIds.length ? db.select().from(licenses).where(inArray(licenses.id, licenseIds)) : [],
-			priceIds.length ? db.select().from(prices).where(inArray(prices.id, priceIds)) : [],
+			userIds.length ? db.select().from(users).where(inIds(users.id, userIds)) : [],
+			licenseIds.length ? db.select().from(licenses).where(inIds(licenses.id, licenseIds)) : [],
+			priceIds.length ? db.select().from(prices).where(inIds(prices.id, priceIds)) : [],
 		]);
 		const planIds = [...new Set(licenseRows.map((license) => license.plan_id))];
-		const planRows = planIds.length ? await db.select().from(plans).where(inArray(plans.id, planIds)) : [];
+		const planRows = planIds.length ? await db.select().from(plans).where(inIds(plans.id, planIds)) : [];
 		const usersById = new Map(userRows.map((user) => [user.id, user]));
 		const licensesById = new Map(licenseRows.map((license) => [license.id, license]));
 		const plansById = new Map(planRows.map((plan) => [plan.id, plan]));

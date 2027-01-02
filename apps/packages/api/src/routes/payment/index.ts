@@ -58,7 +58,7 @@ paymentRoutes.post("/checkout", (c) =>
 );
 
 const GuestSchema = CheckoutSchema.omit({ appId: true }).extend({
-	email: z.string().email(),
+	email: z.string().email().toLowerCase(),
 	name: z.string().min(1).max(255),
 });
 

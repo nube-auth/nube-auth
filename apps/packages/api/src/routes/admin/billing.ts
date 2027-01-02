@@ -8,6 +8,7 @@ import {
 	apps,
 	getDb,
 	inArray,
+	inIds,
 	isNull,
 	paymentProviderConfigQueries,
 	paymentTransactionQueries,
@@ -219,7 +220,7 @@ async function loadBillingScope(c: Context): Promise<BillingScope | null> {
 		? await db
 				.select({ id: apps.id, project_id: apps.project_id })
 				.from(apps)
-				.where(and(inArray(apps.project_id, projectIds), isNull(apps.deleted_at)))
+				.where(and(inIds(apps.project_id, projectIds), isNull(apps.deleted_at)))
 		: [];
 	const roles = new Map(memberships.map((membership) => [membership.project_id, membership.role]));
 	const appProject = new Map(appRows.map((app) => [app.id, app.project_id]));
@@ -270,7 +271,7 @@ billingRouter.get("/stats", async (c) => {
 						.where(
 							and(
 								inArray(subscriptions.status, ["active", "trialing", "past_due"]),
-								inArray(subscriptions.app_id, scope.appIds),
+								inIds(subscriptions.app_id, scope.appIds),
 							),
 						)
 				: Promise.resolve([{ count: 0 }]),

@@ -7,11 +7,14 @@
  * and have the code delivered to themselves.
  */
 
-/** Origin and path of a URI: the part an app registers. Query and fragment stay the app's own. */
+/**
+ * Scheme, host and path of a URI: the part an app registers. Query and fragment stay the app's own.
+ * Not `url.origin`: that is "null" for every myapp:// and chrome-extension:// address.
+ */
 export function normalizeAppUri(uri: string): string {
 	try {
 		const url = new URL(uri);
-		return url.origin + url.pathname;
+		return `${url.protocol}//${url.host}${url.pathname}`;
 	} catch {
 		return uri;
 	}

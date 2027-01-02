@@ -56,7 +56,7 @@ export async function buildAdminEntitlements(userId: number): Promise<SessionEnt
 	return entitlements;
 }
 
-/** Invitations waiting for a new user's address. A failure here never fails the sign-up. */
+/** Invitations waiting for this address. A failure here never fails the sign-in. */
 async function acceptInvitations(
 	db: Database,
 	userId: number,
@@ -91,17 +91,17 @@ async function acceptInvitations(
 								);
 							}
 
-							// Create license
-							await licenseQueries.create(db, {
-								public_id: createId("license"),
-								user_id: userId,
-								app_id: app.id,
-								plan_id: plan.id,
-								status: "active",
-
-								valid_until: validUntil,
-								created_at: now,
-							});
+							// Someone who has the app already moves to the invited plan, unless they pay for theirs.
+							const existing = await licenseQueries.findByUserAndApp(db, userId, app.id);
+							if (!existing?.price_id) {
+								await licenseQueries.upsert(db, userId, app.id, {
+									public_id: createId("license"),
+									plan_id: plan.id,
+									status: "active",
+									source: "invitation",
+									valid_until: validUntil,
+								});
+							}
 						}
 					}
 				}
@@ -205,18 +205,30 @@ export async function signInWithProvider(
 	const profile = await adapter.fetchUserProfile((token as { idToken?: string }).idToken || token.accessToken);
 
 	const identity = await identityQueries.findByProviderUserId(db, provider, profile.id);
-	const isNewUser = !identity;
-	const user = identity
+	// The adapters refuse an address the provider has not verified, so an account with the same one
+	// belongs to the same person, however they signed in before.
+	let user = identity
 		? await userQueries.findByInternalId_(db, identity.user_id)
-		: await userQueries.create(db, {
-				public_id: createId("user"),
-				primary_email: profile.email,
-				primary_email_verified: true, // The adapters refuse an address the provider has not verified
-				name: profile.name,
-				avatar_url: profile.picture || null,
-			});
-	if (!user) throw new Error("The identity's user no longer exists");
-	if (isNewUser) {
+		: await userQueries.findByEmail(db, profile.email);
+	if (identity && !user) throw new Error("The identity's user no longer exists");
+
+	const isNewUser = !user;
+	user ??= await userQueries.create(db, {
+		public_id: createId("user"),
+		primary_email: profile.email,
+		primary_email_verified: true,
+		name: profile.name,
+		avatar_url: profile.picture || null,
+	});
+	if (!user.primary_email_verified) {
+		// An app added this address. Its owner has now arrived, so their own details replace the app's.
+		[user = user] = await userQueries.update(db, user.id, {
+			primary_email_verified: true,
+			name: profile.name,
+			avatar_url: profile.picture || null,
+		});
+	}
+	if (!identity) {
 		await identityQueries.create(db, {
 			public_id: createId("identity"),
 			user_id: user.id,

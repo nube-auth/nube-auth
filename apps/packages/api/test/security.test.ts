@@ -1,14 +1,23 @@
 // Regression tests for the attacks found in the cf-workers security review.
 
+import { createSessionCookie } from "@nube-auth/auth";
 import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { app_users, project_invitations, project_members, projects, sessions, users } from "#runtime/schema.ts";
+import {
+	app_users,
+	payment_provider_configs,
+	project_invitations,
+	project_members,
+	projects,
+	sessions,
+	users,
+} from "#runtime/schema.ts";
 import { setHits } from "#test/harness.ts";
 import { appQueries } from "../src/db/queries.ts";
 import { digestSecret } from "../src/db/secret-box.ts";
 import { sessionStore } from "../src/platform/app-sessions.ts";
-import { adminUser, createProject, next } from "./admin-helpers.ts";
+import { adminUser, createApp, createProject, next } from "./admin-helpers.ts";
 import { APP_SECRET, bearer, client, lastEmailTo, seedApp } from "./gateway-helpers.ts";
 import { db, mockEmailApi, uniqueEmail } from "./helpers.ts";
 
@@ -235,6 +244,32 @@ describe("app backends", () => {
 		expect(await (await read()).json()).toMatchObject({ email: user.primary_email });
 	});
 
+	it("do not learn a person's name from their address", async () => {
+		const app = await seedApp({ service_token_hash: digestSecret("lookup-token") });
+		const elsewhere = await seedApp();
+		const { user } = await signedIn(elsewhere.public_id);
+		await db().update(users).set({ primary_email_verified: true }).where(eq(users.id, user.id));
+		const provisioned = await client().post(
+			"/v1/s2s/users/provision",
+			{ email: user.primary_email },
+			{ "x-nube-service-token": "lookup-token" },
+		);
+		expect(provisioned.status).toBe(200);
+		const read = async () =>
+			(await client().get(`/v1/app/${app.public_id}/users/${user.public_id}`, bearer(APP_SECRET))).json();
+		expect(await read()).toMatchObject({ email: user.primary_email, name: null, avatarUrl: null });
+
+		await db()
+			.insert(sessions)
+			.values({
+				public_id: createId("session"),
+				user_id: user.id,
+				app_id: app.id,
+				expires_at: new Date(Date.now() + 1000),
+			});
+		expect(await read()).toMatchObject({ name: "Victim Name" });
+	});
+
 	it("cannot open the admin API to their own CORS origins", async () => {
 		const app = await seedApp({ cors_origins: ["*"] });
 		const origin = "https://anything.example.test";
@@ -303,6 +338,82 @@ describe("limits and trust", () => {
 		const response = await client().post("/v1/s2s/users/provision", {}, { "x-nube-service-token": "x" });
 		expect(response.status).toBe(500);
 		expect(await response.text()).not.toContain("D1_ERROR");
+	});
+});
+
+describe("projects keep to themselves", () => {
+	it("nobody can list another person's projects", async () => {
+		const owner = await adminUser();
+		await createProject(owner);
+		const other = await adminUser();
+		const response = await other.read(`/v1/admin/projects/users/${owner.user.public_id}/projects`);
+		expect(response.status).toBe(404);
+	});
+
+	it("a removed member no longer sees the project", async () => {
+		const owner = await adminUser();
+		const projectId = await createProject(owner);
+		const member = await adminUser();
+		const [project] = await db().select().from(projects).where(eq(projects.public_id, projectId));
+		await db()
+			.insert(project_members)
+			.values({ public_id: createId("projectMember"), project_id: project!.id, user_id: member.user.id });
+		const seen = async () =>
+			((await (await member.read("/v1/admin/projects")).json()) as { projects: { id: string }[] }).projects.map(
+				(p) => p.id,
+			);
+		expect(await seen()).toEqual([projectId]);
+		await db()
+			.update(project_members)
+			.set({ deleted_at: new Date() })
+			.where(eq(project_members.user_id, member.user.id));
+		expect(await seen()).toEqual([]);
+	});
+
+	it("a deleted project's apps are gone with it", async () => {
+		const owner = await adminUser();
+		const projectId = await createProject(owner);
+		const app = await createApp(owner, projectId);
+		const start = () => client().post("/v1/email/start", { email: uniqueEmail("late"), appId: app.id });
+		const api = mockEmailApi();
+		expect((await start()).status).toBe(200);
+		expect((await owner.write("DELETE", `/v1/admin/projects/${projectId}`)).status).toBe(200);
+		expect((await start()).status).toBe(404);
+		api.restore();
+	});
+
+	it("a routing rule cannot name another project's payment account", async () => {
+		const [mine, theirs] = [await adminUser(), await adminUser()];
+		const config = async (who: typeof mine, projectId: string) => {
+			const response = await who.write("POST", `/v1/admin/providers/${projectId}/configs`, {
+				provider: "stripe",
+				environment: "test",
+				credentials: { secretKey: "sk_test_routing" },
+				webhookSecret: "whsec_routing",
+			});
+			const { id } = (await response.json()) as { id: string };
+			const [row] = await db()
+				.select()
+				.from(payment_provider_configs)
+				.where(eq(payment_provider_configs.public_id, id));
+			return row!.id;
+		};
+		const projectId = await createProject(mine);
+		const app = await appQueries.findByPublicId(db(), (await createApp(mine, projectId)).id);
+		const rule = (provider_config_id: number) =>
+			mine.write("POST", `/v1/admin/routing-rules/${app!.id}`, { provider_config_id });
+		expect((await rule(await config(theirs, await createProject(theirs)))).status).toBe(404);
+		expect((await rule(await config(mine, projectId))).status).toBe(201);
+	});
+});
+
+describe("admin routes", () => {
+	it("do not accept a user session, which has no time limit, in the admin cookie", async () => {
+		const admin = await adminUser();
+		const { token } = await signedIn("user-dashboard");
+		const cookie = (value: string) => ({ cookie: `nube_admin_session=${createSessionCookie(value).value}` });
+		expect((await client().get("/v1/admin/me", cookie(admin.token))).status).toBe(200);
+		expect((await client().get("/v1/admin/me", cookie(token))).status).toBe(401);
 	});
 });
 

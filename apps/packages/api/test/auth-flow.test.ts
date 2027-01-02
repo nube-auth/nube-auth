@@ -1,6 +1,7 @@
+import { createId } from "@nube-auth/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { app_sessions, email_verifications, one_time_codes, users } from "#runtime/schema.ts";
+import { app_sessions, email_verifications, identities, one_time_codes, users } from "#runtime/schema.ts";
 import { ADMIN_INACTIVITY_TIMEOUT, ADMIN_SESSION_TTL } from "../src/config/constants.ts";
 import { sessionHandle } from "../src/platform/app-sessions.ts";
 import { bearer, client, lastEmailTo, pkce, RETURN_TO, seedApp, userCookie } from "./gateway-helpers.ts";
@@ -92,6 +93,29 @@ describe("email code sign-in", () => {
 		});
 		expect(logout.status).toBe(200);
 		expect((await user.get("/v1/me", bearer(session.sessionToken))).status).toBe(401);
+	});
+
+	it("an address typed with a capital is the same account every time", async () => {
+		const app = await seedApp();
+		withEmailApi();
+		const email = uniqueEmail("phone");
+		const typed = `P${email.slice(1)}`;
+		const signIn = async (address: string) => {
+			const user = client();
+			expect((await user.post("/v1/email/start", { email: address, appId: app.public_id })).status).toBe(200);
+			const { code } = await lastEmailTo(email, sent);
+			const verified = await user.post("/v1/email/verify", {
+				email: ` ${address}`,
+				otp: code,
+				appId: app.public_id,
+			});
+			expect(verified.status).toBe(200);
+			return ((await verified.json()) as { userId: string }).userId;
+		};
+		const first = await signIn(typed);
+		expect(await signIn(typed)).toBe(first);
+		expect(await signIn(email)).toBe(first);
+		expect(await db().select().from(users).where(eq(users.primary_email, email))).toHaveLength(1);
 	});
 
 	it("locks the email after three wrong codes, even when they arrive at once", async () => {
@@ -288,6 +312,36 @@ describe("OAuth sign-in for an app (audience=app, PKCE)", () => {
 		const { finish } = await startForApp(client(), app.public_id);
 		expect((await finish(cookie)).headers.get("location")).toBe(`${RETURN_TO}?error=invalid_state`);
 		expect(await db().select().from(users).where(eq(users.primary_email, email))).toHaveLength(0);
+	});
+
+	it("someone who signed in by email before keeps that account", async () => {
+		const app = await seedApp({ enabled_providers: ["github"] });
+		const email = uniqueEmail("both-ways");
+		withEmailApi();
+		const { userId } = await signInByCode(app.public_id, email);
+		restore?.();
+
+		mockGitHub({ id: 4545, email: email.toUpperCase(), login: "both-ways" });
+		for (let i = 0; i < 2; i++) await (await startForApp(client(), app.public_id)).finish();
+		const [account, ...others] = await db().select().from(users).where(eq(users.primary_email, email));
+		expect(others).toEqual([]);
+		expect(account!.public_id).toBe(userId);
+		const linked = await db().select().from(identities).where(eq(identities.user_id, account!.id));
+		expect(linked.map((identity) => identity.provider).sort()).toEqual(["email", "github"]);
+	});
+
+	it("whoever owns an address an app has added brings their own name", async () => {
+		const app = await seedApp({ enabled_providers: ["github"] });
+		const email = uniqueEmail("added");
+		const [added] = await db()
+			.insert(users)
+			.values({ public_id: createId("user"), primary_email: email, name: "Name from the app" })
+			.returning();
+		mockGitHub({ id: 4646, email, login: "real-name" });
+		await (await startForApp(client(), app.public_id)).finish();
+		const [owner, ...others] = await db().select().from(users).where(eq(users.primary_email, email));
+		expect(others).toEqual([]);
+		expect(owner).toMatchObject({ id: added!.id, name: "real-name", primary_email_verified: true });
 	});
 
 	it("keeps the query and fragment of the app's own address", async () => {

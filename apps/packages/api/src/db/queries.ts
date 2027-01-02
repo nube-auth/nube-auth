@@ -54,6 +54,10 @@ export const userQueries = {
 		return results[0];
 	},
 
+	async findByInternalIds_(db: DbClient, userIds: number[]) {
+		return userIds.length > 0 ? db.select().from(users).where(inIds(users.id, userIds)) : [];
+	},
+
 	async findByPublicId(db: DbClient, publicId: string) {
 		const results = await db.select().from(users).where(eq(users.public_id, publicId));
 		return results[0];
@@ -65,7 +69,10 @@ export const userQueries = {
 	},
 
 	async create(db: DbClient, data: typeof users.$inferInsert) {
-		const results = await db.insert(users).values(data).returning();
+		const results = await db
+			.insert(users)
+			.values({ ...data, primary_email: data.primary_email?.toLowerCase() ?? null })
+			.returning();
 		return results[0]!;
 	},
 
@@ -211,7 +218,7 @@ export const projectQueries = {
 		const memberOf = db
 			.select({ project_id: project_members.project_id })
 			.from(project_members)
-			.where(eq(project_members.user_id, userId));
+			.where(and(eq(project_members.user_id, userId), isNull(project_members.deleted_at)));
 		return db
 			.select()
 			.from(projects)
@@ -264,17 +271,20 @@ export const projectQueries = {
 		const timestamp = now.getTime();
 		const newSlug = `${project.slug}--deleted-${timestamp}`;
 
-		const results = await db
-			.update(projects)
-			.set({
-				slug: newSlug,
-				is_active: false,
-				deleted_at: now,
-				updated_at: now,
-			})
-			.where(eq(projects.id, projectId))
-			.returning();
-		return results[0]!;
+		const gone = { is_active: false, deleted_at: now, updated_at: now };
+		const [deleted] = await atomic(db, (tx) => [
+			tx
+				.update(projects)
+				.set({ slug: newSlug, ...gone })
+				.where(eq(projects.id, projectId))
+				.returning(),
+			// Nobody may sign in to an app of a project that is gone.
+			tx
+				.update(apps)
+				.set(gone)
+				.where(and(eq(apps.project_id, projectId), isNull(apps.deleted_at))),
+		]);
+		return deleted[0]!;
 	},
 };
 
@@ -2345,6 +2355,16 @@ export const appUserQueries = {
 			.where(and(eq(app_users.app_id, appId), eq(app_users.user_id, userId)))
 			.limit(1);
 		return results.length > 0;
+	},
+
+	/** Which of these users have signed in to the app themselves, rather than been added by it. */
+	async findSignedIn(db: DbClient, appId: number, userIds: number[]): Promise<Set<number>> {
+		if (userIds.length === 0) return new Set();
+		const rows = await db
+			.selectDistinct({ id: sessions.user_id })
+			.from(sessions)
+			.where(and(eq(sessions.app_id, appId), inIds(sessions.user_id, userIds)));
+		return new Set(rows.map((row) => row.id));
 	},
 
 	async countByAppId(db: DbClient, appId: number) {

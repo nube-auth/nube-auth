@@ -35,6 +35,22 @@ describe("checkRedirectUri", () => {
 		}
 	});
 
+	it("tells one app or extension from another", () => {
+		const native = ["myapp://auth/callback", "chrome-extension://victimid/cb.html"];
+		for (const uri of ["myapp://auth/callback?x=1", "chrome-extension://victimid/cb.html#top"]) {
+			expect(checkRedirectUri(native, uri, production)).toEqual({ ok: true });
+		}
+		for (const uri of [
+			"evil://auth/callback",
+			"myapp://evil/callback",
+			"chrome-extension://attackerid/cb.html",
+			"chrome-extension://victimid/other.html",
+			"null/callback",
+		]) {
+			expect(checkRedirectUri(native, uri, production)).toEqual({ ok: false, reason: "not_registered" });
+		}
+	});
+
 	it("refuses everything for an app with nothing registered, except in development", () => {
 		expect(checkRedirectUri([], "https://anything.example/cb", production)).toEqual({
 			ok: false,

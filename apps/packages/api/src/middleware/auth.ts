@@ -116,7 +116,9 @@ export const authMiddleware = createMiddleware(async (c: Context, next) => {
 		const now = Date.now();
 		const stale = now - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS;
 
-		if (isAdminRoute && session.appId === "admin-dashboard") {
+		if (isAdminRoute) {
+			// Only these end after two hours, or fifteen minutes without use.
+			if (session.appId !== "admin-dashboard") return c.json({ error: "Session not found" }, 401);
 			const createdAt = session.metadata?.["createdAt"];
 			const deadline = typeof createdAt === "number" ? createdAt + ADMIN_SESSION_TTL * 1000 : 0;
 			if (now >= deadline) {

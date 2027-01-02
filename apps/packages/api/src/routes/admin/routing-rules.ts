@@ -10,8 +10,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type SelectionContext, selectProvider } from "../../billing/index.ts";
 import {
+	appQueries,
+	type Database,
 	getDb,
-	inArray,
+	inIds,
 	payment_provider_configs,
 	paymentProviderConfigQueries,
 	routingRuleQueries,
@@ -21,6 +23,15 @@ import { createLogger } from "../../platform/logger.ts";
 const log = createLogger("routing-rules-admin");
 
 const app = new Hono();
+
+/** Whether the payment account belongs to the project this app is in. */
+async function isAccountOfApp(db: Database, providerConfigId: number, appId: number): Promise<boolean> {
+	const [config, appRow] = await Promise.all([
+		paymentProviderConfigQueries.findByInternalId_(db, providerConfigId),
+		appQueries.findByInternalId_(db, appId),
+	]);
+	return config !== undefined && config.project_id === appRow?.project_id;
+}
 
 /**
  * Conditions schema for routing rules
@@ -79,7 +90,7 @@ app.get("/:appId", async (c) => {
 			? await db
 					.select()
 					.from(payment_provider_configs)
-					.where(inArray(payment_provider_configs.id, providerConfigIds))
+					.where(inIds(payment_provider_configs.id, providerConfigIds))
 			: [];
 		const providersById = new Map(providerConfigs.map((provider) => [provider.id, provider]));
 		const enrichedRules = rules.map((rule) => {
@@ -128,9 +139,8 @@ app.post("/:appId", async (c) => {
 
 		const db = getDb();
 
-		// Verify provider config exists and belongs to same app
-		const providerConfig = await paymentProviderConfigQueries.findByInternalId_(db, validated.provider_config_id);
-		if (!providerConfig) {
+		// The account must be one of the app's own project
+		if (!(await isAccountOfApp(db, validated.provider_config_id, appId))) {
 			return c.json({ error: "Provider config not found" }, 404);
 		}
 
@@ -209,11 +219,7 @@ app.put("/:appId/:ruleId", async (c) => {
 
 		// If changing provider, verify it exists
 		if (validated.provider_config_id) {
-			const providerConfig = await paymentProviderConfigQueries.findByInternalId_(
-				db,
-				validated.provider_config_id,
-			);
-			if (!providerConfig) {
+			if (!(await isAccountOfApp(db, validated.provider_config_id, appId))) {
 				return c.json({ error: "Provider config not found" }, 404);
 			}
 		}

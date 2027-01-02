@@ -7,7 +7,7 @@ import {
 	and,
 	appQueries,
 	getDb,
-	inArray,
+	inIds,
 	isNull,
 	licenseHistoryQueries,
 	licenseQueries,
@@ -21,6 +21,7 @@ import {
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 import { fireWebhookEvent } from "../../platform/outbound-webhooks.ts";
+import { appProfiles } from "../../utils/app-profile.ts";
 import { requiredParam } from "../../utils/route-param.ts";
 import { endSubscriptions } from "../../utils/subscription-actions.ts";
 
@@ -221,21 +222,22 @@ licenseManagementRouter.get("/", async (c: Context) => {
 		const planIds = [...new Set(filtered.map((license) => license.plan_id))];
 		const priceIds = [...new Set(filtered.flatMap((license) => (license.price_id ? [license.price_id] : [])))];
 		const [userRows, planRows, priceRows] = await Promise.all([
-			userIds.length ? db.select().from(users).where(inArray(users.id, userIds)) : [],
+			userIds.length ? db.select().from(users).where(inIds(users.id, userIds)) : [],
 			planIds.length
 				? db
 						.select()
 						.from(plans)
-						.where(and(inArray(plans.id, planIds), isNull(plans.deleted_at)))
+						.where(and(inIds(plans.id, planIds), isNull(plans.deleted_at)))
 				: [],
 			priceIds.length
 				? db
 						.select()
 						.from(prices)
-						.where(and(inArray(prices.id, priceIds), isNull(prices.deleted_at)))
+						.where(and(inIds(prices.id, priceIds), isNull(prices.deleted_at)))
 				: [],
 		]);
-		const usersById = new Map(userRows.map((user) => [user.id, user]));
+		const profileOf = await appProfiles(db, app.id, userRows);
+		const usersById = new Map(userRows.map((user) => [user.id, { ...user, name: profileOf(user).name }]));
 		const plansById = new Map(planRows.map((plan) => [plan.id, plan]));
 		const pricesById = new Map(priceRows.map((price) => [price.id, price]));
 		const results = filtered.map((license) =>
@@ -277,7 +279,7 @@ licenseManagementRouter.get("/summary", async (c: Context) => {
 			? await db
 					.select()
 					.from(plans)
-					.where(and(inArray(plans.id, summaryPlanIds), isNull(plans.deleted_at)))
+					.where(and(inIds(plans.id, summaryPlanIds), isNull(plans.deleted_at)))
 			: [];
 		const summaryPlansById = new Map(summaryPlans.map((plan) => [plan.id, plan]));
 
