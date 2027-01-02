@@ -1,7 +1,8 @@
 ---
-title: REST API
 description: Nube Auth REST API reference
 ---
+
+# REST API
 
 ## Base URL
 

@@ -1,7 +1,8 @@
 ---
-title: Authentication API
 description: Authentication endpoints reference
 ---
+
+# Authentication API
 
 Apps sign users in with the browser flow below and end up with a `sessionToken`, an opaque string they send as a Bearer token. The `@nube-auth/client` package does the first two steps for you.
 

@@ -1,7 +1,8 @@
 ---
-title: Licensing Overview
 description: Plans, licenses and features in Nube Auth
 ---
+
+# Licensing Overview
 
 A license says which plan a user has in your app, and until when.
 

@@ -1,7 +1,8 @@
 ---
-title: Browser Extension Integration
 description: Sign users in from a Chrome or Edge extension
 ---
+
+# Browser Extension Integration
 
 This guide is for extensions with Manifest V3 in Chrome and Edge. Sign-in opens in its own window through `chrome.identity`.
 

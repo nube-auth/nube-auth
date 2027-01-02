@@ -1,7 +1,8 @@
 ---
-title: Magic Links
 description: Sign in with an emailed code or link
 ---
+
+# Magic Links
 
 One email holds both a six-digit code and a magic link. The user can use either.
 

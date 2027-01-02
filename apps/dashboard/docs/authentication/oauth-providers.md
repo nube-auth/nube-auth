@@ -1,7 +1,8 @@
 ---
-title: OAuth Providers
 description: Sign in with Google and GitHub
 ---
+
+# OAuth Providers
 
 ## Supported Providers
 

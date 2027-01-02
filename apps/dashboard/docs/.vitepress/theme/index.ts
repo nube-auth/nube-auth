@@ -1,18 +1,18 @@
-import type { Theme } from "vitepress";
-import DefaultTheme from "vitepress/theme";
-import "@nube-auth/components/styles/theme.css";
+import { type Theme, useData } from "vitepress";
+import DefaultTheme from "vitepress/theme-without-fonts";
+import { watchPostEffect } from "vue";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./custom.css";
-import Card from "./components/Card.vue";
-import NotFound from "./components/NotFound.vue";
-import ThemeToggle from "./components/ThemeToggle.vue";
 
 export default {
 	extends: DefaultTheme,
-	Layout: DefaultTheme.Layout,
-	NotFound,
-	enhanceApp({ app }) {
-		// Register custom components
-		app.component("ThemeToggle", ThemeToggle);
-		app.component("Card", Card);
+	setup() {
+		// VitePress marks the main area on guides, but not on the first page or "Page not found".
+		const { page } = useData();
+		watchPostEffect(() => {
+			const content = page.value && document.getElementById("VPContent");
+			if (content) content.role = content.querySelector("main") ? null : "main";
+		});
 	},
 } satisfies Theme;

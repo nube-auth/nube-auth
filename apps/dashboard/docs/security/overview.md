@@ -1,5 +1,4 @@
 ---
-title: Security Overview
 description: How Nube Auth protects sign-in, sessions and stored secrets
 ---
 

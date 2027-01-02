@@ -1,7 +1,8 @@
 ---
-title: Integration Guide
 description: Add Nube Auth to a website, a native app or an extension
 ---
+
+# Integration Guide
 
 Sign-in works the same everywhere: send the browser to Nube Auth, get a one-time code back, and exchange it for a session token. What differs is where the exchange happens.
 

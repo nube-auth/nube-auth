@@ -1,8 +1,9 @@
 ---
-title: Introduction
 description: Learn what Nube Auth is and how it can help your application
 outline: deep
 ---
+
+# Introduction
 
 ::: tip Beta
 Nube Auth is currently in beta. Your feedback is valuable!

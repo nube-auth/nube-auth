@@ -1,7 +1,8 @@
 ---
-title: Plans & Tiers
 description: Set up plans and prices, and sell them
 ---
+
+# Plans & Tiers
 
 You manage plans and prices in the [Admin Dashboard](/dashboards/admin-dashboard). There is no public API for changing them.
 
