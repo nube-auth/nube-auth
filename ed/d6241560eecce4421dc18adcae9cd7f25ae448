@@ -1,0 +1,59 @@
+apps/packages/shared/src/types/schemas/admin.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 273,284-287
+  s_2bbd77f4d930f6::t_6c528c79967971 256
+apps/packages/api/src/billing/services/refunds.ts
+  s_2bbd77f4d930f6::t_6c528c79967971 29
+apps/packages/api/src/routes/admin/project-overview.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 13,17,88,94-97,106,111,124,134-135,145-146
+apps/packages/api/src/routes/admin/webhooks/record.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 16,62
+apps/packages/api/src/routes/admin/stats.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 60,84,91-92,176-177,188-189,241-242,258,265,271-272,341-347,349-350,359-362
+apps/packages/api/src/routes/admin/webhooks/shared.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 46-60
+apps/packages/api/src/routes/admin/apps/users.ts
+  s_2bbd77f4d930f6::t_6c528c79967971 60-61,90-97
+apps/packages/api/test/billing.test.ts
+  s_2bbd77f4d930f6::t_54d2bc1f894090 250-252
+apps/packages/api/src/db/queries.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 1909-1930,1967-1970,1978,1987,2060,2069-2072,2114-2115,2117,2119-2120,2123,2128-2129,2133-2136,2138-2144,2162-2163,2165,2169-2170,2175-2178,2181-2183,2189-2190,2433-2439,2444-2448
+apps/packages/api/test/auth-flow.test.ts
+  s_2bbd77f4d930f6::t_54d2bc1f894090 268-279
+apps/packages/api/src/routes/admin/global-licenses.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 3-16,45,47,52,61-62,65-67,79-83
+apps/packages/api/src/middleware/allowedHosts.ts
+  s_2bbd77f4d930f6::t_d442155c81cdfd 37-43
+apps/packages/api/test/refunds.test.ts
+  s_2bbd77f4d930f6::t_13f7d73586fe8a 1,4-11,140,167-169
+  s_2bbd77f4d930f6::t_1b7bed0e39f35a 127,142
+  s_2bbd77f4d930f6::t_54d2bc1f894090 118-120,125-126,128-139,141,143-166,170-178
+  s_2bbd77f4d930f6::t_a7ad9ae8fc49ad 179-180
+apps/packages/api/test/admin.test.ts
+  s_2bbd77f4d930f6::t_54d2bc1f894090 45,92,141-171
+  s_2bbd77f4d930f6::t_26ffd6e8119e9a 98,102
+apps/packages/api/src/routes/auth/oauth.ts
+  s_2bbd77f4d930f6::t_979b51a833684e 82,115-116,118-120
+apps/packages/api/src/routes/admin/billing.ts
+  s_2bbd77f4d930f6::t_6c528c79967971 5-11,16,21,25,48-86,89-93,100-101,105-111,124,133,143,221,227,236,249-250,299-325,331-332,335-341,343-344,351-352,355,359-363,365-367,406,413-414,441-449,472,480-481,599,607-608,651
+  s_2bbd77f4d930f6::t_d5ae9f054e7e2d 4
+apps/packages/api/src/db/index.ts
+  s_2bbd77f4d930f6::t_5b93894fa9c305 39
+apps/packages/api/test/gateway.test.ts
+  s_2bbd77f4d930f6::t_503f78cb1172ec 148-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "edd6241560eecce4421dc18adcae9cd7f25ae448",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
