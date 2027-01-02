@@ -118,6 +118,8 @@ describe("billing", () => {
 		expect(archives).toBe(4);
 		expect(products.get("pdt_0")).toBe(false);
 
+		// The syncs that overlapped above may already have asked for one, depending on which came first.
+		restores = 0;
 		expect((await admin.write("PATCH", pricePath, { isActive: true })).status).toBe(200);
 		await waitForSyncs(5);
 		expect(restores).toBe(2);
