@@ -298,7 +298,7 @@ describe("web worker", () => {
 describe("withScriptHashes", () => {
 	it("names every inline script, before any of them runs", () => {
 		const page = withScriptHashes(
-			'<html><head><script>alert(1)</script></head><body><script src="/a.js"></script></body></html>',
+			'<html><head><script>alert(1)</script ></head><body><script src="/a.js"></script></body></html>',
 		);
 		// The hash of "alert(1)", as a browser computes it.
 		expect(page).toMatch(
