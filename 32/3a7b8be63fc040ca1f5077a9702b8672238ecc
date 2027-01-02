@@ -1,0 +1,22 @@
+apps/packages/api/src/routes/admin/members.ts
+  s_2cb6b6ad5c0380::t_b90f17d48ad0be 4,220,222-223,226-227
+apps/packages/api/test/admin.test.ts
+  s_2cb6b6ad5c0380::t_b90f17d48ad0be 3,7,157-180
+  s_2cb6b6ad5c0380::t_33aaac7fa9ecda 181-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "323a7b8be63fc040ca1f5077a9702b8672238ecc",
+  "prompts": {},
+  "sessions": {
+    "s_2cb6b6ad5c0380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49aa730-c756-4986-ab8d-ff00579fb74c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
