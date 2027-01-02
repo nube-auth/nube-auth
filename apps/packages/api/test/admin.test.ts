@@ -41,6 +41,8 @@ describe("admin routes through the gateway", () => {
 			totalLicenses: 0,
 			activeLicenses: 0,
 			totalRevenue: 0,
+			revenueByCurrency: {},
+			testRevenueByCurrency: {},
 		});
 	});
 
@@ -86,14 +88,87 @@ describe("admin routes through the gateway", () => {
 			totalLicenses: 2,
 			activeLicenses: 1,
 			totalRevenue: 0,
+			revenueByCurrency: {},
+			testRevenueByCurrency: {},
 		});
 		expect(overview.apps).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ id: first.id, stats: { users: 1, licenses: 2, revenue: 0 } }),
-				expect.objectContaining({ id: second.id, stats: { users: 1, licenses: 0, revenue: 0 } }),
+				expect.objectContaining({
+					id: first.id,
+					stats: { users: 1, licenses: 2, revenue: 0, revenueByCurrency: {}, testRevenueByCurrency: {} },
+				}),
+				expect.objectContaining({
+					id: second.id,
+					stats: { users: 1, licenses: 0, revenue: 0, revenueByCurrency: {}, testRevenueByCurrency: {} },
+				}),
 				expect.objectContaining({ id: testApp.id, stats: null }),
 			]),
 		);
+	});
+
+	it("counts new users per week once per person, and licenses in use per plan", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const [first, second] = [await createApp(admin, projectId), await createApp(admin, projectId)];
+		const database = db();
+		const appRow = async (id: string) => (await database.select().from(apps).where(eq(apps.public_id, id)))[0]!;
+		const [one, two] = [await appRow(first.id), await appRow(second.id)];
+		const people = [await adminUser(), await adminUser(), await adminUser()];
+		const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+		await database.insert(app_users).values([
+			{ app_id: one.id, user_id: people[0]!.user.id, created_at: daysAgo(10) },
+			// The same person in a second app is not new again.
+			{ app_id: two.id, user_id: people[0]!.user.id, created_at: daysAgo(1) },
+			{ app_id: one.id, user_id: people[1]!.user.id, created_at: daysAgo(2) },
+			{ app_id: one.id, user_id: people[2]!.user.id, created_at: daysAgo(200) },
+		]);
+		const [plan] = await database
+			.insert(plans)
+			.values({ public_id: createId("plan"), app_id: one.id, name: "Pro", slug: `pro-${next()}` })
+			.returning();
+		const license = { plan_id: plan!.id, app_id: one.id };
+		await database.insert(licenses).values([
+			{ ...license, user_id: people[0]!.user.id, public_id: createId("license"), status: "active" },
+			{ ...license, user_id: people[1]!.user.id, public_id: createId("license"), status: "expired" },
+		]);
+
+		const stats = (await (await admin.read(`/v1/admin/projects/${projectId}/stats`)).json()) as {
+			newUsersByWeek: number[];
+			licensesInUseByPlan: unknown[];
+		};
+		expect(stats.newUsersByWeek).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
+		expect(stats.licensesInUseByPlan).toEqual([{ plan: "Pro", app: one.name, count: 1 }]);
+		const ofApp = await (await admin.read(`/v1/admin/projects/${projectId}/apps/${two.public_id}/stats`)).json();
+		expect(ofApp).toMatchObject({ newUsersByWeek: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], licensesInUseByPlan: [] });
+	});
+
+	it("lists every license a user has, and names the app and the customer in the list of all licenses", async () => {
+		const admin = await adminUser();
+		const projectId = await createProject(admin);
+		const app = await createApp(admin, projectId);
+		const database = db();
+		const row = (await database.select().from(apps).where(eq(apps.public_id, app.id)))[0]!;
+		const customer = await adminUser();
+		await database.insert(app_users).values({ app_id: row.id, user_id: customer.user.id });
+		const [plan] = await database
+			.insert(plans)
+			.values({ public_id: createId("plan"), app_id: row.id, name: "Pro", slug: `pro-${next()}` })
+			.returning();
+		const license = { plan_id: plan!.id, app_id: row.id, user_id: customer.user.id };
+		await database.insert(licenses).values([
+			{ ...license, public_id: createId("license"), source_ref: "a", status: "active" },
+			{ ...license, public_id: createId("license"), source_ref: "b", status: "suspended" },
+		]);
+		const { users } = (await (await admin.read(`/v1/admin/projects/${projectId}/apps/${app.id}/users`)).json()) as {
+			users: { licenses: { plan: string; status: string }[] }[];
+		};
+		expect(users[0]!.licenses.map((owned) => `${owned.plan} ${owned.status}`).sort()).toEqual([
+			"Pro active",
+			"Pro suspended",
+		]);
+		const all = (await (await admin.read("/v1/admin/licenses")).json()) as { licenses: unknown[] };
+		expect(all.licenses).toHaveLength(2);
+		expect(all.licenses[0]).toMatchObject({ appName: row.name, projectId, userEmail: customer.email });
 	});
 
 	it("needs a session cookie, and refuses app bearer tokens", async () => {
@@ -152,6 +227,20 @@ describe("admin routes through the gateway", () => {
 		expect((await member.read(`/v1/admin/projects/${projectId}/overview`)).status).toBe(200);
 		expect((await member.write("PATCH", `/v1/admin/projects/${projectId}`, { name: "Renamed" })).status).toBe(403);
 		expect((await member.write("POST", `/v1/admin/projects/${projectId}/apps`, { name: "Nope" })).status).toBe(403);
+	});
+
+	it("no longer lists an invitation that was canceled", async () => {
+		mockEmailApi();
+		const owner = await adminUser();
+		const projectId = await createProject(owner);
+		const path = `/v1/admin/projects/${projectId}`;
+		await owner.write("POST", `${path}/members`, { email: uniqueEmail("invited") });
+		const listed = async () =>
+			((await (await owner.read(`${path}/invitations`)).json()) as { invitations: { id: string }[] }).invitations;
+		const [invitation] = await listed();
+		expect(invitation).toBeDefined();
+		expect((await owner.write("DELETE", `${path}/invitations/${invitation!.id}`)).status).toBe(200);
+		expect(await listed()).toEqual([]);
 	});
 
 	it("emails a new teammate a link that carries their invitation", async () => {

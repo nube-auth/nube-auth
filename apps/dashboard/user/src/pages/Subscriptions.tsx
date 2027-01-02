@@ -10,12 +10,13 @@ import {
 	AlertDialogTitle,
 	Button,
 	Chip,
+	formatDate,
+	formatMoney,
 	IconType,
 } from "@nube-auth/components";
 import { useState } from "react";
 import { changeSubscription, type Subscription, useSubscriptions } from "../api";
 import { ListCard, ListRow, PageTitle } from "../components/Section";
-import { formatDate, formatMoney } from "../lib/format";
 
 type Variant = "success" | "warning" | "danger" | "default";
 

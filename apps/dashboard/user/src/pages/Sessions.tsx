@@ -1,9 +1,8 @@
-import { Alert, Button, Chip, IconType } from "@nube-auth/components";
+import { Alert, Button, Chip, formatDate, IconType } from "@nube-auth/components";
 import { useState } from "react";
 import { ListCard, ListRow, PageTitle } from "../components/Section";
 import { useSessions } from "../hooks/api";
 import { countryName, describeDevice } from "../lib/device";
-import { formatDate } from "../lib/format";
 
 export function SessionsPage() {
 	const { sessions, isLoading, error, refetch, deleteSessionAsync } = useSessions();

@@ -43,14 +43,7 @@ export async function fetchAPI<T>(path: string, options?: RequestInit, schema?: 
 
 	// Add CSRF token for state-changing requests
 	if (options?.method && !["GET", "HEAD", "OPTIONS"].includes(options.method.toUpperCase())) {
-		const csrf = csrfHeaders();
-		if (import.meta.env.DEV) {
-			console.log(`[fetchAPI] ${options.method} ${path}`, {
-				crsfHeaders: csrf,
-				allHeaders: headers,
-			});
-		}
-		Object.assign(headers, csrf);
+		Object.assign(headers, csrfHeaders());
 	}
 
 	const response = await pingpong(`${GATEWAY_URL}${path}`, {
@@ -89,6 +82,7 @@ export async function fetchAPI<T>(path: string, options?: RequestInit, schema?: 
  */
 export interface AdminUser {
 	id: string;
+	createdAt?: string | null;
 	email?: string;
 	name?: string;
 	primary_email?: string;
@@ -145,7 +139,6 @@ export function useProjects() {
 		},
 		staleTime: 5 * 60 * 1000, // 5 minutes
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -162,6 +155,9 @@ export function useProjectsStats() {
 						totalLicenses: number;
 						activeLicenses: number;
 						totalRevenue: number;
+						revenueByCurrency: Record<string, number>;
+						/** Paid through an account in test mode: no real money. */
+						testRevenueByCurrency: Record<string, number>;
 					}
 				>;
 			}>("/v1/admin/projects/stats");
@@ -169,7 +165,6 @@ export function useProjectsStats() {
 		},
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -188,6 +183,18 @@ export function useCreateProject() {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["projects"] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
+		},
+	});
+}
+
+export function useDeleteProject(projectId: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => fetchAPI<{ id: string }>(`/v1/admin/projects/${projectId}`, { method: "DELETE" }),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ["projects"] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
 		},
 	});
 }
@@ -208,6 +215,7 @@ export function useUpdateProject(projectId: string) {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["projects"] });
 			queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["project-overview", projectId] });
 		},
 	});
 }
@@ -221,7 +229,6 @@ export function useProject(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -253,7 +260,6 @@ export function useProjectApps(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -262,13 +268,22 @@ export function useProjectAppsStats(projectId: string) {
 		queryKey: ["project-apps-stats", projectId],
 		queryFn: async () => {
 			return fetchAPI<{
-				stats: Record<string, { users: number; licenses: number; activeLicenses: number; revenue: number }>;
+				stats: Record<
+					string,
+					{
+						users: number;
+						licenses: number;
+						activeLicenses: number;
+						revenueByCurrency: Record<string, number>;
+						/** Paid through an account in test mode: no real money. */
+						testRevenueByCurrency: Record<string, number>;
+					}
+				>;
 			}>(`/v1/admin/projects/${projectId}/apps/stats`);
 		},
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -287,6 +302,8 @@ export function useCreateApp(projectId: string) {
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["project-apps", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["project-apps-stats", projectId] });
+			queryClient.invalidateQueries({ queryKey: ["projects-stats"] });
 		},
 	});
 }
@@ -300,7 +317,6 @@ export function useApp(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -324,6 +340,21 @@ export function useUpdateApp(projectId: string, appId: string) {
 	});
 }
 
+export function useDeleteApp(projectId: string, appId: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => fetchAPI(`/v1/admin/projects/${projectId}/apps/${appId}`, { method: "DELETE" }),
+		onSuccess: () => {
+			for (const key of ["project-apps", "project-apps-stats", "project-overview", "project-stats"]) {
+				queryClient.invalidateQueries({ queryKey: [key, projectId] });
+			}
+			for (const key of ["projects-stats", "licenses", "billing"]) {
+				queryClient.invalidateQueries({ queryKey: [key] });
+			}
+		},
+	});
+}
+
 export function useLicenses() {
 	return useQuery({
 		queryKey: ["licenses"],
@@ -337,7 +368,6 @@ export function useLicenses() {
 		},
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -355,8 +385,14 @@ export function useProjectMembers(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
+}
+
+/** Your role in a project. Undefined until it is known. */
+export function useProjectRole(projectId: string) {
+	const { data: me } = useMe();
+	const { data: members } = useProjectMembers(projectId);
+	return members?.find((member) => member.userId === me?.id)?.role;
 }
 
 export function useProjectStats(projectId: string) {
@@ -368,15 +404,18 @@ export function useProjectStats(projectId: string) {
 				totalUsers: number;
 				totalLicenses: number;
 				activeLicenses: number;
-				licenseCounts: Record<string, number>;
+				licensesInUseByPlan: { plan: string; app: string; count: number }[];
+				/** The last 12 weeks, oldest first. */
+				newUsersByWeek: number[];
 				totalRevenue: number;
 				revenueByCurrency: Record<string, number>;
+				/** Paid through an account in test mode: no real money. */
+				testRevenueByCurrency: Record<string, number>;
 			}>(`/v1/admin/projects/${projectId}/stats`);
 		},
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -388,15 +427,17 @@ export function useAppStats(projectId: string, appId: string) {
 				totalUsers: number;
 				totalLicenses: number;
 				activeLicenses: number;
-				licenseCounts: Record<string, number>;
+				licensesInUseByPlan: { plan: string; count: number }[];
+				/** The last 12 weeks, oldest first. */
+				newUsersByWeek: number[];
 				totalSessions: number;
-				totalRevenue: number;
+				revenueByCurrency: Record<string, number>;
+				testRevenueByCurrency: Record<string, number>;
 			}>(`/v1/admin/projects/${projectId}/apps/${appId}/stats`);
 		},
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -409,7 +450,17 @@ export interface AppUser {
 	plan: string | null;
 	status: string;
 	licenseId: string | null;
+	/** Every license this person has in the app. */
+	licenses: {
+		licenseId: string;
+		plan: string;
+		status: string;
+		source: string;
+		validUntil: string | null;
+		createdAt: string;
+	}[];
 	createdAt: number;
+	lastSeenAt: number;
 	licenseValidUntil: number | null;
 }
 
@@ -422,7 +473,6 @@ export function useAppUsers(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -447,7 +497,6 @@ export function useAppPlans(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -603,7 +652,6 @@ export function useProjectPaymentProviders(projectId: string) {
 		enabled: !!projectId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -622,7 +670,6 @@ export function useAvailablePaymentProviders() {
 		enabled: true,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -641,7 +688,6 @@ export function useSelectedPaymentProvider(projectId: string, appId: string) {
 		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
-		refetchOnMount: false,
 	});
 }
 
@@ -734,28 +780,6 @@ export function useDeletePaymentProvider() {
 }
 
 /**
- * Select payment provider for app
- */
-export function useSelectPaymentProvider(projectId: string, appId: string) {
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (paymentConfigPublicId: string | null) => {
-			return fetchAPI<{ id: string; selected: any | null }>(
-				`/v1/admin/projects/${projectId}/apps/${appId}/provider-selection`,
-				{
-					method: "PATCH",
-					body: JSON.stringify({ paymentConfigId: paymentConfigPublicId }),
-				},
-			);
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["payment-providers", "selected", projectId, appId] });
-			queryClient.invalidateQueries({ queryKey: ["app", appId] });
-		},
-	});
-}
-
-/**
  * Select default payment provider for project
  */
 export function useSelectDefaultProjectProvider(projectId: string) {
@@ -776,7 +800,7 @@ export function useSelectDefaultProjectProvider(projectId: string) {
 // BILLING API HOOKS
 // ============================================
 
-interface BillingPurchase {
+export interface BillingPurchase {
 	id: string;
 	app_id: string;
 	user_id: string;
@@ -788,11 +812,15 @@ interface BillingPurchase {
 	status: string;
 	created_at: string;
 	updated_at: string;
+	/** Paid through an account in test mode. */
+	test: boolean;
+	/** In the list of purchases: whether you may refund this one. */
+	can_refund?: boolean;
 	app?: { id: string; name: string };
-	user?: { id: string; email: string };
+	user?: { id: string; email: string | null; name: string | null };
 }
 
-interface BillingTransaction {
+export interface BillingTransaction {
 	id: string;
 	purchase_id: string;
 	type: "purchase" | "renewal" | "refund" | "chargeback" | "manual_adjustment";
@@ -805,49 +833,48 @@ interface BillingTransaction {
 	purchase?: BillingPurchase;
 }
 
-interface BillingStats {
-	revenue: {
-		total: number;
-		by_type: Record<string, number>;
-		by_provider: Record<string, number>;
-		by_currency: Record<string, number>;
-	};
-	refunds: {
-		total: number;
-		percentage: number;
-	};
-	subscriptions: {
-		active: number;
-	};
-	transactions: {
-		total: number;
-		last_30_days: number;
-	};
-	webhooks: {
-		success: number;
-		failed: number;
-		processing: number;
-	};
+/** Money per currency, in whole units. */
+export type Amounts = Record<string, number>;
+
+export interface BillingTotals {
+	paid: Amounts;
+	refunded: Amounts;
+	byProvider: Record<string, Amounts>;
+	byType: Record<string, Amounts>;
+	payments: number;
 }
+
+interface BillingStats {
+	live: BillingTotals;
+	/** Payments through accounts in test mode: no real money. */
+	test: BillingTotals;
+	/** Running subscriptions, per app and status. */
+	subscriptions: {
+		appId: string;
+		appName: string;
+		projectId: string;
+		status: "active" | "trialing" | "past_due";
+		count: number;
+	}[];
+	webhooks: { success: number; failed: number; processing: number };
+}
+
+const queryOf = (filters: Record<string, string | number | undefined> = {}) => {
+	const set = Object.entries(filters).filter(([, value]) => value !== undefined && value !== "");
+	return set.length ? `?${new URLSearchParams(set.map(([key, value]) => [key, String(value)]))}` : "";
+};
 
 export function useBillingPurchases(filters?: {
 	status?: string;
 	provider?: string;
 	app_id?: string;
+	customer?: string;
 	limit?: number;
 	offset?: number;
 	start_date?: string;
 	end_date?: string;
 }) {
-	const queryParams = new URLSearchParams();
-	if (filters) {
-		Object.entries(filters).forEach(([key, value]) => {
-			if (value !== undefined && value !== null) {
-				queryParams.set(key, String(value));
-			}
-		});
-	}
-	const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+	const queryString = queryOf(filters);
 
 	return useQuery({
 		queryKey: ["billing", "purchases", filters],
@@ -867,7 +894,9 @@ export function useBillingPurchaseDetail(purchaseId: string) {
 	return useQuery({
 		queryKey: ["billing", "purchase", purchaseId],
 		queryFn: async () => {
-			return fetchAPI<{ data: BillingPurchase }>(`/v1/admin/billing/purchases/${purchaseId}`);
+			return fetchAPI<{ data: BillingPurchase & { refundable_cents: number } }>(
+				`/v1/admin/billing/purchases/${purchaseId}`,
+			);
 		},
 		enabled: !!purchaseId,
 		staleTime: 2 * 60 * 1000,
@@ -879,20 +908,13 @@ export function useBillingTransactions(filters?: {
 	type?: string;
 	status?: string;
 	provider?: string;
+	customer?: string;
 	limit?: number;
 	offset?: number;
 	start_date?: string;
 	end_date?: string;
 }) {
-	const queryParams = new URLSearchParams();
-	if (filters) {
-		Object.entries(filters).forEach(([key, value]) => {
-			if (value !== undefined && value !== null) {
-				queryParams.set(key, String(value));
-			}
-		});
-	}
-	const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+	const queryString = queryOf(filters);
 
 	return useQuery({
 		queryKey: ["billing", "transactions", filters],
@@ -908,16 +930,21 @@ export function useBillingTransactions(filters?: {
 	});
 }
 
-export function useBillingStats(filters?: { start_date?: string; end_date?: string; provider?: string }) {
-	const queryParams = new URLSearchParams();
-	if (filters) {
-		Object.entries(filters).forEach(([key, value]) => {
-			if (value !== undefined && value !== null) {
-				queryParams.set(key, String(value));
-			}
-		});
+/** Every transaction that matches, a page of 100 at a time. */
+export async function fetchAllTransactions(filters: Parameters<typeof useBillingTransactions>[0]) {
+	const all: BillingTransaction[] = [];
+	for (let hasMore = true; hasMore; ) {
+		const page = await fetchAPI<{ data: BillingTransaction[]; pagination: { hasMore: boolean } }>(
+			`/v1/admin/billing/transactions${queryOf({ ...filters, limit: 100, offset: all.length })}`,
+		);
+		all.push(...page.data);
+		hasMore = page.pagination.hasMore && page.data.length > 0;
 	}
-	const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+	return all;
+}
+
+export function useBillingStats(filters?: { start_date?: string; end_date?: string }) {
+	const queryString = queryOf(filters);
 
 	return useQuery({
 		queryKey: ["billing", "stats", filters],
@@ -937,7 +964,7 @@ export function useBillingStats(filters?: { start_date?: string; end_date?: stri
 // WEBHOOK MONITORING
 // ============================================
 
-interface WebhookLog {
+export interface WebhookLog {
 	id: string;
 	provider: "stripe" | "dodo";
 	event_type: string;
@@ -969,15 +996,7 @@ export function useWebhookLogs(filters?: {
 	start_date?: string;
 	end_date?: string;
 }) {
-	const queryParams = new URLSearchParams();
-	if (filters) {
-		Object.entries(filters).forEach(([key, value]) => {
-			if (value !== undefined && value !== null) {
-				queryParams.set(key, String(value));
-			}
-		});
-	}
-	const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+	const queryString = queryOf(filters);
 
 	return useQuery({
 		queryKey: ["webhooks", filters],
@@ -1029,13 +1048,13 @@ export function useRetryWebhook() {
 // REFUND PROCESSING
 // ============================================
 
-interface Refund {
+export interface Refund {
 	id: string;
 	provider: "stripe" | "dodo";
 	purchase_id: string;
 	amount: number;
 	currency: string;
-	status: "pending" | "processing" | "completed" | "failed";
+	status: "pending" | "success" | "failed";
 	reason: string;
 	created_at: string;
 	completed_at?: string;
@@ -1053,15 +1072,7 @@ export function useBillingRefunds(filters?: {
 	start_date?: string;
 	end_date?: string;
 }) {
-	const queryParams = new URLSearchParams();
-	if (filters) {
-		Object.entries(filters).forEach(([key, value]) => {
-			if (value !== undefined && value !== null) {
-				queryParams.set(key, String(value));
-			}
-		});
-	}
-	const queryString = queryParams.toString() ? `?${queryParams.toString()}` : "";
+	const queryString = queryOf(filters);
 
 	return useQuery({
 		queryKey: ["billing", "refunds", filters],
@@ -1088,9 +1099,7 @@ export function useCreateRefund() {
 			});
 		},
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["billing", "refunds"] });
-			queryClient.invalidateQueries({ queryKey: ["billing", "purchases"] });
-			queryClient.invalidateQueries({ queryKey: ["billing", "transactions"] });
+			queryClient.invalidateQueries({ queryKey: ["billing"] });
 		},
 	});
 }
@@ -1109,7 +1118,6 @@ export interface V2Plan {
 	features: Record<string, boolean | number | string>;
 	isDefault: boolean;
 	displayOrder: number;
-	trialDays: number | null;
 	metadata: Record<string, unknown> | null;
 	isActive: boolean;
 	createdAt: string;
@@ -1179,7 +1187,8 @@ export function useDeleteV2Plan(appId: string) {
 export function useV2Prices(appId: string, planId: string) {
 	return useQuery({
 		queryKey: ["v2-prices", appId, planId],
-		queryFn: () => fetchAPI<{ prices: V2Price[] }>(`/v1/admin/apps/${appId}/plans/${planId}/prices`),
+		queryFn: () =>
+			fetchAPI<{ prices: V2Price[] }>(`/v1/admin/apps/${appId}/plans/${planId}/prices?includeInactive=true`),
 		enabled: !!appId && !!planId,
 		staleTime: 30_000,
 	});
@@ -1301,6 +1310,8 @@ export function useGrantV2License(appId: string) {
 			}),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["v2-licenses", appId] });
+			queryClient.invalidateQueries({ queryKey: ["app-users"] });
+			queryClient.invalidateQueries({ queryKey: ["v2-subscriptions", appId] });
 			queryClient.invalidateQueries({ queryKey: ["v2-license-summary", appId] });
 		},
 	});
@@ -1329,6 +1340,8 @@ export function useRevokeV2License(appId: string) {
 			fetchAPI(`/v1/admin/apps/${appId}/licenses/${licenseId}`, { method: "DELETE" }),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ["v2-licenses", appId] });
+			queryClient.invalidateQueries({ queryKey: ["app-users"] });
+			queryClient.invalidateQueries({ queryKey: ["v2-subscriptions", appId] });
 			queryClient.invalidateQueries({ queryKey: ["v2-license-summary", appId] });
 		},
 	});
@@ -1355,6 +1368,11 @@ export interface V2Subscription {
 	price?: { priceId: string; billingType: string; interval: string | null; amountCents: number };
 	status: string;
 	provider: string | null;
+	/** What this subscription costs each period. */
+	amountCents: number | null;
+	currency: string | null;
+	billingInterval: string | null;
+	canceledAt: string | null;
 	billingPeriodStart: string | null;
 	billingPeriodEnd: string | null;
 	cancelAtPeriodEnd: boolean;
@@ -1383,7 +1401,11 @@ export function useV2SubscriptionAction(appId: string) {
 				method: "PATCH",
 				body: JSON.stringify({ action, note }),
 			}),
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["v2-subscriptions", appId] }),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ["v2-subscriptions", appId] });
+			queryClient.invalidateQueries({ queryKey: ["v2-licenses", appId] });
+			queryClient.invalidateQueries({ queryKey: ["app-users"] });
+		},
 	});
 }
 

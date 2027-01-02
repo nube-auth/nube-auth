@@ -79,8 +79,7 @@ function setNonceCookie(c: Context, value: string, maxAge: number) {
 const dashboardUrl = (audience: Audience) => (audience === "admin" ? env.ADMIN_DASHBOARD_URL : env.USER_DASHBOARD_URL);
 
 /** Why an app may not receive a code at this address, or null if it may. */
-async function rejectReturnTo(appId: string, returnTo: string) {
-	const app = await appQueries.findByPublicId(getDb(), appId);
+function rejectReturnTo(app: Awaited<ReturnType<typeof appQueries.findByPublicId>>, appId: string, returnTo: string) {
 	if (!app) return { status: 400 as const, error: "Unknown app_id" };
 	const check = checkRedirectUri(app.redirect_uris, returnTo, { production: env.NODE_ENV === "production" });
 	if (check.ok) return null;
@@ -113,8 +112,12 @@ oauthRoutes.get("/start", async (c: Context) => {
 
 	try {
 		if (audience === "app" && appId) {
-			const rejected = await rejectReturnTo(appId, returnTo);
+			const app = await appQueries.findByPublicId(getDb(), appId);
+			const rejected = rejectReturnTo(app, appId, returnTo);
 			if (rejected) return c.json({ error: rejected.error }, rejected.status);
+			if (!app?.enabled_providers.includes(provider)) {
+				return c.redirect(withParams(returnTo, { error: "provider_not_enabled" }));
+			}
 		}
 
 		const optional = {

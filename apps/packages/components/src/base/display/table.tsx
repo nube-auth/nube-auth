@@ -22,7 +22,7 @@ export function TableHead({ ...props }: React.ComponentProps<"th">) {
 			data-slot="table-head"
 			{...props}
 			className={cn(
-				"px-6 py-2 text-muted font-medium bg-table-head border-b border-table-separator",
+				"px-4 sm:px-6 py-2 whitespace-nowrap text-muted font-medium bg-table-head border-b border-table-separator",
 				props.className,
 			)}
 		/>
@@ -49,8 +49,8 @@ export function TableCell({ ...props }: React.ComponentProps<"td">) {
 			data-slot="table-cell"
 			{...props}
 			className={cn(
-				"px-6 py-4",
-				"has-[a]:p-0 *:[a]:px-6 *:[a]:py-4 *:[a]:inline-flex *:[a]:w-full",
+				"px-4 sm:px-6 py-4",
+				"has-[a]:p-0 *:[a]:px-4 sm:*:[a]:px-6 *:[a]:py-4 *:[a]:inline-flex *:[a]:w-full",
 				props.className,
 			)}
 		/>

@@ -1,236 +1,129 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Chip,
-	EmptyState,
-	Heading,
-	Icon,
-	IconType,
-	Spinner,
-	Text,
-} from "@nube-auth/components";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Alert, Card, Chip, EmptyState, IconType } from "@nube-auth/components";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadFailed, PageHeader } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
-import { useApp, useProject, useProjectPaymentProviders, useSelectDefaultProjectProvider } from "../hooks/api";
+import {
+	useApp,
+	useProject,
+	useProjectPaymentProviders,
+	useProjectRole,
+	useSelectDefaultProjectProvider,
+} from "../hooks/api";
+
+const TYPES: Record<string, string> = { stripe: "Stripe", dodo: "Dodo Payments" };
+
+interface Provider {
+	id: string;
+	name?: string | null;
+	provider: string;
+	environment: "test" | "production";
+	isActive: boolean;
+	isDefault: boolean;
+}
+
+const nameOf = (provider: Provider) => provider.name || TYPES[provider.provider] || provider.provider;
 
 export default function AppPaymentSettingsPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const navigate = useNavigate();
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
 	const { showToast } = useToast();
+	const { data: app } = useApp(projectId, appId);
+	const { data: project } = useProject(projectId);
+	const role = useProjectRole(projectId);
+	const query = useProjectPaymentProviders(projectId);
+	const providers = query.data as Provider[] | undefined;
+	const select = useSelectDefaultProjectProvider(projectId);
+	const [choice, setChoice] = useState<Provider | null>(null);
 
-	const { data: app, isLoading: appLoading, error: appError } = useApp(projectId!, appId!);
-	const { data: project, isLoading: projectLoading } = useProject(projectId!);
-	const { data: availableProviders = [], isLoading: loadingProviders } = useProjectPaymentProviders(projectId!);
-	const selectedProvider = availableProviders.find((provider) => provider.isDefault) || null;
-
-	const selectProviderMutation = useSelectDefaultProjectProvider(projectId!);
-
-	const handleSelectProvider = async (providerPublicId: string) => {
-		try {
-			await selectProviderMutation.mutateAsync(providerPublicId);
-			showToast("Payment provider updated successfully", "success");
-		} catch (_error) {
-			showToast("Failed to update payment provider", "error");
-		}
-	};
-
-	const getProviderIcon = (provider: string) => {
-		switch (provider.toLowerCase()) {
-			case "stripe":
-				return <Icon icon={IconType.Stripe} size={24} />;
-			case "dodo":
-				return <span className="text-2xl">🦤</span>;
-			default:
-				return <span className="text-2xl">💳</span>;
-		}
-	};
-
-	const getEnvironmentBadge = (environment: string) => {
-		const isProduction = environment === "production";
-		return (
-			<Chip variant={isProduction ? "success" : "warning"} size="sm">
-				{environment}
-			</Chip>
-		);
-	};
-
-	if (appLoading || projectLoading || loadingProviders) {
-		return (
-			<div className="flex justify-center items-center py-12">
-				<Spinner />
-			</div>
-		);
-	}
-
-	if (appError || !app) {
-		return <Alert variant="danger">App not found</Alert>;
-	}
+	const projectName = project?.name ?? "this project";
+	const providersPage = (
+		<Link to={`/projects/${projectId}/payment-providers`} className="text-primary underline">
+			Payment providers
+		</Link>
+	);
 
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project?.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app?.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Payment</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			<PageHeader title="Payment config">
+				This belongs to the project {projectName}, not only to {app?.name ?? "this app"}: a change here applies
+				to all its apps.
+			</PageHeader>
 
-			{/* Page Header */}
-			<Text className="text-muted">
-				Select one payment provider for {app.name}. Providers are configured at the project level.
-			</Text>
-
-			{/* Info Banner */}
-			<Alert variant="info" className="mb-6">
-				<div className="flex gap-3">
-					<Icon icon={IconType.AlertCircle} size={20} className="text-primary shrink-0" />
-					<div>
-						<Text className="mb-1 font-semibold text-primary">Project-Level Configuration</Text>
-						<Text className="text-muted">
-							Payment providers are configured at the project level. To add or modify providers, visit{" "}
-							<Link
-								to={`/projects/${projectId}/payment-providers`}
-								className="font-semibold text-primary hover:text-primary-dark"
-							>
-								Project Payment Providers
-							</Link>
-							.
-						</Text>
-					</div>
-				</div>
-			</Alert>
-
-			{/* Providers List */}
-			{!availableProviders || availableProviders.length === 0 ? (
-				<EmptyState
-					title="No payment providers configured"
-					description="Configure payment providers at the project level to enable payments for this app."
-				>
-					<Button variant="primary" onClick={() => navigate(`/projects/${projectId}/payment-providers`)}>
-						<Icon icon={IconType.Add} size={16} />
-						Configure Payment Providers
-					</Button>
-				</EmptyState>
-			) : (
-				<div className="flex flex-col gap-4">
-					{selectedProvider && (
-						<Card>
-							<CardBody className="p-4">
-								<div className="flex items-center gap-3">
-									<Icon icon={IconType.CheckCircle} size={18} className="text-success" />
-									<div>
-										<Text className="font-medium text-text-primary">Selected Configuration</Text>
-										<Text className="text-sm text-muted">
-											{selectedProvider.name ||
-												`${selectedProvider.provider} (${selectedProvider.environment})`}
-										</Text>
-									</div>
-								</div>
-							</CardBody>
-						</Card>
-					)}
-
-					{availableProviders.map((provider) => {
-						const isSelected = provider.id === selectedProvider?.id;
-						const isLoading = selectProviderMutation.isPending;
-
-						return (
-							<div
-								key={provider.id}
-								className={`card cursor-pointer border-2 transition-all duration-200 ${isSelected ? "border-[var(--primary)] bg-[var(--primary-light)]" : "border-[var(--card-border)] bg-[var(--card-bg)]"} ${isLoading ? "opacity-60" : ""}`}
-								onClick={() => !isLoading && handleSelectProvider(provider.id)}
-							>
-								<div className="flex items-center gap-4 p-4">
-									{/* Checkbox at the start */}
-									<div
-										className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 transition-all duration-200 ${isSelected ? "border-primary bg-primary" : "border-card-border bg-transparent"}`}
-									>
-										{isSelected && <Icon icon={IconType.Check} size={14} className="text-white" />}
-									</div>
-
-									{/* Provider Icon */}
-									<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-content-bg">
-										{getProviderIcon(provider.provider)}
-									</div>
-
-									{/* Provider Info */}
-									<div className="flex-1 min-w-0">
-										<div className="mb-1 flex items-center gap-2 flex-wrap">
-											<h3 className="m-0 text-sm font-semibold text-text-primary">
-												{provider.name || provider.provider}
-											</h3>
-											{getEnvironmentBadge(provider.environment)}
-											{isSelected && (
-												<Chip variant="success" size="sm">
-													Active
-												</Chip>
-											)}
-										</div>
-										<div className="flex items-center gap-3 text-xs text-muted">
-											<span className="capitalize">{provider.provider}</span>
-											{provider.name && provider.name !== provider.provider && (
-												<>
-													<span>·</span>
-													<span>{provider.name}</span>
-												</>
-											)}
-											{provider.slug && (
-												<>
-													<span>·</span>
-													<span>{provider.slug}</span>
-												</>
-											)}
-										</div>
-									</div>
-								</div>
-							</div>
-						);
-					})}
-				</div>
-			)}
-
-			{/* Help Section */}
-			{availableProviders && availableProviders.length > 0 && (
-				<Card className="mt-8">
-					<CardBody className="p-5">
-						<Heading level={3} size="sm" className="mb-3">
-							Need to add or modify payment providers?
-						</Heading>
-						<Text className="mb-4 text-muted">
-							Payment providers are managed at the project level. Visit the Payment Providers page to add
-							new providers or update existing ones.
-						</Text>
-						<Button
-							variant="secondary"
-							onClick={() => navigate(`/projects/${projectId}/payment-providers`)}
-						>
-							<Icon icon={IconType.Settings01} size={16} />
-							Manage Payment Providers
-						</Button>
-					</CardBody>
+			{role && role !== "owner" ? (
+				<Alert variant="info">Only the owner of this project can see and change its payment providers.</Alert>
+			) : query.isPending ? (
+				<PageLoader />
+			) : !providers ? (
+				<LoadFailed onRetry={query.refetch}>The payment providers did not load.</LoadFailed>
+			) : providers.length === 0 ? (
+				<Card>
+					<EmptyState
+						icon={IconType.CreditCard}
+						title="No payment provider yet"
+						description="Add one to the project to sell plans."
+						action={providersPage}
+					/>
 				</Card>
+			) : (
+				<>
+					<Card className="px-5 py-4">
+						<fieldset disabled={select.isPending}>
+							<legend className="mb-2 font-semibold">Take payments with</legend>
+							<div className="divide-y divide-border">
+								{providers.map((provider) => (
+									<label
+										key={provider.id}
+										className="flex cursor-pointer items-center gap-3 py-3 has-disabled:cursor-default"
+									>
+										<input
+											type="radio"
+											name="provider"
+											className="size-4 shrink-0 accent-(--primary)"
+											checked={provider.isDefault}
+											disabled={!provider.isActive}
+											onChange={() => setChoice(provider)}
+										/>
+										<span className="min-w-0 flex-1">
+											<span className="block font-medium break-words">{nameOf(provider)}</span>
+											<span className="block text-sm text-muted">
+												{TYPES[provider.provider] ?? provider.provider}
+											</span>
+										</span>
+										<Chip size="sm" variant="outline">
+											{provider.environment === "production" ? "Live" : "Test"}
+										</Chip>
+										<Chip size="sm" variant={provider.isActive ? "success" : "default"}>
+											{provider.isActive ? "On" : "Off"}
+										</Chip>
+									</label>
+								))}
+							</div>
+						</fieldset>
+					</Card>
+					<p className="text-sm text-muted">
+						A price that is not set up with the chosen provider is still paid through another one. Add
+						providers, or turn them on, under {providersPage}.
+					</p>
+				</>
 			)}
-		</div>
+
+			<ConfirmModal
+				isOpen={!!choice}
+				onClose={() => setChoice(null)}
+				onConfirm={async () => {
+					if (!choice) return;
+					await select.mutateAsync(choice.id).then(
+						() => showToast(`${nameOf(choice)} now takes the payments`, "success"),
+						(error: Error) => showToast(error.message, "error"),
+					);
+				}}
+				title="Change who takes payments?"
+				message={`All apps in ${projectName} will take payments with ${choice ? nameOf(choice) : ""}.`}
+				confirmText="Change"
+				variant="warning"
+			/>
+		</>
 	);
 }

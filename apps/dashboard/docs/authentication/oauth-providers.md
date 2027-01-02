@@ -12,7 +12,7 @@ description: Sign in with Google and GitHub
 
 Other providers and extra scopes are not supported.
 
-On the hosted service there is nothing to set up at Google or GitHub. Choose the providers for your app on its **OAuth Config** page, and show a button for each one.
+On the hosted service there is nothing to set up at Google or GitHub. Choose the providers for your app on its **OAuth config** page, and show a button for each one.
 
 ## Choose a Provider
 
@@ -35,6 +35,7 @@ The browser returns to your callback address with `?error=...`:
 
 | `error` | Meaning |
 |---------|---------|
+| `provider_not_enabled` | This provider is switched off for your app in **OAuth config** |
 | `access_denied` | The user said no. Other errors from the provider are passed on in the same way |
 | `invalid_state` | The sign-in was finished in another browser than the one that started it |
 | `missing_code` | The provider sent no code |

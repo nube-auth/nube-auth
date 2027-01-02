@@ -42,33 +42,20 @@ export { cycleTheme, useTheme } from "./hooks/useTheme";
 // ============================================================================
 
 export { cn } from "./lib/cn";
+export {
+	formatDate,
+	formatDateTime,
+	formatMoney,
+	formatPrice,
+	formatValidUntil,
+	initialsOf,
+} from "./lib/format";
 
 // ============================================================================
 // NUBE_AUTH COMPOSITE COMPONENTS (Built on Selia)
 // ============================================================================
 // These are Nube Auth-specific components built using Selia primitives
 
-export type {
-	AuthLoginCardProps,
-	LoginCardBodyProps,
-	LoginCardErrorProps,
-	LoginCardLogoProps,
-	LoginCardProps,
-	LoginCardSubtitleProps,
-	LoginCardTermsProps,
-	LoginCardTitleProps,
-} from "./components/auth/login-card";
-// Auth
-export {
-	AuthLoginCard,
-	LoginCard,
-	LoginCardBody,
-	LoginCardError,
-	LoginCardLogo,
-	LoginCardSubtitle,
-	LoginCardTerms,
-	LoginCardTitle,
-} from "./components/auth/login-card";
 export type { ConsoleLandingProps } from "./components/display/console";
 export {
 	BrandLockup,
@@ -82,12 +69,8 @@ export { DataTable, DataTableHeader, DataTableRow } from "./components/display/d
 export type { EmptyStateProps } from "./components/display/empty-state";
 // Display
 export { EmptyState } from "./components/display/empty-state";
-export type { InfoGridProps } from "./components/display/info-grid";
-export { InfoGrid } from "./components/display/info-grid";
 export type { InfoListItemProps, InfoListProps } from "./components/display/info-list";
 export { InfoList } from "./components/display/info-list";
-export type { ProfileHeaderProps } from "./components/display/profile-header";
-export { ProfileHeader } from "./components/display/profile-header";
 export type { ThemeToggleProps } from "./components/display/ThemeToggle";
 export { ThemeToggle } from "./components/display/ThemeToggle";
 export type { LoadingProps, LoadingSize } from "./components/feedback/loading";

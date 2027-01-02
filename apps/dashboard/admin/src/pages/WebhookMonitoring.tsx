@@ -1,497 +1,309 @@
 import {
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
-	Card,
-	CardBody,
-	Chip,
 	DataTable,
 	DataTableRow,
 	EmptyState,
-	Heading,
-	Input,
-	Label,
+	Field,
+	FieldLabel,
+	formatDateTime,
+	Icon,
+	IconType,
+	MenuItem,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { type ReactNode, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { DateRange, type Dates } from "../components/DateRange";
+import { Pager, StatusChip } from "../components/List";
+import { LoadFailed, PageHeader, Panel } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { RowMenu } from "../components/RowMenu";
 import { Select } from "../components/Select";
-import { useRetryWebhook, useWebhookDetail, useWebhookLogs } from "../hooks/api";
+import { useToast } from "../components/Toast";
+import { useRetryWebhook, useWebhookDetail, useWebhookLogs, type WebhookLog } from "../hooks/api";
 import { providerLabel, providerOptions } from "../lib/providers";
 
+/** The name in the filter, the word on the chip, and the chip's color. */
+const EVENT_STATUSES: Record<WebhookLog["status"], [filter: string, chip: string, tone: string]> = {
+	completed: ["Handled", "Handled", "completed"],
+	failed: ["Failed", "Failed", "failed"],
+	signature_failed: ["Bad signature", "Bad signature", "failed"],
+	not_started: ["Waiting", "Waiting", "pending"],
+	picked: ["Picked up", "Waiting", "pending"],
+	processing: ["In progress", "Waiting", "pending"],
+	skipped: ["Skipped", "Skipped", "skipped"],
+};
+
+const EventStatus = ({ status }: { status: WebhookLog["status"] }) => (
+	<StatusChip status={EVENT_STATUSES[status]?.[2] ?? status} label={EVENT_STATUSES[status]?.[1]} />
+);
+
+function useRetry() {
+	const { mutate, isPending, variables } = useRetryWebhook();
+	const { showToast } = useToast();
+	return {
+		retrying: isPending ? variables : undefined,
+		retry: (id: string) =>
+			mutate(id, {
+				onSuccess: () => showToast("Event queued again", "success"),
+				onError: (error) => showToast(error.message, "error"),
+			}),
+	};
+}
+
+const LIMIT = 50;
+
 export function WebhookMonitoringPage() {
-	const [activeTab, setActiveTab] = useState<"logs" | "detail">("logs");
-	const [selectedWebhook, setSelectedWebhook] = useState<string | null>(null);
-	const [filters, setFilters] = useState({
-		provider: "",
-		status: "",
-		event_type: "",
-		limit: 50,
-		offset: 0,
-		start_date: "",
-		end_date: "",
-	});
+	const [params, setParams] = useSearchParams();
+	const [provider, setProvider] = useState("");
+	const [dates, setDates] = useState<Dates>({ from: "", to: "" });
+	const status = params.get("status") ?? "";
+	const eventId = params.get("event");
 
-	const webhooksQuery = useWebhookLogs(filters);
-	const detailQuery = useWebhookDetail(selectedWebhook || "");
-	const retryWebhook = useRetryWebhook();
-	const [retryingWebhookId, setRetryingWebhookId] = useState<string | null>(null);
-
-	const handleStatusBadge = (status: string) => {
-		const variants: Record<string, "success" | "danger" | "info" | "default"> = {
-			completed: "success",
-			failed: "danger",
-			signature_failed: "danger",
-			processing: "info",
-			picked: "info",
-			not_started: "default",
-			skipped: "default",
-		};
-		const isFailure = status === "failed" || status === "signature_failed";
-		return (
-			<Chip
-				variant={variants[status] || "default"}
-				size="sm"
-				className={isFailure ? "capitalize bg-danger/25 ring-danger/60 text-danger-foreground" : "capitalize"}
-			>
-				{status.replace("_", " ")}
-			</Chip>
-		);
+	const withParam = (name: string, value: string) => {
+		const next = new URLSearchParams(params);
+		if (value) next.set(name, value);
+		else next.delete(name);
+		return next;
 	};
 
-	const handleProviderBadge = (provider: string) => {
-		const variants: Record<string, "success" | "info" | "default"> = {
-			dodo: "info",
-			stripe: "info",
-		};
-		return (
-			<Chip variant={variants[provider] || "default"} size="sm">
-				{providerLabel(provider)}
-			</Chip>
-		);
-	};
+	if (eventId) return <EventDetails id={eventId} back={`/webhooks?${withParam("event", "")}`} />;
 
-	const canRetryWebhook = (status: string) => status === "failed";
+	const filters = { provider, status, start_date: dates.from, end_date: dates.to };
+	const filtered = Object.values(filters).some(Boolean);
 
-	if (activeTab === "detail" && selectedWebhook && detailQuery.data) {
-		const webhook = detailQuery.data;
-		const isRetryable = canRetryWebhook(webhook.status);
-		return (
-			<div>
-				<div className="mb-4 flex items-center justify-between gap-3">
-					<Button variant="plain" onClick={() => setActiveTab("logs")} className="text-primary">
-						← Back to Logs
+	return (
+		<>
+			<PageHeader title="Provider events">What Stripe and Dodo told Nube Auth about payments.</PageHeader>
+
+			<div className="flex flex-wrap items-end gap-3">
+				<Field className="w-full sm:w-44">
+					<FieldLabel>Status</FieldLabel>
+					<Select
+						value={status}
+						onChange={(value) => setParams(withParam("status", value), { replace: true })}
+						options={[
+							{ value: "", label: "Any status" },
+							...Object.entries(EVENT_STATUSES).map(([value, [label]]) => ({ value, label })),
+						]}
+						className="w-full"
+					/>
+				</Field>
+				<Field className="w-full sm:w-44">
+					<FieldLabel>Provider</FieldLabel>
+					<Select
+						value={provider}
+						onChange={setProvider}
+						options={[{ value: "", label: "Any provider" }, ...providerOptions]}
+						className="w-full"
+					/>
+				</Field>
+				<DateRange {...dates} onChange={setDates} />
+				{filtered && (
+					<Button
+						variant="outline"
+						onClick={() => {
+							setProvider("");
+							setDates({ from: "", to: "" });
+							setParams({}, { replace: true });
+						}}
+					>
+						Clear filters
 					</Button>
-					<div className="flex items-center gap-2">
-						{isRetryable && (
-							<Button
-								variant="secondary"
-								size="sm"
-								disabled={retryWebhook.isPending && retryingWebhookId === webhook.id}
-								onClick={async () => {
-									setRetryingWebhookId(webhook.id);
-									try {
-										await retryWebhook.mutateAsync(webhook.id);
-									} finally {
-										setRetryingWebhookId(null);
-									}
-								}}
-							>
-								{retryWebhook.isPending && retryingWebhookId === webhook.id
-									? "Retrying..."
-									: "Retry Webhook"}
-							</Button>
-						)}
-					</div>
-				</div>
-
-				<Card>
-					<CardBody>
-						<div className="mb-5 flex items-center justify-between gap-3">
-							<div>
-								<Heading level={2} size="lg">
-									Webhook Event
-								</Heading>
-								<Text className="text-muted mt-1">Complete delivery trace and payload diagnostics</Text>
-							</div>
-							<div className="flex items-center gap-2">
-								{handleProviderBadge(webhook.provider)}
-								{handleStatusBadge(webhook.status)}
-							</div>
-						</div>
-
-						<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-							<div className="rounded-lg bg-surface-secondary p-3">
-								<div className="text-11px uppercase tracking-wide text-muted mb-1">Webhook ID</div>
-								<code className="text-13px text-text-primary font-mono">{webhook.id}</code>
-							</div>
-							<div className="rounded-lg bg-surface-secondary p-3">
-								<div className="text-11px uppercase tracking-wide text-muted mb-1">Event Type</div>
-								<code className="text-13px text-text-primary font-mono uppercase">
-									{webhook.event_type}
-								</code>
-							</div>
-							<div className="rounded-lg bg-surface-secondary p-3">
-								<div className="text-11px uppercase tracking-wide text-muted mb-1">Received</div>
-								<div className="text-13px text-text-primary">
-									{new Date(webhook.received_at).toLocaleString()}
-								</div>
-							</div>
-							<div className="rounded-lg bg-surface-secondary p-3">
-								<div className="text-11px uppercase tracking-wide text-muted mb-1">Duration</div>
-								<div className="text-13px font-semibold text-text-primary">
-									{webhook.processing_duration_ms ? `${webhook.processing_duration_ms}ms` : "—"}
-								</div>
-							</div>
-						</div>
-
-						{webhook.error_message &&
-							(webhook.status === "failed" || webhook.status === "signature_failed") && (
-								<div className="mb-5 rounded-lg border border-danger/30 bg-danger/10 p-3">
-									<div className="text-12px text-danger font-semibold mb-1">Failure Reason</div>
-									<code className="text-12px text-danger font-mono wrap-break-word">
-										{webhook.error_message}
-									</code>
-								</div>
-							)}
-
-						<div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-							<div className="xl:col-span-4 space-y-4">
-								<div className="rounded-lg bg-surface-secondary p-4">
-									<Heading level={4} size="sm" className="mb-3">
-										Processing Timeline
-									</Heading>
-									<div className="space-y-2 text-13px">
-										<div className="flex justify-between gap-2">
-											<span className="text-muted">Started</span>
-											<span className="text-text-primary text-right">
-												{webhook.processing_started_at
-													? new Date(webhook.processing_started_at).toLocaleString()
-													: "—"}
-											</span>
-										</div>
-										<div className="flex justify-between gap-2">
-											<span className="text-muted">Completed</span>
-											<span className="text-text-primary text-right">
-												{webhook.processing_completed_at
-													? new Date(webhook.processing_completed_at).toLocaleString()
-													: "—"}
-											</span>
-										</div>
-									</div>
-								</div>
-
-								<div className="rounded-lg bg-surface-secondary p-4">
-									<Heading level={4} size="sm" className="mb-3">
-										Retry State
-									</Heading>
-									<div className="space-y-2 text-13px">
-										<div className="flex justify-between gap-2">
-											<span className="text-muted">Retry Count</span>
-											<span className="text-text-primary font-semibold">
-												{webhook.retry_count}
-											</span>
-										</div>
-										<div className="flex justify-between gap-2">
-											<span className="text-muted">Last Retry</span>
-											<span className="text-text-primary text-right">
-												{webhook.last_retry_at
-													? new Date(webhook.last_retry_at).toLocaleString()
-													: "Never"}
-											</span>
-										</div>
-									</div>
-								</div>
-
-								<div className="rounded-lg bg-surface-secondary p-4">
-									<Heading level={4} size="sm" className="mb-3">
-										Network
-									</Heading>
-									<div className="text-12px text-muted mb-1">IP Address</div>
-									<code className="text-13px text-text-primary font-mono">
-										{webhook.ip_address || "unknown"}
-									</code>
-								</div>
-
-								{webhook.event_id && (
-									<div className="rounded-lg bg-surface-secondary p-4">
-										<Heading level={4} size="sm" className="mb-3">
-											Provider Event ID
-										</Heading>
-										<code className="text-12px text-text-primary font-mono wrap-break-word">
-											{webhook.event_id}
-										</code>
-									</div>
-								)}
-							</div>
-
-							<div className="xl:col-span-8 space-y-4">
-								<div className="rounded-lg bg-surface-secondary p-4">
-									<Heading level={4} size="sm" className="mb-3">
-										Request Headers
-									</Heading>
-									<div className="max-h-64 overflow-y-auto bg-bg-primary rounded p-3 font-mono text-12px text-muted">
-										{Object.entries(webhook.request_headers || {}).map(([key, value]) => (
-											<div key={key} className="mb-1">
-												<span className="text-primary font-semibold">{key}:</span>{" "}
-												<span className="text-muted wrap-break-word">{String(value)}</span>
-											</div>
-										))}
-									</div>
-								</div>
-
-								<div className="grid grid-cols-1 gap-4 w-full">
-									<div className="rounded-lg bg-surface-secondary p-4">
-										<Heading level={4} size="sm" className="mb-3">
-											Signature
-										</Heading>
-										<div className="max-h-56 overflow-y-auto bg-bg-primary rounded p-3 font-mono text-11px text-muted wrap-break-word">
-											{webhook.signature}
-										</div>
-									</div>
-
-									{webhook.error_stack && (
-										<div className="rounded-lg bg-danger/10 border border-danger/30 p-4">
-											<Heading level={4} size="sm" className="mb-3 text-danger">
-												Stack Trace
-											</Heading>
-											<div className="max-h-56 overflow-y-auto bg-danger/5 rounded p-3 font-mono text-11px text-danger">
-												<pre className="m-0 whitespace-pre-wrap wrap-break-word">
-													{webhook.error_stack}
-												</pre>
-											</div>
-										</div>
-									)}
-								</div>
-
-								<div className="rounded-lg bg-surface-secondary p-4 w-full">
-									<Heading level={4} size="sm" className="mb-3">
-										Request Body
-									</Heading>
-									<div className="max-h-130 overflow-y-auto bg-bg-primary rounded p-3 font-mono text-12px text-muted">
-										<pre className="m-0 whitespace-pre-wrap wrap-break-word">
-											{JSON.stringify(webhook.request_body, null, 2)}
-										</pre>
-									</div>
-								</div>
-							</div>
-						</div>
-					</CardBody>
-				</Card>
+				)}
 			</div>
+
+			{/* A new key starts the list at its first page again. */}
+			<Events
+				key={JSON.stringify(filters)}
+				filters={filters}
+				filtered={filtered}
+				open={(id) => setParams(withParam("event", id))}
+			/>
+		</>
+	);
+}
+
+function Events({
+	filters,
+	filtered,
+	open,
+}: {
+	filters: Parameters<typeof useWebhookLogs>[0];
+	filtered: boolean;
+	open: (id: string) => void;
+}) {
+	const [offset, setOffset] = useState(0);
+	const { data, isPending, refetch } = useWebhookLogs({ ...filters, limit: LIMIT, offset });
+	const { retry, retrying } = useRetry();
+	if (isPending) return <PageLoader />;
+	if (!data) return <LoadFailed onRetry={refetch}>The events did not load.</LoadFailed>;
+
+	return (
+		<div className="space-y-3">
+			<DataTable
+				isEmpty={data.webhooks.length === 0}
+				emptyState={
+					<EmptyState
+						icon={IconType.Webhook}
+						title="No events"
+						description={
+							filtered
+								? "No event matches these filters."
+								: "Events show up here when a payment provider sends them."
+						}
+					/>
+				}
+			>
+				<TableHeader>
+					<tr>
+						<TableHead>Event</TableHead>
+						<TableHead className="max-md:hidden">Provider</TableHead>
+						<TableHead>Status</TableHead>
+						<TableHead className="max-sm:hidden">Received</TableHead>
+						<TableHead>
+							<span className="sr-only">Actions</span>
+						</TableHead>
+					</tr>
+				</TableHeader>
+				<TableBody>
+					{data.webhooks.map((event) => (
+						<DataTableRow key={event.id}>
+							<TableCell className="w-full max-w-0">
+								<button
+									type="button"
+									onClick={() => open(event.id)}
+									className="block max-w-full cursor-pointer truncate text-left font-mono text-sm underline-offset-4 outline-primary hover:underline focus-visible:outline-2"
+								>
+									{event.event_type}
+								</button>
+							</TableCell>
+							<TableCell className="max-md:hidden">{providerLabel(event.provider)}</TableCell>
+							<TableCell className="whitespace-nowrap">
+								<EventStatus status={event.status} />
+							</TableCell>
+							<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+								{formatDateTime(event.received_at)}
+							</TableCell>
+							<TableCell className="text-right">
+								<RowMenu label={`Actions for ${event.event_type}`}>
+									<MenuItem onClick={() => open(event.id)}>
+										<Icon icon={IconType.Eye} />
+										View details
+									</MenuItem>
+									{event.status === "failed" && (
+										<MenuItem disabled={retrying === event.id} onClick={() => retry(event.id)}>
+											<Icon icon={IconType.Refresh} />
+											Retry
+										</MenuItem>
+									)}
+								</RowMenu>
+							</TableCell>
+						</DataTableRow>
+					))}
+				</TableBody>
+			</DataTable>
+			<Pager offset={offset} limit={LIMIT} total={data.pagination.total} onChange={setOffset} />
+		</div>
+	);
+}
+
+const Facts = ({ rows }: { rows: [label: string, value: ReactNode][] }) => (
+	<dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[auto_1fr]">
+		{rows.map(([label, value]) => (
+			<div key={label} className="contents">
+				<dt className="text-muted max-sm:mt-2">{label}</dt>
+				<dd className="min-w-0 break-words">{value}</dd>
+			</div>
+		))}
+	</dl>
+);
+
+const Code = ({ children }: { children: ReactNode }) => (
+	<pre className="mt-2 whitespace-pre-wrap break-all rounded bg-(--surface-secondary) p-3 font-mono text-xs">
+		{children}
+	</pre>
+);
+
+function EventDetails({ id, back }: { id: string; back: string }) {
+	const { data: event, isPending, refetch } = useWebhookDetail(id);
+	const { retry, retrying } = useRetry();
+	const when = (date: string | undefined, none = "—") => (date ? formatDateTime(date) : none);
+	const backLink = (
+		<Link to={back} className="self-start text-sm underline underline-offset-4">
+			Back to provider events
+		</Link>
+	);
+
+	if (!event) {
+		return (
+			<>
+				{backLink}
+				<PageHeader title="Provider event" />
+				{isPending ? <PageLoader /> : <LoadFailed onRetry={refetch}>The event did not load.</LoadFailed>}
+			</>
 		);
 	}
 
+	const failure = event.status === "failed" || event.status === "signature_failed" ? event.error_message : undefined;
+
 	return (
-		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/billing" />}>Billing</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Webhook Monitoring</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			{backLink}
+			<PageHeader
+				title={<span className="break-all">{event.event_type}</span>}
+				actions={
+					event.status === "failed" && (
+						<Button disabled={retrying === event.id} onClick={() => retry(event.id)}>
+							{retrying === event.id ? "Retrying…" : "Retry event"}
+						</Button>
+					)
+				}
+			>
+				An event from {providerLabel(event.provider)}.
+			</PageHeader>
 
-			<Text className="text-muted">Monitor webhook deliveries and troubleshoot integration issues</Text>
-
-			<Card>
-				<CardBody>
-					<Heading level={3} size="md" className="mb-4">
-						Filters
-					</Heading>
-					<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4 mb-4">
-						<div>
-							<Label>Provider</Label>
-							<Select
-								value={filters.provider}
-								onChange={(value) => setFilters({ ...filters, provider: value, offset: 0 })}
-								placeholder="All Providers"
-								options={[{ value: "", label: "All Providers" }, ...providerOptions]}
-							/>
-						</div>
-
-						<div>
-							<Label>Status</Label>
-							<Select
-								value={filters.status}
-								onChange={(value) => setFilters({ ...filters, status: value, offset: 0 })}
-								placeholder="All Statuses"
-								options={[
-									{ value: "", label: "All Statuses" },
-									{ value: "completed", label: "Completed" },
-									{ value: "failed", label: "Failed" },
-									{ value: "signature_failed", label: "Signature Failed" },
-									{ value: "processing", label: "Processing" },
-									{ value: "picked", label: "Picked" },
-									{ value: "skipped", label: "Skipped" },
-									{ value: "not_started", label: "Not Started" },
-								]}
-							/>
-						</div>
-
-						<div>
-							<Label>Start Date</Label>
-							<Input
-								type="date"
-								value={filters.start_date}
-								onChange={(e) => setFilters({ ...filters, start_date: e.target.value, offset: 0 })}
-							/>
-						</div>
-
-						<div>
-							<Label>End Date</Label>
-							<Input
-								type="date"
-								value={filters.end_date}
-								onChange={(e) => setFilters({ ...filters, end_date: e.target.value, offset: 0 })}
-							/>
-						</div>
-					</div>
-
-					<Button
-						variant="secondary"
-						size="sm"
-						onClick={() =>
-							setFilters({
-								provider: "",
-								status: "",
-								event_type: "",
-								limit: 50,
-								offset: 0,
-								start_date: "",
-								end_date: "",
-							})
-						}
-					>
-						Clear Filters
-					</Button>
-				</CardBody>
-			</Card>
-			{/* Webhooks Table */}
-			{!webhooksQuery.data || webhooksQuery.data.webhooks.length === 0 ? (
-				<EmptyState
-					title="No webhooks found"
-					description="Webhooks will appear here as payment providers send events to your webhook endpoints"
+			<Panel title="What happened">
+				<Facts
+					rows={[
+						["Status", <EventStatus key="status" status={event.status} />],
+						["Received", formatDateTime(event.received_at)],
+						["Started", when(event.processing_started_at)],
+						["Finished", when(event.processing_completed_at)],
+						["Duration", event.processing_duration_ms ? `${event.processing_duration_ms} ms` : "—"],
+						["Retries", event.retry_count],
+						["Last retry", when(event.last_retry_at, "Never")],
+						["IP address", event.ip_address || "Unknown"],
+						["Provider event ID", event.event_id || "—"],
+						["Nube Auth ID", event.id],
+					]}
 				/>
-			) : (
-				<DataTable>
-					<TableHeader>
-						<tr>
-							<TableHead>Status</TableHead>
-							<TableHead>Event Type</TableHead>
-							<TableHead>Provider</TableHead>
-							<TableHead>Received</TableHead>
-							<TableHead>Duration</TableHead>
-							<TableHead>Retries</TableHead>
-							<TableHead align="right">Actions</TableHead>
-						</tr>
-					</TableHeader>
-					<TableBody>
-						{webhooksQuery.data.webhooks.map((webhook) => (
-							<DataTableRow key={webhook.id}>
-								<TableCell>{handleStatusBadge(webhook.status)}</TableCell>
-								<TableCell>
-									<Text className="font-mono text-sm text-muted">{webhook.event_type}</Text>
-								</TableCell>
-								<TableCell>{handleProviderBadge(webhook.provider)}</TableCell>
-								<TableCell>
-									<Text className="text-muted">{new Date(webhook.received_at).toLocaleString()}</Text>
-								</TableCell>
-								<TableCell>
-									<Text className="text-muted font-medium">
-										{webhook.processing_duration_ms ? `${webhook.processing_duration_ms}ms` : "—"}
-									</Text>
-								</TableCell>
-								<TableCell>
-									<Text className="text-muted font-medium">{webhook.retry_count}</Text>
-								</TableCell>
-								<TableCell align="right">
-									<div className="flex justify-end gap-2">
-										{canRetryWebhook(webhook.status) && (
-											<Button
-												variant="secondary"
-												size="sm"
-												disabled={retryWebhook.isPending && retryingWebhookId === webhook.id}
-												onClick={async () => {
-													setRetryingWebhookId(webhook.id);
-													try {
-														await retryWebhook.mutateAsync(webhook.id);
-													} finally {
-														setRetryingWebhookId(null);
-													}
-												}}
-											>
-												{retryWebhook.isPending && retryingWebhookId === webhook.id
-													? "Retrying..."
-													: "Retry"}
-											</Button>
-										)}
-										<Button
-											variant="secondary"
-											size="sm"
-											onClick={() => {
-												setSelectedWebhook(webhook.id);
-												setActiveTab("detail");
-											}}
-										>
-											View
-										</Button>
-									</div>
-								</TableCell>
-							</DataTableRow>
-						))}
-					</TableBody>
-				</DataTable>
+			</Panel>
+
+			{(failure || event.error_stack) && (
+				<Panel title="Error">
+					{failure && <p className="mt-2 break-words">{failure}</p>}
+					{event.error_stack && <Code>{event.error_stack}</Code>}
+				</Panel>
 			)}
 
-			{/* Pagination */}
-			{webhooksQuery.data?.pagination && (
-				<div className="mt-6 flex items-center justify-between">
-					<Text className="text-muted">
-						Showing {filters.offset + 1} to{" "}
-						{Math.min(filters.offset + filters.limit, webhooksQuery.data.pagination.total)} of{" "}
-						{webhooksQuery.data.pagination.total}
-					</Text>
-					<div className="flex gap-2">
-						<Button
-							onClick={() =>
-								setFilters({
-									...filters,
-									offset: Math.max(0, filters.offset - filters.limit),
-								})
-							}
-							disabled={filters.offset === 0}
-							variant="secondary"
-							size="sm"
-						>
-							Previous
-						</Button>
-						<Button
-							onClick={() =>
-								setFilters({
-									...filters,
-									offset: filters.offset + filters.limit,
-								})
-							}
-							disabled={!webhooksQuery.data.pagination.hasMore}
-							variant="secondary"
-							size="sm"
-						>
-							Next
-						</Button>
-					</div>
-				</div>
-			)}
-		</div>
+			<Panel title="Body">
+				<Code>{JSON.stringify(event.request_body, null, 2)}</Code>
+			</Panel>
+
+			<Panel title="Headers">
+				<Code>
+					{Object.entries(event.request_headers ?? {})
+						.map(([name, value]) => `${name}: ${value}`)
+						.join("\n") || "None"}
+				</Code>
+				<h3 className="mt-4 font-medium">Signature</h3>
+				<Code>{event.signature || "None"}</Code>
+			</Panel>
+		</>
 	);
 }
 

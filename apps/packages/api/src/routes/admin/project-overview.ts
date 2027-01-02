@@ -10,9 +10,11 @@ import {
 	inArray,
 	isNull,
 	licenses,
+	payment_provider_configs,
 	payment_transactions,
 	project_members,
 	sql,
+	toPaid,
 	users,
 } from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
@@ -80,25 +82,33 @@ export async function getProjectOverview(c: Context) {
 				.where(and(productionApps, isLiveApp, isNull(licenses.deleted_at), eq(licenses.is_test, false)))
 				.groupBy(licenses.app_id),
 			tx
-				.select({ appId: licenses.app_id, cents: sql<number>`sum(${payment_transactions.amount_cents})` })
+				.select({
+					appId: licenses.app_id,
+					currency: payment_transactions.currency,
+					mode: payment_provider_configs.environment,
+					cents: sql<number>`sum(${payment_transactions.amount_cents})`,
+				})
 				.from(payment_transactions)
 				.innerJoin(licenses, eq(licenses.id, payment_transactions.license_id))
 				.innerJoin(apps, eq(apps.id, licenses.app_id))
+				.innerJoin(
+					payment_provider_configs,
+					eq(payment_provider_configs.id, payment_transactions.provider_config_id),
+				)
 				.where(
 					and(
 						productionApps,
 						eq(licenses.is_test, false),
-						eq(payment_transactions.currency, "usd"),
 						eq(payment_transactions.status, "success"),
 						inArray(payment_transactions.type, ["purchase", "renewal"]),
 					),
 				)
-				.groupBy(licenses.app_id),
+				.groupBy(licenses.app_id, payment_transactions.currency, payment_provider_configs.environment),
 		]);
 
 		const usersByApp = new Map(appUsers.map((row) => [row.appId, row.count]));
 		const licensesByApp = new Map(licenseTotals.map((row) => [row.appId, row.count]));
-		const revenueByApp = new Map(revenue.map((row) => [row.appId, row.cents]));
+		const paid = toPaid(revenue);
 
 		return c.json({
 			project: {
@@ -110,25 +120,30 @@ export async function getProjectOverview(c: Context) {
 				createdAt: project.created_at,
 				updatedAt: project.updated_at,
 			},
-			apps: appRows.map((app) => ({
-				id: app.publicId,
-				name: app.name,
-				icon: app.icon,
-				stats: app.isTest
-					? null
-					: {
-							users: usersByApp.get(app.id) ?? 0,
-							licenses: licensesByApp.get(app.id) ?? 0,
-							revenue: (revenueByApp.get(app.id) ?? 0) / 100,
-						},
-			})),
+			apps: appRows.map((app) => {
+				const appPaid = toPaid(revenue.filter((row) => row.appId === app.id));
+				return {
+					id: app.publicId,
+					name: app.name,
+					icon: app.icon,
+					stats: app.isTest
+						? null
+						: {
+								users: usersByApp.get(app.id) ?? 0,
+								licenses: licensesByApp.get(app.id) ?? 0,
+								revenue: appPaid.revenueByCurrency["usd"] ?? 0,
+								...appPaid,
+							},
+				};
+			}),
 			members,
 			stats: {
 				totalApps: appRows.filter((app) => !app.isTest).length,
 				totalUsers: projectUsers?.count ?? 0,
 				totalLicenses: licenseTotals.reduce((sum, row) => sum + row.count, 0),
 				activeLicenses: licenseTotals.reduce((sum, row) => sum + row.active, 0),
-				totalRevenue: revenue.reduce((sum, row) => sum + row.cents, 0) / 100,
+				totalRevenue: paid.revenueByCurrency["usd"] ?? 0,
+				...paid,
 			},
 		});
 	} catch (error) {

@@ -4,19 +4,9 @@
  */
 
 import { pingpong } from "@nube-auth/auth/pingpong";
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Heading,
-	Text,
-} from "@nube-auth/components";
+import { Alert, Button, Card, CardBody, Heading, Text } from "@nube-auth/components";
 import { useEffect, useState } from "react";
+import { PageTitle } from "../components/Page";
 import { Select } from "../components/Select";
 import config from "../config";
 import { useAppPlans, useAppUsers, useProjectApps, useProjects } from "../hooks/api";
@@ -231,13 +221,7 @@ export default function PaymentTestingPlayground() {
 	return (
 		<div className="max-w-7xl space-y-6">
 			{/* Header */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Playground</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+			<PageTitle>Playground</PageTitle>
 			<div>
 				<Text className="text-muted">
 					Test payment flows against your existing projects, apps, users, and plans

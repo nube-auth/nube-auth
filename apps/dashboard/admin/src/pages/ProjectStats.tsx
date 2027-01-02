@@ -1,120 +1,63 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Card,
-	CardBody,
-	Heading,
-	Spinner,
-	Text,
-} from "@nube-auth/components";
-import { Link, useParams } from "react-router-dom";
-import { useProject, useProjectStats } from "../hooks/api";
+import { useParams } from "react-router-dom";
+import { Shares, WeekChart } from "../components/Charts";
+import { LoadFailed, PageHeader, Panel } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { useProjectApps, useProjectAppsStats, useProjectStats } from "../hooks/api";
+import { revenueAmounts, testNote } from "../lib/revenue";
 
 export function ProjectStatsPage() {
-	const { projectId } = useParams<{ projectId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: stats, isLoading: statsLoading } = useProjectStats(projectId || "");
+	const { projectId = "" } = useParams<{ projectId: string }>();
+	const { data: stats, isPending, refetch, dataUpdatedAt } = useProjectStats(projectId);
+	const { data: apps } = useProjectApps(projectId);
+	const { data: appsStats } = useProjectAppsStats(projectId);
 
-	if (projectLoading || statsLoading) {
-		return (
-			<div className="flex justify-center items-center py-12">
-				<Spinner />
-			</div>
-		);
-	}
-
-	if (!project) {
-		return <Alert variant="danger">Project not found</Alert>;
-	}
+	const usersByApp = (apps ?? [])
+		.flatMap((app) => {
+			const users = appsStats?.stats[app.id]?.users;
+			return users === undefined ? [] : [{ key: app.id, name: app.name, count: users }];
+		})
+		.sort((a, b) => b.count - a.count);
 
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Statistics</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
-
-			{/* Page Header */}
-			<Text className="text-muted">View detailed analytics and insights for {project.name}</Text>
-
-			<div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-5">
-				<Card>
-					<CardBody>
-						<Text className="text-13px text-muted mb-2 font-semibold uppercase tracking-wider">
-							Total Apps
-						</Text>
-						<Text className="text-32px font-bold text-text-primary">{stats?.totalApps || 0}</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<Text className="text-13px text-muted mb-2 font-semibold uppercase tracking-wider">
-							Total Users
-						</Text>
-						<Text className="text-32px font-bold text-text-primary">{stats?.totalUsers || 0}</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<Text className="text-13px text-muted mb-2 font-semibold uppercase tracking-wider">
-							Active Licenses
-						</Text>
-						<Text className="text-32px font-bold text-text-primary">{stats?.activeLicenses || 0}</Text>
-					</CardBody>
-				</Card>
-
-				<Card>
-					<CardBody>
-						<Text className="text-13px text-muted mb-2 font-semibold uppercase tracking-wider">
-							Total Revenue
-						</Text>
-						<Text className="text-32px font-bold text-text-primary">
-							${(stats?.totalRevenue ?? 0).toFixed(2)}
-						</Text>
-						{stats?.revenueByCurrency &&
-							Object.keys(stats.revenueByCurrency).filter((c) => c !== "usd").length > 0 && (
-								<Text className="text-11px text-muted mt-1">
-									+
-									{Object.entries(stats.revenueByCurrency)
-										.filter(([c]) => c !== "usd")
-										.map(([c, v]) => `${c.toUpperCase()} ${(v as number).toFixed(2)}`)
-										.join(", ")}
-								</Text>
-							)}
-					</CardBody>
-				</Card>
-			</div>
-
-			{/* Coming Soon Section */}
-			<Card>
-				<CardBody className="p-12 text-center">
-					<div className="text-48px mb-4">📊</div>
-					<Heading level={2} size="lg" className="mb-2">
-						Advanced Analytics Coming Soon
-					</Heading>
-					<Text className="text-muted max-w-[480px] mx-auto">
-						We're working on detailed charts, user growth trends, retention analytics, and more. Stay tuned
-						for updates!
-					</Text>
-				</CardBody>
-			</Card>
-		</div>
+		<>
+			<PageHeader title="Statistics">How this project grows, in all its apps together.</PageHeader>
+			{isPending ? (
+				<PageLoader />
+			) : !stats ? (
+				<LoadFailed onRetry={refetch}>The statistics did not load.</LoadFailed>
+			) : (
+				<div className="grid items-start gap-4 xl:grid-cols-2">
+					<Panel title="New users per week" className="xl:col-span-2">
+						<WeekChart weeks={stats.newUsersByWeek} until={dataUpdatedAt} />
+					</Panel>
+					<Panel title="Licenses in use, by plan">
+						<Shares
+							rows={stats.licensesInUseByPlan.map((row) => ({
+								key: `${row.app} ${row.plan}`,
+								name: row.plan,
+								detail: row.app,
+								count: row.count,
+							}))}
+							empty="Nobody has a license yet."
+						/>
+					</Panel>
+					<Panel title="Users, by app">
+						<Shares rows={usersByApp} empty="Nobody has signed in yet." />
+					</Panel>
+					<Panel title="Paid so far" className="xl:col-span-2">
+						<ul className="flex flex-wrap gap-x-10 gap-y-2 py-2 text-2xl font-semibold tracking-tight tabular-nums">
+							{revenueAmounts(stats.revenueByCurrency).map((amount) => (
+								<li key={amount}>{amount}</li>
+							))}
+						</ul>
+						<p className="text-sm text-muted">
+							{["Purchases and renewals, before refunds.", testNote(stats.testRevenueByCurrency)]
+								.filter(Boolean)
+								.join(" ")}
+						</p>
+					</Panel>
+				</div>
+			)}
+		</>
 	);
 }

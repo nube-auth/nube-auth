@@ -40,8 +40,11 @@ import {
 	Logout03Icon,
 	Menu01Icon,
 	Moon02Icon,
+	MoreHorizontalIcon,
 	NotificationIcon,
+	PackageIcon,
 	Refresh01Icon,
+	RepeatIcon,
 	ReturnRequestIcon,
 	RotateClockwiseIcon,
 	Search01Icon,
@@ -50,16 +53,19 @@ import {
 	Settings02Icon,
 	ShieldIcon,
 	ShieldKeyIcon,
+	SidebarLeftIcon,
 	SmartPhone01Icon,
 	Sun03Icon,
 	TestTubeIcon,
 	Tick02Icon,
 	TicketIcon,
+	UnfoldMoreIcon,
 	UserAdd01Icon,
 	UserGroupIcon,
 	UserIcon,
 	UserMultiple02Icon,
 	UserWarningIcon,
+	WebhookIcon,
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import { HugeiconsIcon, type HugeiconsIconProps } from "@hugeicons/react";
@@ -243,6 +249,12 @@ export const IconType = {
 	Star: "Star" as const,
 	Bell: "Bell" as const,
 	Help: "Help" as const,
+	More: "More" as const,
+	Package: "Package" as const,
+	Repeat: "Repeat" as const,
+	Sidebar: "Sidebar" as const,
+	Unfold: "Unfold" as const,
+	Webhook: "Webhook" as const,
 } as const;
 
 // Type-safe icon name type
@@ -327,6 +339,12 @@ const ICON_REGISTRY: Record<string, IconSvgElement | keyof typeof BRAND_LOGOS> =
 	Star: AlertCircleIcon,
 	Bell: NotificationIcon,
 	Help: InformationCircleIcon,
+	More: MoreHorizontalIcon,
+	Package: PackageIcon,
+	Repeat: RepeatIcon,
+	Sidebar: SidebarLeftIcon,
+	Unfold: UnfoldMoreIcon,
+	Webhook: WebhookIcon,
 };
 
 export type IconProps = Omit<HugeiconsIconProps, "icon"> & {

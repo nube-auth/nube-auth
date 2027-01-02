@@ -34,7 +34,13 @@ function extractHostname(url: string): string | null {
 	}
 }
 
-function hostMatchesPattern(hostname: string, pattern: string): boolean {
+function hostMatchesPattern(hostname: string, saved: string): boolean {
+	// People also save "https://example.com/" or "localhost:3000". Only the host name counts.
+	const pattern = saved
+		.trim()
+		.toLowerCase()
+		.replace(/^[a-z-]+:\/\//, "")
+		.replace(/[:/].*$/, "");
 	if (pattern === "*") return true;
 	if (pattern === hostname) return true;
 	// Wildcard subdomain: *.example.com matches sub.example.com and example.com

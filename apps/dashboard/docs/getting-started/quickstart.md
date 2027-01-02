@@ -10,7 +10,7 @@ This signs a user in from a page in the browser. For a website with a server, a 
 
 1. Sign in at [manage.nubeauth.com](https://manage.nubeauth.com) and create a project.
 2. Add an app. Under **Redirect URIs**, enter the address of your callback page, such as `http://localhost:3000/auth/callback`.
-3. In **App Settings → Authentication**, add your site to **CORS Origins**, such as `http://localhost:3000`.
+3. In **App settings → Sign-in**, add your site to **CORS origins**, such as `http://localhost:3000`.
 4. Copy the **App ID**. It starts with `APP0` and is safe to use in the browser.
 
 ## 2. Install the SDK

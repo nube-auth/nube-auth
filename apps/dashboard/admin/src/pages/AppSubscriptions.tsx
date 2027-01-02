@@ -1,13 +1,6 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
-	Card,
-	CardBody,
-	Chip,
 	DataTable,
 	DataTableRow,
 	Dialog,
@@ -17,332 +10,259 @@ import {
 	DialogPopup,
 	DialogTitle,
 	EmptyState,
-	Heading,
+	Field,
+	formatDate,
+	formatPrice,
 	Icon,
-	IconBox,
 	IconType,
 	Input,
 	Label,
-	Spinner,
+	MenuItem,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-
+import { type FormEvent, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { Pager, Person, SearchField, StatusChip } from "../components/List";
+import { LoadFailed, PageHeader, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
+import { RowMenu } from "../components/RowMenu";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
-import { useApp, useProject, useV2SubscriptionAction, useV2Subscriptions, type V2Subscription } from "../hooks/api";
+import { useV2SubscriptionAction, useV2Subscriptions, type V2Subscription } from "../hooks/api";
+import { providerLabel } from "../lib/providers";
+
+const PAGE = 50;
+const RUNNING = ["active", "trialing", "past_due", "paused"];
+
+/** Canceled, but paid until the end of the period. */
+const isEnding = (sub: V2Subscription) =>
+	sub.cancelAtPeriodEnd && !!sub.billingPeriodEnd && new Date(sub.billingPeriodEnd).getTime() > Date.now();
 
 export function AppSubscriptionsPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
+	const { appId = "" } = useParams<{ appId: string }>();
+	const { data, isPending, refetch } = useV2Subscriptions(appId);
+	const [params, setParams] = useSearchParams();
+	const status = params.get("status") ?? "";
+	const [search, setSearch] = useState("");
+	const [offset, setOffset] = useState(0);
+	const [acting, setActing] = useState<{ sub: V2Subscription; action: "cancel" | "resume" } | null>(null);
+
+	const all = data?.subscriptions ?? [];
+	const count = (name: string) => all.filter((sub) => sub.status === name).length;
+	const text = search.trim().toLowerCase();
+	const found = all.filter(
+		(sub) =>
+			`${sub.userName ?? ""} ${sub.userEmail ?? ""}`.toLowerCase().includes(text) &&
+			(!status || (status === "ending" ? isEnding(sub) : sub.status === status)),
+	);
+
+	return (
+		<>
+			<PageHeader title="Subscriptions">Plans that people pay for every month or year.</PageHeader>
+
+			{isPending ? (
+				<PageLoader />
+			) : !data ? (
+				<LoadFailed onRetry={refetch}>The subscriptions did not load.</LoadFailed>
+			) : all.length === 0 ? (
+				<DataTable
+					isEmpty
+					emptyState={
+						<EmptyState
+							icon={IconType.Repeat}
+							title="No subscriptions yet"
+							description="They show up here when someone buys a plan with a monthly or yearly price."
+						/>
+					}
+				/>
+			) : (
+				<>
+					<dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+						<StatCard label="Active" value={count("active")} />
+						<StatCard label="On trial" value={count("trialing")} />
+						<StatCard label="Past due" value={count("past_due")} detail="The last payment failed" />
+						<StatCard
+							label="Ending"
+							value={all.filter(isEnding).length}
+							detail="Canceled, still paid for"
+						/>
+					</dl>
+					<div className="flex flex-wrap gap-2">
+						<SearchField
+							value={search}
+							onChange={(value) => {
+								setSearch(value);
+								setOffset(0);
+							}}
+							label="Name or email"
+						/>
+						<Select
+							label="Status"
+							value={status}
+							onChange={(value) => {
+								setParams(value ? { status: value } : {}, { replace: true });
+								setOffset(0);
+							}}
+							className="w-44"
+							options={[
+								{ value: "", label: "Any status" },
+								{ value: "active", label: "Active" },
+								{ value: "trialing", label: "On trial" },
+								{ value: "past_due", label: "Past due" },
+								{ value: "unpaid", label: "Unpaid" },
+								{ value: "ending", label: "Ending" },
+								{ value: "canceled", label: "Canceled" },
+								{ value: "ended", label: "Ended" },
+							]}
+						/>
+					</div>
+					<DataTable
+						isEmpty={found.length === 0}
+						emptyState={<p className="py-8 text-center text-muted">No subscription matches.</p>}
+					>
+						<TableHeader>
+							<tr>
+								<TableHead>Customer</TableHead>
+								<TableHead className="max-sm:hidden">Plan</TableHead>
+								<TableHead className="max-md:hidden">Price</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className="max-lg:hidden">Next</TableHead>
+								<TableHead>
+									<span className="sr-only">Actions</span>
+								</TableHead>
+							</tr>
+						</TableHeader>
+						<TableBody>
+							{found.slice(offset, offset + PAGE).map((sub) => {
+								const ending = isEnding(sub);
+								const canEnd = RUNNING.includes(sub.status) || ending;
+								const who = sub.userName || sub.userEmail || "this customer";
+								return (
+									<DataTableRow key={sub.subscriptionId}>
+										<TableCell className="w-full max-w-0">
+											<Person name={sub.userName} email={sub.userEmail} />
+										</TableCell>
+										<TableCell className="whitespace-nowrap max-sm:hidden">
+											{sub.plan?.name ?? "Unknown plan"}
+										</TableCell>
+										<TableCell className="whitespace-nowrap tabular-nums max-md:hidden">
+											{sub.amountCents !== null && sub.currency
+												? formatPrice(sub.amountCents, sub.currency, sub.billingInterval)
+												: "–"}
+										</TableCell>
+										<TableCell>
+											<StatusChip
+												status={ending ? "paused" : sub.status}
+												label={ending ? "Ending" : undefined}
+											/>
+										</TableCell>
+										<TableCell className="whitespace-nowrap text-muted max-lg:hidden">
+											{!sub.billingPeriodEnd || !canEnd
+												? "–"
+												: `${ending ? "Ends" : sub.status === "trialing" ? "Trial ends" : "Renews"} ${formatDate(sub.billingPeriodEnd)}`}
+										</TableCell>
+										<TableCell className="text-right">
+											{canEnd && (
+												<RowMenu label={`Actions for ${who}`}>
+													{ending && (
+														<MenuItem onClick={() => setActing({ sub, action: "resume" })}>
+															<Icon icon={IconType.Repeat} />
+															Keep it running
+														</MenuItem>
+													)}
+													<MenuItem onClick={() => setActing({ sub, action: "cancel" })}>
+														<Icon icon={IconType.Cancel} />
+														End now
+													</MenuItem>
+												</RowMenu>
+											)}
+										</TableCell>
+									</DataTableRow>
+								);
+							})}
+						</TableBody>
+					</DataTable>
+					<Pager offset={offset} limit={PAGE} total={found.length} onChange={setOffset} />
+				</>
+			)}
+
+			{acting && <ActionDialog appId={appId} {...acting} onClose={() => setActing(null)} />}
+		</>
+	);
+}
+
+function ActionDialog({
+	appId,
+	sub,
+	action,
+	onClose,
+}: {
+	appId: string;
+	sub: V2Subscription;
+	action: "cancel" | "resume";
+	onClose: () => void;
+}) {
 	const { showToast } = useToast();
+	const { mutate, isPending, error } = useV2SubscriptionAction(appId);
+	const [note, setNote] = useState("");
+	const who = sub.userName || sub.userEmail || "this customer";
+	const ends = action === "cancel";
 
-	const [statusFilter, setStatusFilter] = useState<string>("");
-	const { data, isLoading } = useV2Subscriptions(appId || "", {
-		status: statusFilter || undefined,
-	});
-	const subscriptionAction = useV2SubscriptionAction(appId || "");
-
-	const [actionModal, setActionModal] = useState<{ sub: V2Subscription; action: string } | null>(null);
-	const [reason, setReason] = useState("");
-	const [acting, setActing] = useState(false);
-
-	const subscriptions = data?.subscriptions ?? [];
-
-	if (projectLoading || appLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project || !app) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<span>Project or App not found</span>
-			</Alert>
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		mutate(
+			{ subId: sub.subscriptionId, action, note: note.trim() || undefined },
+			{
+				onSuccess: () => {
+					showToast(ends ? "Subscription ended" : "Subscription keeps running", "success");
+					onClose();
+				},
+			},
 		);
-	}
-
-	const statusCounts: Record<string, number> = {};
-	for (const sub of subscriptions) {
-		statusCounts[sub.status] = (statusCounts[sub.status] || 0) + 1;
-	}
-
-	const handleAction = async () => {
-		if (!actionModal) return;
-		setActing(true);
-		try {
-			await subscriptionAction.mutateAsync({
-				subId: actionModal.sub.subscriptionId,
-				action: actionModal.action,
-				note: reason || undefined,
-			});
-			showToast(`Subscription ${actionModal.action}ed`, "success");
-			setActionModal(null);
-			setReason("");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Action failed", "error");
-		} finally {
-			setActing(false);
-		}
-	};
-
-	const getStatusChipVariant = (status: string) => {
-		switch (status) {
-			case "active":
-				return "success";
-			case "canceled":
-				return "danger";
-			case "past_due":
-				return "warning";
-			case "trialing":
-				return "info";
-			case "paused":
-				return "default";
-			default:
-				return "default";
-		}
-	};
-
-	const getAvailableActions = (sub: V2Subscription) => {
-		const actions: { action: string; label: string; variant: "outline" | "danger" }[] = [];
-		if (sub.status === "canceled" && sub.cancelAtPeriodEnd) {
-			actions.push({ action: "resume", label: "Resume", variant: "outline" });
-		}
-		if (["active", "trialing", "past_due", "paused"].includes(sub.status) || sub.cancelAtPeriodEnd) {
-			actions.push({ action: "cancel", label: "End now", variant: "danger" });
-		}
-		return actions;
 	};
 
 	return (
-		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Subscriptions</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
-
-			<Text className="text-muted">Manage recurring subscriptions for {app.name}</Text>
-
-			{/* Summary */}
-			{Object.keys(statusCounts).length > 0 && (
-				<div className="grid grid-cols-4 gap-4">
-					{Object.entries(statusCounts).map(([status, count]) => (
-						<Card key={status}>
-							<CardBody className="flex items-center gap-3">
-								<IconBox
-									variant={
-										status === "active"
-											? "success-subtle"
-											: status === "canceled"
-												? "danger-subtle"
-												: "secondary-subtle"
-									}
-									size="md"
-								>
-									<Icon
-										icon={
-											status === "active"
-												? IconType.Check
-												: status === "canceled"
-													? IconType.Cancel
-													: IconType.Clock
-										}
-										size={18}
-									/>
-								</IconBox>
-								<div>
-									<Text className="text-muted text-xs capitalize">{status.replace("_", " ")}</Text>
-									<Heading level={4} size="sm">
-										{count}
-									</Heading>
-								</div>
-							</CardBody>
-						</Card>
-					))}
-				</div>
-			)}
-
-			{/* Filter */}
-			<div className="flex items-center gap-3">
-				<Select
-					value={statusFilter}
-					onChange={setStatusFilter}
-					options={[
-						{ value: "", label: "All statuses" },
-						{ value: "active", label: "Active" },
-						{ value: "trialing", label: "Trialing" },
-						{ value: "past_due", label: "Past Due" },
-						{ value: "paused", label: "Paused" },
-						{ value: "canceled", label: "Canceled" },
-					]}
-				/>
-				<div className="flex-1" />
-				<Text className="text-muted text-sm">
-					{subscriptions.length} subscription{subscriptions.length !== 1 ? "s" : ""}
-				</Text>
-			</div>
-
-			{/* Table */}
-			{isLoading ? (
-				<div className="flex justify-center py-12">
-					<Spinner />
-				</div>
-			) : subscriptions.length === 0 ? (
-				<EmptyState
-					icon={IconType.DollarCircle}
-					title="No subscriptions"
-					description="No subscriptions match the current filters"
-				/>
-			) : (
-				<DataTable>
-					<TableHeader>
-						<tr>
-							<TableHead>User</TableHead>
-							<TableHead>Plan</TableHead>
-							<TableHead>Price</TableHead>
-							<TableHead>Status</TableHead>
-							<TableHead>Current Period</TableHead>
-							<TableHead>Actions</TableHead>
-						</tr>
-					</TableHeader>
-					<TableBody>
-						{subscriptions.map((sub) => (
-							<DataTableRow key={sub.subscriptionId}>
-								<TableCell>
-									<div>
-										<Text className="text-sm font-medium">
-											{sub.userName || sub.userEmail || "—"}
-										</Text>
-										{sub.userEmail && sub.userName && (
-											<Text className="text-xs text-muted">{sub.userEmail}</Text>
-										)}
-									</div>
-								</TableCell>
-								<TableCell>
-									<Text className="text-sm">{sub.plan?.name || "—"}</Text>
-								</TableCell>
-								<TableCell>
-									{sub.price ? (
-										<Text className="text-sm">
-											${(sub.price.amountCents / 100).toFixed(2)}/{sub.price.interval || "once"}
-										</Text>
-									) : (
-										<Text className="text-sm text-muted">—</Text>
-									)}
-								</TableCell>
-								<TableCell>
-									<Chip variant={getStatusChipVariant(sub.status)} size="sm">
-										{sub.status.replace("_", " ")}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									<div>
-										<Text className="text-xs text-muted">
-											{sub.billingPeriodStart
-												? new Date(sub.billingPeriodStart).toLocaleDateString()
-												: "—"}
-										</Text>
-										{sub.billingPeriodEnd && (
-											<Text className="text-xs text-muted">
-												→ {new Date(sub.billingPeriodEnd).toLocaleDateString()}
-											</Text>
-										)}
-									</div>
-								</TableCell>
-								<TableCell>
-									<div className="flex gap-1">
-										{getAvailableActions(sub).map((act) => (
-											<Button
-												key={act.action}
-												size="sm"
-												variant={act.variant}
-												onClick={() => setActionModal({ sub, action: act.action })}
-											>
-												{act.label}
-											</Button>
-										))}
-									</div>
-								</TableCell>
-							</DataTableRow>
-						))}
-					</TableBody>
-				</DataTable>
-			)}
-
-			{/* Action Confirmation Modal */}
-			<Dialog
-				open={!!actionModal}
-				onOpenChange={() => {
-					setActionModal(null);
-					setReason("");
-				}}
-			>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle className="capitalize">{actionModal?.action} Subscription</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<Text>
-							Are you sure you want to {actionModal?.action} the subscription for{" "}
-							<strong>
-								{actionModal?.sub.userName ||
-									actionModal?.sub.userEmail ||
-									actionModal?.sub.subscriptionId}
-							</strong>
-							?
-						</Text>
-						<div>
-							<Label className="block text-sm font-medium mb-1">Reason (optional)</Label>
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup>
+				<DialogHeader>
+					<DialogTitle>{ends ? "End this subscription now?" : "Keep this subscription running?"}</DialogTitle>
+				</DialogHeader>
+				<form onSubmit={submit}>
+					<DialogBody className="space-y-5">
+						<p>
+							{ends
+								? `${who} loses the paid plan at once, and ${providerLabel(sub.provider)} stops charging them. Nothing is refunded.`
+								: `${who} canceled, but the paid time is not over. It will renew${sub.billingPeriodEnd ? ` on ${formatDate(sub.billingPeriodEnd)}` : ""} and ${providerLabel(sub.provider)} charges them again.`}
+						</p>
+						<Field>
+							<Label htmlFor="subscription-note">
+								Reason <span className="text-muted">(optional)</span>
+							</Label>
 							<Input
-								value={reason}
-								onChange={(e) => setReason(e.target.value)}
-								placeholder="Enter reason..."
+								id="subscription-note"
+								value={note}
+								onChange={(event) => setNote(event.target.value)}
 							/>
-						</div>
+						</Field>
+						{error && (
+							<Alert variant="danger" role="alert">
+								{error.message}
+							</Alert>
+						)}
 					</DialogBody>
 					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => {
-								setActionModal(null);
-								setReason("");
-							}}
-						>
-							Cancel
+						<Button type="button" variant="outline" onClick={onClose}>
+							Go back
 						</Button>
-						<Button
-							variant={actionModal?.action === "cancel" ? "danger" : "primary"}
-							onClick={handleAction}
-							disabled={acting}
-						>
-							{acting ? <Spinner /> : `Confirm ${actionModal?.action}`}
+						<Button type="submit" variant={ends ? "danger" : "primary"} disabled={isPending}>
+							{isPending ? "Saving…" : ends ? "End now" : "Keep it running"}
 						</Button>
 					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
-		</div>
+				</form>
+			</DialogPopup>
+		</Dialog>
 	);
 }

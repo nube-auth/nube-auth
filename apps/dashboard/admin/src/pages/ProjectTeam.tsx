@@ -1,389 +1,256 @@
 import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
+	Avatar,
+	AvatarFallback,
 	Button,
 	Chip,
 	DataTable,
 	DataTableRow,
-	Dialog,
-	DialogBody,
-	DialogFooter,
-	DialogHeader,
-	DialogPopup,
-	DialogTitle,
-	EmptyState,
-	Heading,
+	formatDate,
 	Icon,
 	IconType,
-	Spinner,
+	initialsOf,
+	MenuItem,
+	MenuSeparator,
 	TableBody,
 	TableCell,
 	TableHead,
 	TableHeader,
-	Text,
 } from "@nube-auth/components";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { InviteTeamMemberModal } from "../components/InviteTeamMemberModal";
-import { Select } from "../components/Select";
+import { LoadFailed, PageHeader } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { RowMenu } from "../components/RowMenu";
 import { useToast } from "../components/Toast";
 import {
 	useCancelInvitation,
 	useMe,
-	useProject,
 	useProjectInvitations,
 	useProjectMembers,
+	useProjectRole,
 	useRemoveTeamMember,
 	useUpdateTeamMember,
 } from "../hooks/api";
 
 export function ProjectTeamPage() {
-	const { projectId } = useParams<{ projectId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: members, isLoading: membersLoading } = useProjectMembers(projectId || "");
-	const { data: invitationsData, isLoading: invitationsLoading } = useProjectInvitations(projectId || "");
-	const updateMemberMutation = useUpdateTeamMember(projectId || "");
-	const removeMemberMutation = useRemoveTeamMember(projectId || "");
-	const cancelInvitationMutation = useCancelInvitation(projectId || "");
-
-	// Get current user info using shared hook
-	const { data: currentUser } = useMe();
-
-	// Find current user's role in this project
-	const currentUserMember = members?.find((m) => m.userId === currentUser?.id);
-	const currentUserRole = currentUserMember?.role;
-	const canManageMembers = currentUserRole === "owner" || currentUserRole === "admin";
-
-	const [showInviteModal, setShowInviteModal] = useState(false);
-	const [editingMember, setEditingMember] = useState<{ id: string; currentRole: string } | null>(null);
-	const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string; email: string } | null>(null);
-	const [invitationToCancel, setInvitationToCancel] = useState<{ id: string; email: string } | null>(null);
+	const { projectId = "" } = useParams<{ projectId: string }>();
+	const { data: members, isPending, refetch } = useProjectMembers(projectId);
+	const invitations = useProjectInvitations(projectId);
+	const updateMember = useUpdateTeamMember(projectId);
+	const removeMember = useRemoveTeamMember(projectId);
+	const cancelInvitation = useCancelInvitation(projectId);
+	const { data: me } = useMe();
 	const { showToast } = useToast();
 
-	const invitations = invitationsData?.invitations || [];
+	// The API lets owners and admins invite and remove, and only the owner change a role.
+	const role = useProjectRole(projectId);
+	const canManage = role === "owner" || role === "admin";
 
-	if (projectLoading || membersLoading || invitationsLoading) {
-		return (
-			<div className="flex items-center justify-center min-h-[50vh]">
-				<Spinner />
-			</div>
-		);
-	}
+	const [inviting, setInviting] = useState(false);
+	const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+	const [canceling, setCanceling] = useState<{ id: string; email: string } | null>(null);
 
-	if (!project) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<span>Project not found</span>
-			</Alert>
-		);
-	}
+	const failed = (error: unknown) => showToast(error instanceof Error ? error.message : "That did not work", "error");
+	const pendingInvitations = invitations.data?.invitations ?? [];
 
 	return (
-		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Team</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
-
-			{/* Page Header */}
-			<div className="flex justify-between items-center">
-				<Text className="text-muted">Manage team members and their roles for {project.name}</Text>
-				{canManageMembers && (
-					<Button onClick={() => setShowInviteModal(true)}>
-						<Icon icon={IconType.UserMultiple} size={16} />
-						Invite Member
-					</Button>
-				)}
-			</div>
-
-			{/* Team Members Table */}
-			<DataTable
-				isEmpty={!members || members.length === 0}
-				emptyState={
-					<EmptyState
-						icon={IconType.UserMultiple}
-						title="No team members yet"
-						description="Invite team members to collaborate on this project"
-					>
-						<Button onClick={() => setShowInviteModal(true)} className="mt-4">
-							<Icon icon={IconType.UserMultiple} size={16} />
-							Invite First Member
+		<>
+			<PageHeader
+				title="Team"
+				actions={
+					canManage && (
+						<Button onClick={() => setInviting(true)}>
+							<Icon icon={IconType.UserAdd} size={16} />
+							Invite someone
 						</Button>
-					</EmptyState>
+					)
 				}
 			>
-				<TableHeader>
-					<tr>
-						<TableHead>Member</TableHead>
-						<TableHead>Role</TableHead>
-						<TableHead>Joined</TableHead>
-						<TableHead align="right">Actions</TableHead>
-					</tr>
-				</TableHeader>
-				<TableBody>
-					{(members || []).map((member) => (
-						<DataTableRow key={member.id}>
-							<TableCell>
-								<div className="flex items-center gap-3">
-									<div className="w-10 h-10 rounded-full bg-primary/20 ring-1 ring-primary/40 shadow-sm flex items-center justify-center text-sm font-semibold text-primary uppercase">
-										{member.name?.charAt(0) || "U"}
-									</div>
-									<div>
-										<div className="text-sm font-medium text-text-primary">
-											{member.name || "Unknown User"}
+				People who can open this project.
+			</PageHeader>
+
+			{isPending ? (
+				<PageLoader />
+			) : !members ? (
+				<LoadFailed onRetry={refetch}>The team did not load.</LoadFailed>
+			) : (
+				<DataTable>
+					<TableHeader>
+						<tr>
+							<TableHead>Name</TableHead>
+							<TableHead>Role</TableHead>
+							<TableHead className="max-sm:hidden">Joined</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
+						</tr>
+					</TableHeader>
+					<TableBody>
+						{members.map((member) => {
+							const name = member.name || member.email || "No name";
+							return (
+								<DataTableRow key={member.id}>
+									<TableCell className="max-w-0 w-full">
+										<div className="flex items-center gap-3">
+											<Avatar size="sm" className="shrink-0">
+												<AvatarFallback>{initialsOf(name)}</AvatarFallback>
+											</Avatar>
+											<div className="min-w-0">
+												<div className="truncate font-medium">
+													{name}
+													{member.userId === me?.id && (
+														<span className="text-muted"> (you)</span>
+													)}
+												</div>
+												<div className="truncate text-sm text-muted">{member.email}</div>
+											</div>
 										</div>
-										<div className="text-xs text-muted">{member.email}</div>
-									</div>
-								</div>
-							</TableCell>
-							<TableCell>
-								<Chip
-									variant={member.role === "owner" ? "primary" : "info"}
-									size="sm"
-									className="capitalize"
-								>
-									{member.role}
-								</Chip>
-							</TableCell>
-							<TableCell>{new Date(member.createdAt).toLocaleDateString()}</TableCell>
-							<TableCell align="right">
-								<div className="flex gap-2 justify-end">
-									{member.role === "owner" && (
-										<span className="text-xs text-muted italic">Project Owner</span>
-									)}
-									{member.role !== "owner" && canManageMembers && (
-										<>
-											<Button
-												size="sm"
-												variant="secondary"
-												onClick={() =>
-													setEditingMember({
-														id: member.id,
-														currentRole: member.role,
-													})
-												}
-												disabled={
-													updateMemberMutation.isPending || removeMemberMutation.isPending
-												}
-											>
-												Edit Role
-											</Button>
-											<Button
-												size="sm"
-												variant="danger"
-												onClick={() =>
-													setMemberToRemove({
-														id: member.id,
-														name: member.name || "",
-														email: member.email || "",
-													})
-												}
-												disabled={
-													updateMemberMutation.isPending || removeMemberMutation.isPending
-												}
-											>
-												Remove
-											</Button>
-										</>
-									)}
-									{member.role !== "owner" && !canManageMembers && (
-										<span className="text-xs text-muted italic">
-											{member.userId === currentUser?.id ? "You" : "Team Member"}
-										</span>
-									)}
-								</div>
-							</TableCell>
-						</DataTableRow>
-					))}
-				</TableBody>
-			</DataTable>
-			{/* Pending Invitations */}
-			{invitations.length > 0 && (
-				<div className="mt-8">
-					<Heading level={2} size="lg" className="mb-4">
-						Pending Invitations ({invitations.length})
-					</Heading>
+									</TableCell>
+									<TableCell>
+										<Chip size="sm" variant="outline" className="capitalize">
+											{member.role}
+										</Chip>
+									</TableCell>
+									<TableCell className="whitespace-nowrap text-muted max-sm:hidden">
+										{formatDate(member.createdAt)}
+									</TableCell>
+									<TableCell className="text-right">
+										{canManage && member.role !== "owner" && (
+											<RowMenu label={`Actions for ${name}`}>
+												{role === "owner" && (
+													<>
+														<MenuItem
+															disabled={updateMember.isPending}
+															onClick={() => {
+																const next =
+																	member.role === "admin" ? "member" : "admin";
+																updateMember.mutate(
+																	{ memberId: member.id, role: next },
+																	{
+																		onSuccess: () =>
+																			showToast(
+																				`${name} is now ${next === "admin" ? "an admin" : "a member"}`,
+																				"success",
+																			),
+																		onError: failed,
+																	},
+																);
+															}}
+														>
+															<Icon icon={IconType.Shield} />
+															{member.role === "admin"
+																? "Make a member"
+																: "Make an admin"}
+														</MenuItem>
+														<MenuSeparator />
+													</>
+												)}
+												<MenuItem onClick={() => setRemoving({ id: member.id, name })}>
+													<Icon icon={IconType.Delete} />
+													Remove from project
+												</MenuItem>
+											</RowMenu>
+										)}
+									</TableCell>
+								</DataTableRow>
+							);
+						})}
+					</TableBody>
+				</DataTable>
+			)}
+
+			{invitations.isError && (
+				<LoadFailed onRetry={invitations.refetch}>The open invitations did not load.</LoadFailed>
+			)}
+			{pendingInvitations.length > 0 && (
+				<section aria-labelledby="invitations" className="flex flex-col gap-3">
+					<h2 id="invitations" className="text-lg font-semibold">
+						Open invitations
+					</h2>
 					<DataTable>
 						<TableHeader>
 							<tr>
 								<TableHead>Email</TableHead>
-								<TableHead>Role</TableHead>
-								<TableHead>Invited</TableHead>
-								<TableHead>Expires</TableHead>
-								<TableHead align="right">Actions</TableHead>
+								<TableHead className="max-sm:hidden">Role</TableHead>
+								<TableHead className="max-md:hidden">Sent</TableHead>
+								<TableHead>Ends</TableHead>
+								<TableHead>
+									<span className="sr-only">Actions</span>
+								</TableHead>
 							</tr>
 						</TableHeader>
 						<TableBody>
-							{invitations.map((invitation) => (
+							{pendingInvitations.map((invitation) => (
 								<DataTableRow key={invitation.id}>
-									<TableCell>
-										<div className="flex items-center gap-3">
-											<div className="w-10 h-10 rounded-full bg-primary/15 ring-1 ring-primary/35 border border-dashed border-primary/40 flex items-center justify-center text-lg">
-												📧
-											</div>
-											<div>
-												<div className="text-sm font-medium text-text-primary">
-													{invitation.email}
-												</div>
-												<div className="text-xs text-muted">Pending signup</div>
-											</div>
-										</div>
+									<TableCell className="w-full max-w-0 truncate font-medium">
+										{invitation.email}
 									</TableCell>
-									<TableCell>
-										<Chip variant="warning" size="sm" className="capitalize">
+									<TableCell className="max-sm:hidden">
+										<Chip size="sm" variant="outline" className="capitalize">
 											{invitation.role}
 										</Chip>
 									</TableCell>
-									<TableCell>{new Date(invitation.createdAt).toLocaleDateString()}</TableCell>
-									<TableCell>{new Date(invitation.expiresAt).toLocaleDateString()}</TableCell>
-									<TableCell align="right">
-										<Button
-											size="sm"
-											variant="danger"
-											onClick={() =>
-												setInvitationToCancel({
-													id: invitation.id,
-													email: invitation.email,
-												})
-											}
-											disabled={cancelInvitationMutation.isPending}
-										>
-											Cancel
-										</Button>
+									<TableCell className="whitespace-nowrap text-muted max-md:hidden">
+										{formatDate(invitation.createdAt)}
+									</TableCell>
+									<TableCell className="whitespace-nowrap text-muted">
+										{formatDate(invitation.expiresAt)}
+									</TableCell>
+									<TableCell className="text-right">
+										{canManage && (
+											<RowMenu label={`Actions for ${invitation.email}`}>
+												<MenuItem
+													onClick={() =>
+														setCanceling({ id: invitation.id, email: invitation.email })
+													}
+												>
+													<Icon icon={IconType.Cancel} />
+													Cancel invitation
+												</MenuItem>
+											</RowMenu>
+										)}
 									</TableCell>
 								</DataTableRow>
 							))}
 						</TableBody>
 					</DataTable>
-				</div>
-			)}
-			{/* Invite Modal */}
-			{showInviteModal && (
-				<InviteTeamMemberModal projectId={projectId || ""} onClose={() => setShowInviteModal(false)} />
+				</section>
 			)}
 
-			{/* Edit Role Modal */}
-			{editingMember && (
-				<Dialog open={!!editingMember} onOpenChange={(open: boolean) => !open && setEditingMember(null)}>
-					<DialogPopup>
-						<DialogHeader>
-							<DialogTitle>Edit Member Role</DialogTitle>
-							<Text className="text-muted mt-2">Change the role for this team member.</Text>
-						</DialogHeader>
+			{inviting && <InviteTeamMemberModal projectId={projectId} onClose={() => setInviting(false)} />}
 
-						<DialogBody>
-							<label htmlFor="edit-role" className="block text-sm font-semibold mb-2 text-muted">
-								Role
-							</label>
-							<Select
-								value={editingMember.currentRole}
-								options={[
-									{ value: "admin", label: "Admin" },
-									{ value: "member", label: "Member" },
-								]}
-								onChange={async (newRole) => {
-									if (newRole === editingMember.currentRole) {
-										setEditingMember(null);
-										return;
-									}
-									try {
-										await updateMemberMutation.mutateAsync({
-											memberId: editingMember.id,
-											role: newRole,
-										});
-										showToast("Member role updated successfully", "success");
-										setEditingMember(null);
-									} catch (error: unknown) {
-										if (error && typeof error === "object" && "message" in error) {
-											showToast(
-												`Failed to update role: ${(error as { message: string }).message}`,
-												"error",
-											);
-										} else {
-											showToast("Failed to update role", "error");
-										}
-									}
-								}}
-								className="w-full"
-							/>
-						</DialogBody>
-
-						<DialogFooter>
-							<Button variant="secondary" onClick={() => setEditingMember(null)}>
-								Cancel
-							</Button>
-						</DialogFooter>
-					</DialogPopup>
-				</Dialog>
-			)}
-
-			{/* Remove Member Confirmation Modal with Captcha */}
 			<ConfirmModal
-				isOpen={!!memberToRemove}
-				onClose={() => setMemberToRemove(null)}
+				isOpen={!!removing}
+				onClose={() => setRemoving(null)}
 				onConfirm={async () => {
-					if (!memberToRemove) return;
-					try {
-						await removeMemberMutation.mutateAsync(memberToRemove.id);
-						showToast("Member removed successfully", "success");
-						setMemberToRemove(null);
-					} catch (error: unknown) {
-						if (error && typeof error === "object" && "message" in error) {
-							showToast(`Failed to remove member: ${(error as { message: string }).message}`, "error");
-						} else {
-							showToast("Failed to remove member", "error");
-						}
-					}
+					if (!removing) return;
+					await removeMember
+						.mutateAsync(removing.id)
+						.then(() => showToast(`${removing.name} was removed`, "success"), failed);
 				}}
-				title="Remove Team Member"
-				message={`Are you sure you want to remove ${memberToRemove?.name || memberToRemove?.email} from this project? They will lose access to all project resources.`}
-				confirmText="Remove Member"
+				title="Remove from project"
+				message={`${removing?.name} can no longer open this project or its apps. You can invite them again.`}
+				confirmText="Remove"
 				variant="danger"
-				requireCaptcha={true}
+				requireCaptcha
 			/>
-
-			{/* Cancel Invitation Confirmation Modal */}
 			<ConfirmModal
-				isOpen={!!invitationToCancel}
-				onClose={() => setInvitationToCancel(null)}
+				isOpen={!!canceling}
+				onClose={() => setCanceling(null)}
 				onConfirm={async () => {
-					if (!invitationToCancel) return;
-					try {
-						await cancelInvitationMutation.mutateAsync(invitationToCancel.id);
-						showToast("Invitation cancelled", "success");
-						setInvitationToCancel(null);
-					} catch (error: unknown) {
-						if (error && typeof error === "object" && "message" in error) {
-							showToast(
-								`Failed to cancel invitation: ${(error as { message: string }).message}`,
-								"error",
-							);
-						} else {
-							showToast("Failed to cancel invitation", "error");
-						}
-					}
+					if (!canceling) return;
+					await cancelInvitation
+						.mutateAsync(canceling.id)
+						.then(() => showToast("Invitation canceled", "success"), failed);
 				}}
-				title="Cancel Invitation"
-				message={`Cancel the invitation for ${invitationToCancel?.email}? They will no longer be able to join using this invitation link.`}
-				confirmText="Cancel Invitation"
+				title="Cancel invitation"
+				message={`${canceling?.email} can no longer join with this invitation.`}
+				confirmText="Cancel invitation"
+				cancelText="Keep it"
 				variant="warning"
 			/>
-		</div>
+		</>
 	);
 }

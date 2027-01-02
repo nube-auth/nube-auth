@@ -1,18 +1,28 @@
 import { serializeError } from "@nube-auth/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { providerEventId, RefundError, refundPurchase, requeueWebhook } from "../../billing/index.ts";
+import {
+	providerEventId,
+	RefundError,
+	refundableOf,
+	refundBlocker,
+	refundPurchase,
+	requeueWebhook,
+} from "../../billing/index.ts";
 import {
 	and,
 	appQueries,
 	apps,
+	eq,
 	getDb,
 	inArray,
 	inIds,
 	isNull,
+	payment_provider_configs,
 	paymentProviderConfigQueries,
 	paymentTransactionQueries,
 	projectMemberQueries,
+	projects,
 	purchaseQueries,
 	sql,
 	subscriptions,
@@ -35,28 +45,68 @@ export const billingRouter = new Hono();
 
 type PurchaseRow = NonNullable<Awaited<ReturnType<typeof purchaseQueries.findByPublicId>>>;
 
-function formatPurchase(
-	purchase: PurchaseRow,
-	extras?: {
-		app?: { public_id: string; name: string | null } | null | undefined;
-		user?: { public_id: string; primary_email: string | null } | null | undefined;
-		providerConfig?: { provider: string } | null | undefined;
-	},
-) {
+interface PurchaseDetails {
+	app?: { public_id: string; name: string } | undefined;
+	user?: { public_id: string; primary_email: string | null; name: string | null } | undefined;
+	config?: { provider: string; environment: string } | undefined;
+}
+
+/** The app, customer and payment account of each purchase, by purchase id. */
+async function detailsOf(db: ReturnType<typeof getDb>, rows: PurchaseRow[]): Promise<Map<number, PurchaseDetails>> {
+	const ids = (pick: (row: PurchaseRow) => number | null) => [
+		...new Set(rows.map(pick).filter((id): id is number => id !== null)),
+	];
+	const [appIds, userIds, configIds] = [
+		ids((row) => row.app_id),
+		ids((row) => row.subject_id),
+		ids((row) => row.provider_config_id),
+	];
+	const [appRows, userRows, configRows] = await Promise.all([
+		appIds.length ? db.select().from(apps).where(inIds(apps.id, appIds)) : [],
+		userQueries.findByInternalIds_(db, userIds),
+		configIds.length
+			? db.select().from(payment_provider_configs).where(inIds(payment_provider_configs.id, configIds))
+			: [],
+	]);
+	const appsById = new Map(appRows.map((app) => [app.id, app]));
+	const usersById = new Map(userRows.map((user) => [user.id, user]));
+	const configsById = new Map(configRows.map((config) => [config.id, config]));
+	return new Map(
+		rows.map((row) => [
+			row.id,
+			{
+				app: appsById.get(row.app_id),
+				user: row.subject_id === null ? undefined : usersById.get(row.subject_id),
+				config: row.provider_config_id === null ? undefined : configsById.get(row.provider_config_id),
+			},
+		]),
+	);
+}
+
+function formatPurchase(purchase: PurchaseRow, { app, user, config }: PurchaseDetails = {}) {
 	return {
 		id: purchase.public_id,
-		app_id: extras?.app?.public_id ?? null,
-		user_id: extras?.user?.public_id ?? null,
-		provider: extras?.providerConfig?.provider ?? null,
+		app_id: app?.public_id ?? null,
+		user_id: user?.public_id ?? null,
+		provider: config?.provider ?? null,
+		/** Paid through an account in test mode. */
+		test: config?.environment === "test",
 		provider_purchase_id: purchase.provider_session_id,
 		amount: purchase.amount_cents === null ? null : purchase.amount_cents / 100,
 		currency: purchase.currency,
 		status: purchase.status,
 		created_at: new Date(purchase.created_at).toISOString(),
 		updated_at: new Date(purchase.updated_at).toISOString(),
-		app: extras?.app ? { id: extras.app.public_id, name: extras.app.name } : undefined,
-		user: extras?.user ? { id: extras.user.public_id, email: extras.user.primary_email } : undefined,
+		app: app ? { id: app.public_id, name: app.name } : undefined,
+		user: user ? { id: user.public_id, email: user.primary_email, name: user.name } : undefined,
 	};
+}
+
+/** The purchases these payments or refunds belong to, ready to send, by purchase id. */
+async function purchasesFor(db: ReturnType<typeof getDb>, rows: { purchase_id: number }[]) {
+	const found = await purchaseQueries.findByInternalIds_(db, [...new Set(rows.map((row) => row.purchase_id))]);
+	const details = await detailsOf(db, found);
+	return new Map(found.map((purchase) => [purchase.id, formatPurchase(purchase, details.get(purchase.id))]));
 }
 
 function formatTransaction(
@@ -71,7 +121,7 @@ function formatTransaction(
 		transaction_date: Date | string | null;
 		metadata?: unknown;
 	},
-	extras?: { purchase?: { public_id: string; status: string } | null | undefined },
+	purchase?: ReturnType<typeof formatPurchase>,
 ) {
 	const amountCents = tx.amount_cents ?? 0;
 	const taxAmountCents =
@@ -80,7 +130,7 @@ function formatTransaction(
 			: 0;
 	return {
 		id: tx.public_id,
-		purchase_id: extras?.purchase?.public_id ?? null,
+		purchase_id: purchase?.id ?? null,
 		type: tx.type,
 		status: tx.status,
 		amount: amountCents / 100,
@@ -90,7 +140,7 @@ function formatTransaction(
 		provider: tx.provider,
 		created_at: new Date(tx.created_at).toISOString(),
 		updated_at: tx.transaction_date ? new Date(tx.transaction_date).toISOString() : null,
-		purchase: extras?.purchase ? { id: extras.purchase.public_id, status: extras.purchase.status } : undefined,
+		purchase,
 	};
 }
 
@@ -168,16 +218,13 @@ function formatRefund(
 		provider_transaction_id: string | null;
 		dispute_reason: string | null;
 	},
-	extras?: {
-		purchase?: PurchaseRow | null | undefined;
-		purchaseApp?: { public_id: string; name: string | null } | null | undefined;
-	},
+	purchase?: ReturnType<typeof formatPurchase>,
 ) {
 	const amountCents = tx.amount_cents ?? 0;
 	return {
 		id: tx.public_id,
 		provider: tx.provider,
-		purchase_id: extras?.purchase?.public_id ?? null,
+		purchase_id: purchase?.id ?? null,
 		amount: amountCents / 100,
 		currency: tx.currency,
 		status: tx.status,
@@ -186,7 +233,7 @@ function formatRefund(
 		completed_at: tx.resolved_at ? new Date(tx.resolved_at).toISOString() : undefined,
 		provider_refund_id: tx.provider_transaction_id,
 		error_message: tx.dispute_reason ?? undefined,
-		purchase: extras?.purchase ? formatPurchase(extras.purchase, { app: extras.purchaseApp }) : undefined,
+		purchase,
 	};
 }
 
@@ -199,6 +246,8 @@ function parsePagination(query: Record<string, string | undefined>) {
 function parseDateFilters(query: Record<string, string | undefined>) {
 	const startDate = query["start_date"] ? new Date(query["start_date"]) : undefined;
 	const endDate = query["end_date"] ? new Date(query["end_date"]) : undefined;
+	// A date alone means all of that day.
+	if (endDate && query["end_date"]?.length === 10) endDate.setUTCHours(23, 59, 59, 999);
 	return { startDate, endDate };
 }
 
@@ -247,79 +296,75 @@ async function findWebhook(db: ReturnType<typeof getDb>, scope: BillingScope, pu
 // ---------------------------------------------------------------------------
 // GET /stats
 // ---------------------------------------------------------------------------
+type Amounts = Record<string, number>;
+
+/** Totals of one kind of money, per currency in whole units. */
+function summarize(rows: Awaited<ReturnType<typeof paymentTransactionQueries.totals>>) {
+	const paid: Amounts = {};
+	const refunded: Amounts = {};
+	const byProvider: Record<string, Amounts> = {};
+	const byType: Record<string, Amounts> = {};
+	let payments = 0;
+	const add = (to: Amounts, row: (typeof rows)[number]) => {
+		to[row.currency] = (to[row.currency] ?? 0) + row.cents / 100;
+	};
+	for (const row of rows) {
+		if (row.type === "refund" || row.type === "chargeback") {
+			add(refunded, row);
+			continue;
+		}
+		payments += row.count;
+		add(paid, row);
+		byProvider[row.provider] ??= {};
+		add(byProvider[row.provider]!, row);
+		byType[row.type] ??= {};
+		add(byType[row.type]!, row);
+	}
+	return { paid, refunded, byProvider, byType, payments };
+}
+
 billingRouter.get("/stats", async (c) => {
 	try {
 		const scope = await loadBillingScope(c);
 		if (!scope) return c.json({ error: "Unauthorized" }, 401);
 		const db = getDb();
-		const query = c.req.query();
-		const { startDate, endDate } = parseDateFilters(query);
-		const provider = query["provider"] || undefined;
-
-		const dateFilters = { startDate, endDate, provider, appIds: scope.appIds };
-
-		const [byType, byProvider, byCurrency, last30Days, activeSubsResult, webhookCounts] = await Promise.all([
-			paymentTransactionQueries.revenueByType(db, dateFilters),
-			paymentTransactionQueries.revenueByProvider(db, { startDate, endDate, appIds: scope.appIds }),
-			paymentTransactionQueries.revenueByCurrency(db, dateFilters),
-			paymentTransactionQueries.countRecent(db, 30, scope.appIds),
+		const [totals, subscriptionRows, webhookCounts] = await Promise.all([
+			paymentTransactionQueries.totals(db, { ...parseDateFilters(c.req.query()), appIds: scope.appIds }),
 			scope.appIds.length
 				? db
-						.select({ count: sql<number>`count(*)` })
+						.select({
+							appId: apps.public_id,
+							appName: apps.name,
+							projectId: projects.public_id,
+							status: subscriptions.status,
+							count: sql<number>`count(*)`,
+						})
 						.from(subscriptions)
+						.innerJoin(apps, eq(apps.id, subscriptions.app_id))
+						.innerJoin(projects, eq(projects.id, apps.project_id))
 						.where(
 							and(
 								inArray(subscriptions.status, ["active", "trialing", "past_due"]),
 								inIds(subscriptions.app_id, scope.appIds),
 							),
 						)
-				: Promise.resolve([{ count: 0 }]),
+						.groupBy(apps.public_id, apps.name, projects.public_id, subscriptions.status)
+				: [],
 			webhookLogQueries.countByStatus(db, [...scope.roles.keys()]),
 		]);
-
-		// Compute totals from grouped results (convert cents to dollars)
-		const revenueTotal =
-			byType.reduce((sum, r) => sum + (r.type !== "refund" && r.type !== "chargeback" ? Number(r.total) : 0), 0) /
-			100;
-		const refundTotal = (byType.find((r) => r.type === "refund")?.total ?? 0) as number;
-		const txTotal = byType.reduce((sum, r) => sum + Number(r.count), 0);
-
-		const byTypeMap: Record<string, number> = {};
-		for (const r of byType) byTypeMap[r.type] = Number(r.total) / 100;
-
-		const byProviderMap: Record<string, number> = {};
-		for (const r of byProvider) byProviderMap[r.provider] = Number(r.total) / 100;
-
-		const byCurrencyMap: Record<string, number> = {};
-		for (const r of byCurrency) byCurrencyMap[r.currency] = Number(r.total) / 100;
-
-		const webhookMap: Record<string, number> = {};
-		for (const w of webhookCounts) webhookMap[w.status] = Number(w.count);
+		const webhooks = Object.fromEntries(webhookCounts.map((row) => [row.status, Number(row.count)]));
 
 		return c.json({
 			data: {
-				revenue: {
-					total: revenueTotal,
-					by_type: byTypeMap,
-					by_provider: byProviderMap,
-					by_currency: byCurrencyMap,
-				},
-				refunds: {
-					total: Number(refundTotal) / 100,
-					percentage:
-						txTotal > 0 ? Math.round((Number(refundTotal) / (revenueTotal * 100)) * 10000) / 100 : 0,
-				},
-				subscriptions: {
-					active: Number(activeSubsResult[0]?.count ?? 0),
-				},
-				transactions: {
-					total: txTotal,
-					last_30_days: Number(last30Days),
-				},
+				live: summarize(totals.filter((row) => row.mode !== "test")),
+				/** Payments through accounts in test mode: no real money. */
+				test: summarize(totals.filter((row) => row.mode === "test")),
+				/** Subscriptions that are running, per app and status. */
+				subscriptions: subscriptionRows.map((row) => ({ ...row, count: Number(row.count) })),
 				webhooks: {
-					success: webhookMap["completed"] ?? 0,
-					failed: (webhookMap["failed"] ?? 0) + (webhookMap["signature_failed"] ?? 0),
-					processing: webhookMap["processing"] ?? 0,
+					success: webhooks["completed"] ?? 0,
+					failed: (webhooks["failed"] ?? 0) + (webhooks["signature_failed"] ?? 0),
+					processing: webhooks["processing"] ?? 0,
 				},
 			},
 		});
@@ -341,13 +386,6 @@ billingRouter.get("/purchases", async (c) => {
 		const { limit, offset } = parsePagination(query);
 		const { startDate, endDate } = parseDateFilters(query);
 
-		// Resolve provider filter → providerConfigId if needed
-		let providerConfigId: number | undefined;
-		if (query["provider"]) {
-			// Filter by provider name isn't a direct column on purchases — skip for now
-			// Purchases link to provider_config_id; a full filter would require a join
-		}
-
 		// Resolve app_id filter
 		let appId: number | undefined;
 		if (query["app_id"]) {
@@ -365,24 +403,19 @@ billingRouter.get("/purchases", async (c) => {
 			appId,
 			appIds: scope.appIds,
 			status: query["status"] || undefined,
-			providerConfigId,
+			customer: query["customer"]?.trim() || undefined,
 			startDate,
 			endDate,
 			limit,
 			offset,
 		});
 
-		// Enrich with app + user info
-		const data = await Promise.all(
-			items.map(async (p) => {
-				const [app, user, providerConfig] = await Promise.all([
-					appQueries.findByInternalId_(db, p.app_id),
-					userQueries.findByInternalId_(db, p.subject_id),
-					paymentProviderConfigQueries.findByInternalId_(db, p.provider_config_id),
-				]);
-				return formatPurchase(p, { app, user, providerConfig });
-			}),
-		);
+		const details = await detailsOf(db, items);
+		const data = items.map((purchase) => ({
+			...formatPurchase(purchase, details.get(purchase.id)),
+			/** Owners and admins of the project may refund it. */
+			can_refund: purchase.status === "completed" && scope.canWrite(purchase.app_id),
+		}));
 
 		return c.json({
 			data,
@@ -409,13 +442,15 @@ billingRouter.get("/purchases/:purchaseId", async (c) => {
 			return c.json({ error: "Purchase not found" }, 404);
 		}
 
-		const [app, user, providerConfig] = await Promise.all([
-			appQueries.findByInternalId_(db, purchase.app_id),
-			userQueries.findByInternalId_(db, purchase.subject_id),
-			paymentProviderConfigQueries.findByInternalId_(db, purchase.provider_config_id),
-		]);
-
-		return c.json({ data: formatPurchase(purchase, { app, user, providerConfig }) });
+		const details = await detailsOf(db, [purchase]);
+		const refundable = await refundableOf(db, purchase);
+		return c.json({
+			data: {
+				...formatPurchase(purchase, details.get(purchase.id)),
+				/** What can still be refunded of the latest payment, in cents. */
+				refundable_cents: (await refundBlocker(db, purchase)) ? 0 : (refundable?.remaining ?? 0),
+			},
+		});
 	} catch (error) {
 		log.error({ err: serializeError(error as Error) }, "Failed to fetch purchase detail");
 		return c.json({ error: "Failed to fetch purchase" }, 500);
@@ -438,6 +473,7 @@ billingRouter.get("/transactions", async (c) => {
 			type: query["type"] || undefined,
 			status: query["status"] || undefined,
 			provider: query["provider"] || undefined,
+			customer: query["customer"]?.trim() || undefined,
 			appIds: scope.appIds,
 			startDate,
 			endDate,
@@ -445,13 +481,8 @@ billingRouter.get("/transactions", async (c) => {
 			offset,
 		});
 
-		// Enrich with purchase info
-		const data = await Promise.all(
-			items.map(async (tx) => {
-				const purchase = await purchaseQueries.findByInternalId_(db, tx.purchase_id);
-				return formatTransaction(tx, { purchase });
-			}),
-		);
+		const purchasesById = await purchasesFor(db, items);
+		const data = items.map((tx) => formatTransaction(tx, purchasesById.get(tx.purchase_id)));
 
 		return c.json({
 			data,
@@ -569,6 +600,7 @@ billingRouter.get("/refunds", async (c) => {
 			type: "refund",
 			status: query["status"] || undefined,
 			provider: query["provider"] || undefined,
+			customer: query["customer"]?.trim() || undefined,
 			appIds: scope.appIds,
 			startDate,
 			endDate,
@@ -576,14 +608,8 @@ billingRouter.get("/refunds", async (c) => {
 			offset,
 		});
 
-		// Enrich with purchase info
-		const refunds = await Promise.all(
-			items.map(async (tx) => {
-				const purchase = await purchaseQueries.findByInternalId_(db, tx.purchase_id);
-				const purchaseApp = purchase ? await appQueries.findByInternalId_(db, purchase.app_id) : undefined;
-				return formatRefund(tx, { purchase, purchaseApp });
-			}),
-		);
+		const purchasesById = await purchasesFor(db, items);
+		const refunds = items.map((tx) => formatRefund(tx, purchasesById.get(tx.purchase_id)));
 
 		return c.json({
 			refunds,
@@ -626,7 +652,7 @@ billingRouter.post("/refunds", async (c) => {
 
 		const refundTx = await refundPurchase(db, purchase, { amountCents: amount, reason });
 
-		return c.json({ refund: formatRefund(refundTx, { purchase }) }, 201);
+		return c.json({ refund: formatRefund(refundTx, formatPurchase(purchase)) }, 201);
 	} catch (error) {
 		if (error instanceof z.ZodError) {
 			return c.json({ error: "Invalid request", details: error.issues }, 400);

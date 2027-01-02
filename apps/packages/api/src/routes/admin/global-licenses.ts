@@ -1,6 +1,19 @@
 import { serializeError } from "@nube-auth/shared";
 import { Hono } from "hono";
-import { and, apps, getDb, inIds, isNull, licenses, plans, projectMemberQueries } from "../../db/index.ts";
+import {
+	and,
+	apps,
+	desc,
+	eq,
+	getDb,
+	inIds,
+	isNull,
+	licenses,
+	plans,
+	projectMemberQueries,
+	projects,
+	users,
+} from "../../db/index.ts";
 import { createLogger } from "../../platform/logger.ts";
 
 const log = createLogger("admin-global-licenses");
@@ -29,13 +42,14 @@ globalLicensesRouter.get("/", async (c) => {
 		if (projectIds.length === 0) return c.json({ licenses: [] });
 
 		const memberApps = await db
-			.select({ id: apps.id, public_id: apps.public_id })
+			.select({ id: apps.id, public_id: apps.public_id, name: apps.name, projectId: projects.public_id })
 			.from(apps)
+			.innerJoin(projects, eq(projects.id, apps.project_id))
 			.where(and(inIds(apps.project_id, projectIds), isNull(apps.deleted_at)));
 		if (memberApps.length === 0) return c.json({ licenses: [] });
 
 		const appIds = memberApps.map((app) => app.id);
-		const appPublicIds = new Map(memberApps.map((app) => [app.id, app.public_id]));
+		const appsById = new Map(memberApps.map((app) => [app.id, app]));
 		const licenseRows = await db
 			.select({
 				public_id: licenses.public_id,
@@ -44,9 +58,13 @@ globalLicensesRouter.get("/", async (c) => {
 				status: licenses.status,
 				valid_until: licenses.valid_until,
 				created_at: licenses.created_at,
+				user_name: users.name,
+				user_email: users.primary_email,
 			})
 			.from(licenses)
-			.where(inIds(licenses.app_id, appIds));
+			.leftJoin(users, eq(users.id, licenses.user_id))
+			.where(and(inIds(licenses.app_id, appIds), isNull(licenses.deleted_at)))
+			.orderBy(desc(licenses.created_at));
 
 		const planIds = [...new Set(licenseRows.map((license) => license.plan_id))];
 		const planRows =
@@ -58,7 +76,11 @@ globalLicensesRouter.get("/", async (c) => {
 		return c.json({
 			licenses: licenseRows.map((license) => ({
 				id: license.public_id,
-				appId: appPublicIds.get(license.app_id) ?? null,
+				appId: appsById.get(license.app_id)?.public_id ?? null,
+				appName: appsById.get(license.app_id)?.name ?? null,
+				projectId: appsById.get(license.app_id)?.projectId ?? null,
+				userName: license.user_name,
+				userEmail: license.user_email,
 				plan: planNames.get(license.plan_id) ?? "unknown",
 				status: license.status,
 				validUntil: license.valid_until ? new Date(license.valid_until).toISOString() : null,

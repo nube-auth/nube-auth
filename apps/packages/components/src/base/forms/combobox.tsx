@@ -191,6 +191,7 @@ export function ComboboxPopup({
 		<BaseCombobox.Portal>
 			<BaseCombobox.Backdrop />
 			<BaseCombobox.Positioner
+				className="z-50"
 				align={align}
 				alignOffset={alignOffset}
 				side={side}

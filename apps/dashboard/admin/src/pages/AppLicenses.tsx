@@ -1,12 +1,6 @@
 import {
 	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
 	Button,
-	Card,
-	CardBody,
 	Checkbox,
 	Chip,
 	DataTable,
@@ -18,13 +12,16 @@ import {
 	DialogPopup,
 	DialogTitle,
 	EmptyState,
-	Heading,
+	Field,
+	FieldDescription,
+	formatDateTime,
+	formatValidUntil,
 	Icon,
-	IconBox,
 	IconType,
 	Input,
 	Label,
-	Spinner,
+	MenuItem,
+	MenuSeparator,
 	TableBody,
 	TableCell,
 	TableHead,
@@ -33,505 +30,214 @@ import {
 	TabsItem,
 	TabsList,
 	TabsPanel,
-	Text,
 	Textarea,
 } from "@nube-auth/components";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { MetadataEditor, type MetadataRow, metadataFromRows, rowsFromMetadata } from "../components/MetadataEditor";
-
+import { GiveLicenseDialog } from "../components/GrantLicense";
+import { Person, SearchField, StatusChip, TestChip } from "../components/List";
+import { LoadFailed, PageHeader, StatCard } from "../components/Page";
+import { PageLoader } from "../components/PageLoader";
+import { PlanPrices } from "../components/PlanPrices";
+import { RowMenu } from "../components/RowMenu";
 import { Select } from "../components/Select";
 import { useToast } from "../components/Toast";
 import {
 	useApp,
 	useCreateV2Plan,
-	useCreateV2Price,
 	useDeleteV2Plan,
-	useGrantV2License,
-	useProject,
 	useRevokeV2License,
-	useSyncPrice,
 	useUpdateV2Plan,
-	useUpdateV2Price,
 	useV2LicenseHistory,
 	useV2LicenseSummary,
 	useV2Licenses,
 	useV2Plans,
-	useV2Prices,
 	type V2License,
 	type V2Plan,
-	type V2Price,
 } from "../hooks/api";
 
-const METADATA_HINT =
-	"Sent with this price in webhooks and API responses, so your app can tell prices apart. Numbers and true/false are kept as such.";
+type Features = V2Plan["features"];
+
+const SOURCES: Record<string, string> = {
+	purchase: "Bought",
+	auto_free: "Free at sign-up",
+	admin_grant: "Given by an admin",
+	app_grant: "Given by the app",
+	invitation: "Invitation",
+	webhook: "From a webhook",
+};
+
+const STATUSES: Record<string, string> = {
+	active: "Active",
+	trialing: "Trial",
+	canceled: "Canceled",
+	expired: "Expired",
+	suspended: "Suspended",
+};
+
+const words = (value: string) => value.replace(/_/g, " ");
+const featureText = (value: boolean | number | string) =>
+	value === true ? "yes" : value === false ? "no" : value === -1 ? "unlimited" : String(value);
+const errorText = (error: unknown) => (error instanceof Error ? error.message : "That did not work");
 
 export function AppLicensesPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
-	const { showToast } = useToast();
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
+	const app = useApp(projectId, appId);
+	const [search, setSearch] = useSearchParams();
+	const tab = search.get("tab") === "licenses" ? "licenses" : "plans";
+	const [editing, setEditing] = useState<V2Plan | "new" | null>(null);
+	const [giving, setGiving] = useState(false);
 
-	const [activeTab, setActiveTab] = useState<string>("plans");
-
-	if (projectLoading || appLoading) {
-		return (
-			<div className="flex items-center justify-center min-h-[50vh]">
-				<Spinner />
-			</div>
-		);
-	}
-
-	if (!project || !app) {
-		return (
-			<Alert variant="danger">
-				<Icon icon={IconType.AlertCircle} size={20} />
-				<span>Project or App not found</span>
-			</Alert>
-		);
-	}
+	if (app.isPending) return <PageLoader />;
+	if (!app.data) return <LoadFailed onRetry={app.refetch}>This app did not load.</LoadFailed>;
 
 	return (
-		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Licenses & Plans</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			<PageHeader
+				title="Licenses & plans"
+				actions={
+					<Button onClick={() => (tab === "plans" ? setEditing("new") : setGiving(true))}>
+						<Icon icon={IconType.Add} size={16} />
+						{tab === "plans" ? "Add a plan" : "Give a license"}
+					</Button>
+				}
+			>
+				What {app.data.name} sells, and who has it.
+			</PageHeader>
 
-			<Text className="text-muted">Manage plans, pricing, and user licenses for {app.name}</Text>
-
-			<Tabs value={activeTab} onValueChange={setActiveTab}>
-				<TabsList>
-					<TabsItem value="plans">
-						<Icon icon={IconType.Key} size={16} />
-						Plans & Prices
-					</TabsItem>
-					<TabsItem value="licenses">
-						<Icon icon={IconType.License} size={16} />
-						Licenses
-					</TabsItem>
+			<Tabs
+				value={tab}
+				onValueChange={(value) => setSearch(value === "licenses" ? { tab: value } : {}, { replace: true })}
+			>
+				<TabsList className="self-start">
+					<TabsItem value="plans">Plans</TabsItem>
+					<TabsItem value="licenses">Licenses</TabsItem>
 				</TabsList>
-
-				<TabsPanel value="plans" className="mt-6">
-					<PlansTab appId={appId!} showToast={showToast} />
+				<TabsPanel value="plans" className="mt-4">
+					<Plans appId={appId} editing={editing} onEdit={setEditing} />
 				</TabsPanel>
-
-				<TabsPanel value="licenses" className="mt-6">
-					<LicensesTab appId={appId!} showToast={showToast} />
+				<TabsPanel value="licenses" className="mt-4">
+					<Licenses appId={appId} />
 				</TabsPanel>
 			</Tabs>
-		</div>
+
+			{giving && <GiveLicenseDialog projectId={projectId} appId={appId} onClose={() => setGiving(false)} />}
+		</>
 	);
 }
 
-// ===========================================================================
-// Plans & Prices Tab
-// ===========================================================================
-
-function PlansTab({
+function Plans({
 	appId,
-	showToast,
+	editing,
+	onEdit,
 }: {
 	appId: string;
-	showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
+	editing: V2Plan | "new" | null;
+	onEdit: (plan: V2Plan | "new" | null) => void;
 }) {
-	const { data, isLoading } = useV2Plans(appId);
-	const createPlan = useCreateV2Plan(appId);
-	const updatePlan = useUpdateV2Plan(appId);
-	const deletePlan = useDeleteV2Plan(appId);
+	const { showToast } = useToast();
+	const query = useV2Plans(appId);
+	const remove = useDeleteV2Plan(appId);
+	const [deleting, setDeleting] = useState<V2Plan | null>(null);
+	const [pricing, setPricing] = useState<string | null>(null);
+	const plans = query.data?.plans;
 
-	const [showPlanModal, setShowPlanModal] = useState(false);
-	const [editingPlan, setEditingPlan] = useState<V2Plan | null>(null);
-	const [expandedPlan, setExpandedPlan] = useState<string | null>(null);
-	const [planForm, setPlanForm] = useState({
-		name: "",
-		slug: "",
-		description: "",
-		features: {} as Record<string, boolean | number | string>,
-		trialDays: "",
-		displayOrder: 0,
-		isDefault: false,
-	});
-	const [entitlementKey, setEntitlementKey] = useState("");
-	const [entitlementValue, setEntitlementValue] = useState<string>("");
-	const [saving, setSaving] = useState(false);
-	const [deleteTarget, setDeleteTarget] = useState<V2Plan | null>(null);
-
-	const plans = data?.plans ?? [];
-
-	const openCreate = () => {
-		setEditingPlan(null);
-		setPlanForm({
-			name: "",
-			slug: "",
-			description: "",
-			features: {},
-			trialDays: "",
-			displayOrder: 0,
-			isDefault: false,
-		});
-		setEntitlementKey("");
-		setEntitlementValue("");
-		setShowPlanModal(true);
-	};
-
-	const openEdit = (plan: V2Plan) => {
-		setEditingPlan(plan);
-		setPlanForm({
-			name: plan.name,
-			slug: plan.slug,
-			description: plan.description || "",
-			features: { ...plan.features },
-			trialDays: plan.trialDays?.toString() || "",
-			displayOrder: plan.displayOrder,
-			isDefault: plan.isDefault,
-		});
-		setEntitlementKey("");
-		setEntitlementValue("");
-		setShowPlanModal(true);
-	};
-
-	const handleSave = async () => {
-		if (!planForm.name.trim() || !planForm.slug.trim()) {
-			showToast("Name and slug are required", "error");
-			return;
-		}
-		setSaving(true);
-		try {
-			const payload = {
-				name: planForm.name,
-				slug: planForm.slug,
-				description: planForm.description || null,
-				features: planForm.features,
-				trialDays: planForm.trialDays ? parseInt(planForm.trialDays, 10) : null,
-				displayOrder: planForm.displayOrder,
-				isDefault: planForm.isDefault,
-			};
-			if (editingPlan) {
-				await updatePlan.mutateAsync({ planId: editingPlan.planId, data: payload });
-				showToast("Plan updated", "success");
-			} else {
-				await createPlan.mutateAsync(payload);
-				showToast("Plan created", "success");
-			}
-			setShowPlanModal(false);
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to save plan", "error");
-		} finally {
-			setSaving(false);
-		}
-	};
-
-	const handleDelete = async (plan: V2Plan) => {
-		try {
-			await deletePlan.mutateAsync(plan.planId);
-			showToast("Plan deleted", "success");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to delete plan", "error");
-		}
-	};
-
-	if (isLoading) {
-		return (
-			<div className="flex justify-center py-12">
-				<Spinner />
-			</div>
-		);
-	}
+	if (query.isPending) return <PageLoader />;
+	if (!plans) return <LoadFailed onRetry={query.refetch}>The plans did not load.</LoadFailed>;
 
 	return (
-		<div className="space-y-4">
-			<div className="flex justify-between items-center">
-				<Text className="text-muted">
-					{plans.length} plan{plans.length !== 1 ? "s" : ""}
-				</Text>
-				<Button size="sm" onClick={openCreate}>
-					<Icon icon={IconType.Add} size={16} />
-					Create Plan
-				</Button>
-			</div>
-
-			{plans.length === 0 ? (
+		<div className="space-y-10">
+			{plans.length === 0 && (
 				<EmptyState
 					icon={IconType.Key}
 					title="No plans yet"
-					description="Create your first plan to define capabilities for your app"
+					description="A plan says what someone gets. Its prices say what they pay."
 				/>
-			) : (
-				<div className="space-y-4">
-					{plans.map((plan) => (
-						<Card key={plan.planId}>
-							<CardBody>
-								<div className="flex items-start justify-between">
-									<div className="flex-1">
-										<div className="flex items-center gap-2 mb-1">
-											<Heading level={4} size="sm">
-												{plan.name}
-											</Heading>
-											<Chip variant={plan.isActive ? "success" : "default"} size="sm">
-												{plan.isActive ? "active" : "inactive"}
-											</Chip>
-											{plan.isDefault && (
-												<Chip variant="info" size="sm">
-													default
-												</Chip>
-											)}
-										</div>
-										<Text className="text-muted text-xs mb-1">{plan.slug}</Text>
-										<div className="flex items-center gap-1.5 mb-2">
-											<code className="text-xs font-mono text-muted bg-bg-subtle px-1.5 py-0.5 rounded">
-												{plan.planId}
-											</code>
-											<button
-												type="button"
-												className="text-muted hover:text-text-primary"
-												title="Copy plan ID"
-												onClick={() => {
-													navigator.clipboard.writeText(plan.planId);
-													showToast("Plan ID copied", "info");
-												}}
-											>
-												<Icon icon={IconType.Copy} size={12} />
-											</button>
-										</div>
-										{plan.description && (
-											<Text className="text-muted text-sm mb-2">{plan.description}</Text>
-										)}
-										{Object.keys(plan.features).length > 0 && (
-											<div className="flex flex-wrap gap-1.5 mb-2">
-												{Object.entries(plan.features).map(([key, val]) => (
-													<Chip key={key} size="sm" variant="default">
-														{key}:{" "}
-														{val === true
-															? "✓"
-															: val === false
-																? "✗"
-																: val === -1
-																	? "∞"
-																	: String(val)}
-													</Chip>
-												))}
-											</div>
-										)}
-										{plan.trialDays && (
-											<Text className="text-xs text-muted">{plan.trialDays}-day trial</Text>
-										)}
-									</div>
-									<div className="flex gap-2">
-										<Button
-											size="sm"
-											variant="outline"
-											onClick={() =>
-												setExpandedPlan(expandedPlan === plan.planId ? null : plan.planId)
-											}
-										>
-											<Icon icon={IconType.DollarCircle} size={14} />
-											Prices
-										</Button>
-										<Button size="sm" variant="outline" onClick={() => openEdit(plan)}>
-											<Icon icon={IconType.Edit} size={14} />
-										</Button>
-										<Button size="sm" variant="danger" onClick={() => setDeleteTarget(plan)}>
-											<Icon icon={IconType.Delete} size={14} />
-											Delete plan
-										</Button>
-									</div>
-								</div>
-
-								{expandedPlan === plan.planId && (
-									<div className="mt-4 pt-4 border-t border-card-border">
-										<PricesSection appId={appId} plan={plan} showToast={showToast} />
-									</div>
+			)}
+			{plans.map((plan) => (
+				<section key={plan.planId} aria-labelledby={plan.planId} className="space-y-3">
+					<div className="flex items-start justify-between gap-3">
+						<div className="min-w-0 space-y-1">
+							<div className="flex flex-wrap items-center gap-2">
+								<h2 id={plan.planId} className="text-lg font-semibold">
+									{plan.name}
+								</h2>
+								{plan.isDefault && (
+									<Chip size="sm" variant="info">
+										Default
+									</Chip>
 								)}
-							</CardBody>
-						</Card>
-					))}
-				</div>
+								{!plan.isActive && <Chip size="sm">Off</Chip>}
+							</div>
+							{plan.description && <p className="text-muted">{plan.description}</p>}
+							<p className="text-xs break-all text-muted">
+								<code>{plan.slug}</code> · <code>{plan.planId}</code>
+							</p>
+							{Object.keys(plan.features).length > 0 && (
+								<ul aria-label="Features" className="flex flex-wrap gap-1.5 pt-1">
+									{Object.entries(plan.features).map(([key, value]) => (
+										<li key={key}>
+											<Chip size="sm" variant="outline">
+												{words(key)}: {featureText(value)}
+											</Chip>
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+						<RowMenu label={`Actions for the ${plan.name} plan`}>
+							<MenuItem onClick={() => onEdit(plan)}>
+								<Icon icon={IconType.Edit} />
+								Edit
+							</MenuItem>
+							<MenuItem onClick={() => setPricing(plan.planId)}>
+								<Icon icon={IconType.Add} />
+								Add a price
+							</MenuItem>
+							<MenuItem
+								onClick={() =>
+									navigator.clipboard.writeText(plan.planId).then(
+										() => showToast("Plan ID copied", "success"),
+										() => showToast("Could not copy", "error"),
+									)
+								}
+							>
+								<Icon icon={IconType.Copy} />
+								Copy plan ID
+							</MenuItem>
+							<MenuSeparator />
+							<MenuItem onClick={() => setDeleting(plan)}>
+								<Icon icon={IconType.Delete} />
+								Delete
+							</MenuItem>
+						</RowMenu>
+					</div>
+					<PlanPrices
+						appId={appId}
+						plan={plan}
+						adding={pricing === plan.planId}
+						onAddingChange={(adding) => setPricing(adding ? plan.planId : null)}
+					/>
+				</section>
+			))}
+
+			{editing && (
+				<PlanDialog appId={appId} plan={editing === "new" ? null : editing} onClose={() => onEdit(null)} />
 			)}
 
-			{/* Create/Edit Plan Modal */}
-			<Dialog open={showPlanModal} onOpenChange={setShowPlanModal}>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle>{editingPlan ? "Edit Plan" : "Create Plan"}</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<div>
-							<Label>Name</Label>
-							<Input
-								value={planForm.name}
-								onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-								placeholder="Pro Plan"
-							/>
-						</div>
-						<div>
-							<Label>Slug</Label>
-							<Input
-								value={planForm.slug}
-								onChange={(e) => setPlanForm({ ...planForm, slug: e.target.value })}
-								placeholder="pro"
-							/>
-						</div>
-						<div>
-							<Label>Description</Label>
-							<Textarea
-								value={planForm.description}
-								onChange={(e) => setPlanForm({ ...planForm, description: e.target.value })}
-								placeholder="Full access to all features"
-							/>
-						</div>
-						<div>
-							<Label>Trial Days</Label>
-							<Input
-								type="number"
-								value={planForm.trialDays}
-								onChange={(e) => setPlanForm({ ...planForm, trialDays: e.target.value })}
-								placeholder="14"
-							/>
-						</div>
-						<div>
-							<Label>Display Order</Label>
-							<Input
-								type="number"
-								value={planForm.displayOrder.toString()}
-								onChange={(e) =>
-									setPlanForm({ ...planForm, displayOrder: parseInt(e.target.value, 10) || 0 })
-								}
-							/>
-						</div>
-						<div className="flex items-center gap-2">
-							<Checkbox
-								checked={planForm.isDefault}
-								onCheckedChange={(checked) => setPlanForm({ ...planForm, isDefault: !!checked })}
-							/>
-							<Label>Default plan (assigned to new users)</Label>
-						</div>
-						<div>
-							<Label>Entitlements</Label>
-							<Text className="text-xs text-muted mb-2">
-								Use <code>-1</code> for unlimited counts. Booleans control feature access; numbers set
-								limits.
-							</Text>
-							<div className="flex gap-2 mb-2">
-								<Input
-									value={entitlementKey}
-									onChange={(e) =>
-										setEntitlementKey(e.target.value.replace(/\s+/g, "_").toLowerCase())
-									}
-									placeholder="key (e.g. api_calls)"
-									className="flex-1"
-									onKeyDown={(e) => {
-										if (e.key === "Enter") {
-											e.preventDefault();
-											if (entitlementKey.trim()) {
-												const n = Number(entitlementValue);
-												const parsed =
-													entitlementValue === "true"
-														? true
-														: entitlementValue === "false"
-															? false
-															: entitlementValue !== "" && Number.isInteger(n)
-																? n
-																: entitlementValue;
-												setPlanForm({
-													...planForm,
-													features: { ...planForm.features, [entitlementKey.trim()]: parsed },
-												});
-												setEntitlementKey("");
-												setEntitlementValue("");
-											}
-										}
-									}}
-								/>
-								<Input
-									value={entitlementValue}
-									onChange={(e) => setEntitlementValue(e.target.value)}
-									placeholder="true / false / 100 / -1 / gold"
-									className="w-32"
-								/>
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() => {
-										if (entitlementKey.trim()) {
-											const n = Number(entitlementValue);
-											const parsed =
-												entitlementValue === "true"
-													? true
-													: entitlementValue === "false"
-														? false
-														: entitlementValue !== "" && Number.isInteger(n)
-															? n
-															: entitlementValue;
-											setPlanForm({
-												...planForm,
-												features: { ...planForm.features, [entitlementKey.trim()]: parsed },
-											});
-											setEntitlementKey("");
-											setEntitlementValue("");
-										}
-									}}
-								>
-									Add
-								</Button>
-							</div>
-							<div className="flex flex-wrap gap-1.5">
-								{Object.entries(planForm.features).map(([key, val]) => (
-									<span key={key} className="inline-flex items-center gap-1">
-										<Chip size="sm">
-											{key}:{" "}
-											{val === true ? "✓" : val === false ? "✗" : val === -1 ? "∞" : String(val)}
-										</Chip>
-										<button
-											type="button"
-											className="text-muted hover:text-text-primary text-xs"
-											onClick={() => {
-												const updated = { ...planForm.features };
-												delete updated[key];
-												setPlanForm({ ...planForm, features: updated });
-											}}
-										>
-											×
-										</button>
-									</span>
-								))}
-							</div>
-						</div>
-					</DialogBody>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setShowPlanModal(false)}>
-							Cancel
-						</Button>
-						<Button onClick={handleSave} disabled={saving}>
-							{saving ? <Spinner /> : editingPlan ? "Update" : "Create"}
-						</Button>
-					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
-
 			<ConfirmModal
-				isOpen={!!deleteTarget}
-				onClose={() => setDeleteTarget(null)}
-				onConfirm={() => handleDelete(deleteTarget!)}
-				title="Delete Plan"
-				message={`Delete "${deleteTarget?.name}" and stop new purchases for this plan? Existing licenses and purchase records will be kept.`}
+				isOpen={!!deleting}
+				onClose={() => setDeleting(null)}
+				onConfirm={async () => {
+					if (!deleting) return;
+					await remove.mutateAsync(deleting.planId).then(
+						() => showToast("Plan deleted", "success"),
+						(error) => showToast(errorText(error), "error"),
+					);
+				}}
+				title={`Delete the ${deleting?.name} plan?`}
+				message={`It can no longer be bought. Licenses and running subscriptions stay, but license checks stop returning this plan and its features.${deleting?.isDefault ? " The app will have no default plan." : ""} You cannot undo this.`}
 				confirmText="Delete"
 				variant="danger"
 			/>
@@ -539,713 +245,319 @@ function PlansTab({
 	);
 }
 
-// ===========================================================================
-// Prices Section (nested under a plan)
-// ===========================================================================
+function PlanDialog({ appId, plan, onClose }: { appId: string; plan: V2Plan | null; onClose: () => void }) {
+	const { showToast } = useToast();
+	const create = useCreateV2Plan(appId);
+	const update = useUpdateV2Plan(appId);
+	const [name, setName] = useState(plan?.name ?? "");
+	const [slug, setSlug] = useState(plan?.slug ?? "");
+	const [description, setDescription] = useState(plan?.description ?? "");
+	const [order, setOrder] = useState(String(plan?.displayOrder ?? 0));
+	const [isDefault, setIsDefault] = useState(plan?.isDefault ?? false);
+	const [features, setFeatures] = useState<Features>({ ...plan?.features });
+	const [key, setKey] = useState("");
+	const [value, setValue] = useState("");
+	const isPending = create.isPending || update.isPending;
+	const error = create.error ?? update.error;
 
-function PricesSection({
-	appId,
-	plan,
-	showToast,
-}: {
-	appId: string;
-	plan: V2Plan;
-	showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
-}) {
-	const { data, isLoading } = useV2Prices(appId, plan.planId);
-	const createPrice = useCreateV2Price(appId, plan.planId);
-	const syncPrice = useSyncPrice(appId, plan.planId);
-	const updatePrice = useUpdateV2Price(appId, plan.planId);
-	const [statusTarget, setStatusTarget] = useState<V2Price | null>(null);
-	const [syncingPriceId, setSyncingPriceId] = useState<string | null>(null);
-
-	const handleSync = async (priceId: string) => {
-		setSyncingPriceId(priceId);
-		try {
-			await syncPrice.mutateAsync(priceId);
-			showToast("Sync job enqueued — price will update shortly", "info");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to enqueue sync", "error");
-		} finally {
-			setSyncingPriceId(null);
-		}
+	const addFeature = () => {
+		if (!key.trim()) return;
+		const number = Number(value);
+		const parsed =
+			value === "true"
+				? true
+				: value === "false"
+					? false
+					: value !== "" && Number.isInteger(number)
+						? number
+						: value;
+		setFeatures({ ...features, [key.trim()]: parsed });
+		setKey("");
+		setValue("");
+	};
+	const onEnter = (event: KeyboardEvent) => {
+		if (event.key !== "Enter") return;
+		event.preventDefault();
+		addFeature();
 	};
 
-	const CURRENCY_META: Record<string, { symbol: string; label: string }> = {
-		usd: { symbol: "$", label: "USD — US Dollar" },
-		eur: { symbol: "€", label: "EUR — Euro" },
-		gbp: { symbol: "£", label: "GBP — British Pound" },
-		cad: { symbol: "CA$", label: "CAD — Canadian Dollar" },
-		aud: { symbol: "A$", label: "AUD — Australian Dollar" },
-		inr: { symbol: "₹", label: "INR — Indian Rupee" },
-	};
-
-	const formatPrice = (amountCents: number, currency: string) =>
-		new Intl.NumberFormat("en", {
-			style: "currency",
-			currency: currency.toUpperCase(),
-			minimumFractionDigits: 2,
-		}).format(amountCents / 100);
-
-	const emptyForm = {
-		billingType: "recurring",
-		interval: "month",
-		amount: "",
-		currency: "usd",
-		trialEnabled: false,
-		trialDays: "7",
-	};
-	const [showModal, setShowModal] = useState(false);
-	const [form, setForm] = useState(emptyForm);
-	const [metadataRows, setMetadataRows] = useState<MetadataRow[]>([]);
-	const [saving, setSaving] = useState(false);
-	const [editing, setEditing] = useState<V2Price | null>(null);
-
-	const prices = data?.prices ?? [];
-
-	const handlePriceStatus = async () => {
-		if (!statusTarget) return;
-		const isActive = !statusTarget.isActive;
-		try {
-			await updatePrice.mutateAsync({ priceId: statusTarget.priceId, data: { isActive } });
-			showToast(isActive ? "Price restored" : "Price archived", "success");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to update price status", "error");
-			throw err;
-		}
-	};
-
-	const handleCreate = async () => {
-		const parsed = parseFloat(form.amount);
-		if (!form.amount || Number.isNaN(parsed) || parsed < 0) {
-			showToast("Enter a valid amount", "error");
-			return;
-		}
-		const recurring = form.billingType === "recurring";
-		const trialDays = parseInt(form.trialDays, 10);
-		if (recurring && form.trialEnabled && (Number.isNaN(trialDays) || trialDays < 1)) {
-			showToast("Enter the number of trial days", "error");
-			return;
-		}
-		const meta = metadataFromRows(metadataRows);
-		if ("error" in meta) {
-			showToast(meta.error, "error");
-			return;
-		}
-		setSaving(true);
-		try {
-			await createPrice.mutateAsync({
-				billingType: form.billingType,
-				interval: recurring ? form.interval : null,
-				amountCents: Math.round(parsed * 100),
-				currency: form.currency,
-				trialEnabled: recurring && form.trialEnabled,
-				trialDays: recurring && form.trialEnabled ? trialDays : null,
-				metadata: meta.metadata,
-			});
-			showToast("Price created", "success");
-			setShowModal(false);
-			setForm(emptyForm);
-			setMetadataRows([]);
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to create price", "error");
-		} finally {
-			setSaving(false);
-		}
-	};
-
-	return (
-		<div>
-			<div className="flex justify-between items-center mb-3">
-				<Text className="text-sm font-medium">Prices for {plan.name}</Text>
-				<Button size="sm" variant="outline" onClick={() => setShowModal(true)}>
-					<Icon icon={IconType.Add} size={14} />
-					Add Price
-				</Button>
-			</div>
-
-			{isLoading ? (
-				<Spinner />
-			) : prices.length === 0 ? (
-				<Text className="text-muted text-sm py-4">No prices yet. Add a price to enable purchases.</Text>
-			) : (
-				<div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-					{prices.map((price) => {
-						const isSynced = !!price.externalProvider;
-						const isSyncing = syncingPriceId === price.priceId;
-						return (
-							<div key={price.priceId} className="p-3 rounded-lg border border-card-border bg-bg-muted">
-								<div className="flex items-center gap-2 mb-1">
-									<Text className="font-semibold">
-										{formatPrice(price.amountCents, price.currency)}
-									</Text>
-									{price.interval && <Text className="text-muted text-xs">/{price.interval}</Text>}
-								</div>
-								<div className="flex flex-wrap gap-1.5 mb-1.5">
-									<Chip size="sm" variant="default">
-										{price.billingType}
-									</Chip>
-									<Chip size="sm" variant={price.isActive ? "success" : "default"}>
-										{price.isActive ? "active" : "archived"}
-									</Chip>
-								</div>
-								<Text className="text-muted text-xs">
-									{price.currency.toUpperCase()}
-									{price.trialEnabled && price.trialDays ? ` · ${price.trialDays}-day trial` : ""}
-								</Text>
-								{price.metadata && Object.keys(price.metadata).length > 0 && (
-									<div className="flex flex-wrap gap-1 mt-1.5">
-										{Object.entries(price.metadata).map(([key, value]) => (
-											<code
-												key={key}
-												className="text-xs font-mono text-muted bg-bg-subtle px-1.5 py-0.5 rounded"
-											>
-												{key}: {String(value)}
-											</code>
-										))}
-									</div>
-								)}
-								<div className="flex items-center gap-1 mt-1.5 min-w-0">
-									<code className="text-xs font-mono text-muted bg-bg-subtle px-1.5 py-0.5 rounded truncate flex-1 min-w-0">
-										{price.priceId}
-									</code>
-									<button
-										type="button"
-										className="text-muted hover:text-text-primary shrink-0"
-										title="Copy price ID"
-										onClick={() => {
-											navigator.clipboard.writeText(price.priceId);
-											showToast("Price ID copied", "info");
-										}}
-									>
-										<Icon icon={IconType.Copy} size={12} />
-									</button>
-								</div>
-								{/* Provider sync status */}
-								<div className="flex items-center justify-between mt-2.5 pt-2 border-t border-card-border">
-									<div className="flex items-center gap-1.5">
-										<span
-											className={`w-1.5 h-1.5 rounded-full shrink-0 ${isSynced ? "bg-green-500" : "bg-yellow-500"}`}
-										/>
-										<Text className="text-xs text-muted">
-											{isSynced ? price.externalProvider : "Not synced"}
-										</Text>
-									</div>
-									<button
-										type="button"
-										className="text-xs text-muted hover:text-text-primary flex items-center gap-1 ml-auto mr-3"
-										title="Edit metadata, trial and status"
-										onClick={() => setEditing(price)}
-									>
-										<Icon icon={IconType.Edit} size={12} />
-										Edit
-									</button>
-									<button
-										type="button"
-										className="text-xs text-muted hover:text-text-primary disabled:opacity-40 flex items-center gap-1"
-										title="Sync to payment provider"
-										disabled={isSyncing}
-										onClick={() => handleSync(price.priceId)}
-									>
-										{isSyncing ? (
-											<Spinner className="size-3" />
-										) : (
-											<Icon icon={IconType.Refresh} size={12} />
-										)}
-										Sync
-									</button>
-								</div>
-								<Button
-									size="sm"
-									variant="outline"
-									className="mt-3"
-									disabled={updatePrice.isPending}
-									onClick={() => setStatusTarget(price)}
-								>
-									{price.isActive ? "Archive price" : "Restore price"}
-								</Button>
-							</div>
-						);
-					})}
-				</div>
-			)}
-
-			<Dialog open={showModal} onOpenChange={setShowModal}>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle>Add Price</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<div>
-							<Label>Billing Type</Label>
-							<Select
-								value={form.billingType}
-								onChange={(v) => setForm({ ...form, billingType: v })}
-								options={[
-									{ value: "recurring", label: "Recurring" },
-									{ value: "one_time", label: "One-time" },
-								]}
-							/>
-						</div>
-						{form.billingType === "recurring" && (
-							<>
-								<div>
-									<Label>Interval</Label>
-									<Select
-										value={form.interval}
-										onChange={(v) => setForm({ ...form, interval: v })}
-										options={[
-											{ value: "month", label: "Monthly" },
-											{ value: "year", label: "Yearly" },
-										]}
-									/>
-								</div>
-								<div className="space-y-2">
-									<Label className="flex items-center gap-2 cursor-pointer">
-										<Checkbox
-											checked={form.trialEnabled}
-											onCheckedChange={(checked) =>
-												setForm({ ...form, trialEnabled: checked === true })
-											}
-										/>
-										Free trial
-									</Label>
-									{form.trialEnabled && (
-										<Input
-											type="number"
-											min="1"
-											value={form.trialDays}
-											onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
-											placeholder="Trial days"
-											aria-label="Trial days"
-										/>
-									)}
-								</div>
-							</>
-						)}
-						<div>
-							<Label>Currency</Label>
-							<Select
-								value={form.currency}
-								onChange={(v) => setForm({ ...form, currency: v })}
-								options={Object.entries(CURRENCY_META).map(([code, { label }]) => ({
-									value: code,
-									label,
-								}))}
-							/>
-						</div>
-						<div>
-							<Label>Amount</Label>
-							<div className="relative">
-								<span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm select-none pointer-events-none">
-									{CURRENCY_META[form.currency]?.symbol ?? form.currency.toUpperCase()}
-								</span>
-								<Input
-									type="number"
-									min="0"
-									step="0.01"
-									value={form.amount}
-									onChange={(e) => setForm({ ...form, amount: e.target.value })}
-									placeholder="9.99"
-									className="pl-8"
-								/>
-							</div>
-							{form.amount && !Number.isNaN(parseFloat(form.amount)) && (
-								<Text className="text-xs text-muted mt-1">
-									= {formatPrice(Math.round(parseFloat(form.amount) * 100), form.currency)}
-								</Text>
-							)}
-						</div>
-						<div>
-							<Label>Metadata</Label>
-							<MetadataEditor rows={metadataRows} onChange={setMetadataRows} hint={METADATA_HINT} />
-						</div>
-					</DialogBody>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setShowModal(false)}>
-							Cancel
-						</Button>
-						<Button onClick={handleCreate} disabled={saving}>
-							{saving ? <Spinner /> : "Create Price"}
-						</Button>
-					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
-
-			<ConfirmModal
-				isOpen={!!statusTarget}
-				onClose={() => setStatusTarget(null)}
-				onConfirm={handlePriceStatus}
-				title={statusTarget?.isActive ? "Archive price" : "Restore price"}
-				message={
-					statusTarget?.isActive
-						? "Archive this price to stop new checkouts. Existing licenses and purchase records will be kept."
-						: "Make this price available for new checkouts again."
-				}
-				confirmText={statusTarget?.isActive ? "Archive" : "Restore"}
-				variant={statusTarget?.isActive ? "warning" : "info"}
-			/>
-
-			{editing && (
-				<EditPriceDialog
-					appId={appId}
-					planId={plan.planId}
-					price={editing}
-					label={formatPrice(editing.amountCents, editing.currency)}
-					onClose={() => setEditing(null)}
-					showToast={showToast}
-				/>
-			)}
-		</div>
-	);
-}
-
-// Amount, currency and billing are fixed once a price exists, as payment providers treat them;
-// what can change is the metadata, the trial and whether the price is offered.
-function EditPriceDialog({
-	appId,
-	planId,
-	price,
-	label,
-	onClose,
-	showToast,
-}: {
-	appId: string;
-	planId: string;
-	price: V2Price;
-	label: string;
-	onClose: () => void;
-	showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
-}) {
-	const updatePrice = useUpdateV2Price(appId, planId);
-	const recurring = price.billingType === "recurring";
-	const [rows, setRows] = useState<MetadataRow[]>(() => rowsFromMetadata(price.metadata));
-	const [isActive, setIsActive] = useState(price.isActive);
-	const [trialEnabled, setTrialEnabled] = useState(!!price.trialEnabled);
-	const [trialDays, setTrialDays] = useState(String(price.trialDays ?? 7));
-
-	const handleSave = async () => {
-		const meta = metadataFromRows(rows);
-		if ("error" in meta) {
-			showToast(meta.error, "error");
-			return;
-		}
-		const days = parseInt(trialDays, 10);
-		if (recurring && trialEnabled && (Number.isNaN(days) || days < 1)) {
-			showToast("Enter the number of trial days", "error");
-			return;
-		}
-		try {
-			await updatePrice.mutateAsync({
-				priceId: price.priceId,
-				data: {
-					metadata: meta.metadata,
-					isActive,
-					...(recurring ? { trialEnabled, trialDays: trialEnabled ? days : null } : {}),
-				},
-			});
-			showToast("Price updated", "success");
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		const data = { name, features, displayOrder: Number(order) || 0, isDefault };
+		const onSuccess = () => {
+			showToast("Plan saved", "success");
 			onClose();
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to update price", "error");
-		}
+		};
+		// The API takes no null description on a new plan, and never changes a slug.
+		if (plan)
+			update.mutate({ planId: plan.planId, data: { ...data, description: description || null } }, { onSuccess });
+		else create.mutate({ ...data, slug, description: description || undefined }, { onSuccess });
 	};
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogPopup>
+			<DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-lg flex-col">
 				<DialogHeader>
-					<DialogTitle>
-						Edit price {label}
-						{price.interval ? ` / ${price.interval}` : ""}
-					</DialogTitle>
+					<DialogTitle>{plan ? `Edit ${plan.name}` : "Add a plan"}</DialogTitle>
 				</DialogHeader>
-				<DialogBody className="space-y-4">
-					<Text className="text-muted text-sm">
-						The amount, currency and billing period can't change once a price exists. To charge a different
-						amount, add a new price and turn this one off.
-					</Text>
-					<Label className="flex items-center gap-2 cursor-pointer">
-						<Checkbox checked={isActive} onCheckedChange={(checked) => setIsActive(checked === true)} />
-						Offered for sale
-					</Label>
-					{recurring && (
-						<div className="space-y-2">
-							<Label className="flex items-center gap-2 cursor-pointer">
-								<Checkbox
-									checked={trialEnabled}
-									onCheckedChange={(checked) => setTrialEnabled(checked === true)}
-								/>
-								Free trial
+				<form onSubmit={submit} className="flex min-h-0 flex-col">
+					<DialogBody className="min-h-0 space-y-5 overflow-y-auto">
+						<Field>
+							<Label htmlFor="plan-name">Name</Label>
+							<Input
+								id="plan-name"
+								required
+								maxLength={255}
+								value={name}
+								onChange={(event) => setName(event.target.value)}
+							/>
+						</Field>
+						<Field>
+							<Label htmlFor="plan-slug">Slug</Label>
+							<Input
+								id="plan-slug"
+								required
+								disabled={!!plan}
+								maxLength={100}
+								pattern="[a-z0-9_\-]+"
+								aria-describedby="plan-slug-help"
+								value={slug}
+								onChange={(event) => setSlug(event.target.value)}
+							/>
+							<FieldDescription id="plan-slug-help">
+								{plan
+									? "Your code uses it, so it cannot change."
+									: "The name your code uses. Lowercase letters, numbers, - and _."}
+							</FieldDescription>
+						</Field>
+						<Field>
+							<Label htmlFor="plan-description">
+								Description <span className="text-muted">(optional)</span>
 							</Label>
-							{trialEnabled && (
+							<Textarea
+								id="plan-description"
+								value={description}
+								onChange={(event) => setDescription(event.target.value)}
+							/>
+						</Field>
+						<Field>
+							<Label htmlFor="plan-order">Display order</Label>
+							<Input
+								id="plan-order"
+								type="number"
+								min="0"
+								step="1"
+								value={order}
+								onChange={(event) => setOrder(event.target.value)}
+							/>
+						</Field>
+						<Label className="flex cursor-pointer items-center gap-2">
+							<Checkbox checked={isDefault} onCheckedChange={(on) => setIsDefault(on === true)} />
+							Default plan: people get it when they first sign in
+						</Label>
+						<fieldset className="space-y-2">
+							<legend className="font-semibold">Features</legend>
+							<p className="text-sm text-muted">
+								True or false turns a feature on or off. A number sets a limit, and -1 means unlimited.
+								Text works too.
+							</p>
+							<div className="flex flex-wrap gap-2">
 								<Input
-									type="number"
-									min="1"
-									value={trialDays}
-									onChange={(e) => setTrialDays(e.target.value)}
-									aria-label="Trial days"
+									className="min-w-32 flex-1"
+									aria-label="Feature key"
+									placeholder="api_calls"
+									value={key}
+									onChange={(event) => setKey(event.target.value.replace(/\s+/g, "_").toLowerCase())}
+									onKeyDown={onEnter}
 								/>
-							)}
-						</div>
-					)}
-					<div>
-						<Label>Metadata</Label>
-						<MetadataEditor rows={rows} onChange={setRows} hint={METADATA_HINT} />
-					</div>
-				</DialogBody>
-				<DialogFooter>
-					<Button variant="outline" onClick={onClose}>
-						Cancel
-					</Button>
-					<Button onClick={handleSave} disabled={updatePrice.isPending}>
-						{updatePrice.isPending ? <Spinner /> : "Save"}
-					</Button>
-				</DialogFooter>
+								<Input
+									className="min-w-24 flex-1"
+									aria-label="Feature value"
+									placeholder="100"
+									value={value}
+									onChange={(event) => setValue(event.target.value)}
+									onKeyDown={onEnter}
+								/>
+								<Button type="button" variant="outline" onClick={addFeature}>
+									Add
+								</Button>
+							</div>
+							<ul className="space-y-1">
+								{Object.entries(features).map(([feature, current]) => (
+									<li key={feature} className="flex items-center justify-between gap-2">
+										<span className="min-w-0 break-all">
+											<code className="text-sm">{feature}</code>: {featureText(current)}
+										</span>
+										<Button
+											type="button"
+											variant="plain"
+											size="sm-icon"
+											aria-label={`Remove ${feature}`}
+											onClick={() => {
+												const { [feature]: _removed, ...rest } = features;
+												setFeatures(rest);
+											}}
+										>
+											<Icon icon={IconType.Cancel} size={16} />
+										</Button>
+									</li>
+								))}
+							</ul>
+						</fieldset>
+						{error && (
+							<Alert variant="danger" role="alert">
+								<span>{error.message}</span>
+							</Alert>
+						)}
+					</DialogBody>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={onClose}>
+							Cancel
+						</Button>
+						<Button type="submit" disabled={isPending}>
+							{isPending ? "Saving…" : "Save"}
+						</Button>
+					</DialogFooter>
+				</form>
 			</DialogPopup>
 		</Dialog>
 	);
 }
 
-// ===========================================================================
-// Licenses Tab
-// ===========================================================================
+function Licenses({ appId }: { appId: string }) {
+	const { showToast } = useToast();
+	const [status, setStatus] = useState("");
+	const [source, setSource] = useState("");
+	const [search, setSearch] = useState("");
+	const query = useV2Licenses(appId, { status: status || undefined, source: source || undefined });
+	const summary = useV2LicenseSummary(appId);
+	const plans = useV2Plans(appId).data?.plans ?? [];
+	const revoke = useRevokeV2License(appId);
+	const [history, setHistory] = useState<V2License | null>(null);
+	const [revoking, setRevoking] = useState<V2License | null>(null);
 
-function LicensesTab({
-	appId,
-	showToast,
-}: {
-	appId: string;
-	showToast: (msg: string, type?: "success" | "error" | "info" | "warning") => void;
-}) {
-	const [statusFilter, setStatusFilter] = useState<string>("");
-	const [sourceFilter, setSourceFilter] = useState<string>("");
-
-	const { data: licensesData, isLoading } = useV2Licenses(appId, {
-		status: statusFilter || undefined,
-		source: sourceFilter || undefined,
-	});
-	const { data: summary } = useV2LicenseSummary(appId);
-	const grantLicense = useGrantV2License(appId);
-	const revokeLicense = useRevokeV2License(appId);
-	const { data: plansData } = useV2Plans(appId);
-
-	const [showGrantModal, setShowGrantModal] = useState(false);
-	const [grantForm, setGrantForm] = useState({
-		userId: "",
-		planId: "",
-		priceId: "",
-		note: "",
-	});
-	const [saving, setSaving] = useState(false);
-	const [viewingHistory, setViewingHistory] = useState<string | null>(null);
-	const [revokeTarget, setRevokeTarget] = useState<V2License | null>(null);
-
-	const licenses = licensesData?.licenses ?? [];
-	const plans = plansData?.plans ?? [];
-
-	const handleGrant = async () => {
-		if (!grantForm.userId || !grantForm.planId) {
-			showToast("User ID and Plan are required", "error");
-			return;
-		}
-		setSaving(true);
-		try {
-			await grantLicense.mutateAsync({
-				userId: grantForm.userId,
-				planId: grantForm.planId,
-				priceId: grantForm.priceId || undefined,
-				note: grantForm.note || undefined,
-			});
-			showToast("License granted", "success");
-			setShowGrantModal(false);
-			setGrantForm({ userId: "", planId: "", priceId: "", note: "" });
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to grant license", "error");
-		} finally {
-			setSaving(false);
-		}
-	};
-
-	const handleRevoke = async (license: V2License) => {
-		try {
-			await revokeLicense.mutateAsync(license.licenseId);
-			showToast("License revoked", "success");
-		} catch (err) {
-			showToast(err instanceof Error ? err.message : "Failed to revoke", "error");
-		}
-	};
-
-	if (isLoading) {
-		return (
-			<div className="flex justify-center py-12">
-				<Spinner />
-			</div>
-		);
-	}
+	const term = search.trim().toLowerCase();
+	const licenses = query.data?.licenses.filter((license) =>
+		`${license.userName ?? ""} ${license.userEmail ?? ""}`.toLowerCase().includes(term),
+	);
+	const counts = Object.entries(summary.data?.statusCounts ?? {});
+	// The API moves a revoked license to the plan with this slug, when there is one.
+	const freePlan = plans.find((plan) => plan.slug === "free");
+	const who = (license: V2License) => license.userName || license.userEmail || "this person";
+	const filtered = !!(status || source || term);
 
 	return (
-		<div className="space-y-6">
-			{/* Summary Stats */}
-			{summary && (
-				<div className="grid grid-cols-4 gap-4">
-					{Object.entries(summary.statusCounts).map(([status, count]) => (
-						<Card key={status}>
-							<CardBody className="flex items-center gap-3">
-								<IconBox
-									variant={
-										status === "active"
-											? "success-subtle"
-											: status === "suspended"
-												? "danger-subtle"
-												: "secondary-subtle"
-									}
-									size="md"
-								>
-									<Icon
-										icon={
-											status === "active"
-												? IconType.Check
-												: status === "suspended"
-													? IconType.Shield
-													: IconType.Clock
-										}
-										size={18}
-									/>
-								</IconBox>
-								<div>
-									<Text className="text-muted text-xs capitalize">{status}</Text>
-									<Heading level={4} size="sm">
-										{count}
-									</Heading>
-								</div>
-							</CardBody>
-						</Card>
+		<div className="space-y-4">
+			{counts.length > 0 && (
+				<dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+					{counts.map(([name, count]) => (
+						<StatCard key={name} label={STATUSES[name] ?? words(name)} value={count} />
 					))}
-				</div>
+				</dl>
 			)}
 
-			{/* Filters & Actions */}
-			<div className="flex items-center gap-3">
+			<div className="flex flex-wrap gap-2">
+				<SearchField value={search} onChange={setSearch} label="Name or email" />
 				<Select
-					value={statusFilter}
-					onChange={setStatusFilter}
+					label="Status"
+					className="w-full sm:w-48"
+					value={status}
+					onChange={setStatus}
 					options={[
 						{ value: "", label: "All statuses" },
-						{ value: "active", label: "Active" },
-						{ value: "suspended", label: "Suspended" },
-						{ value: "expired", label: "Expired" },
-						{ value: "revoked", label: "Revoked" },
-						{ value: "trial", label: "Trial" },
+						...Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
 					]}
 				/>
 				<Select
-					value={sourceFilter}
-					onChange={setSourceFilter}
+					label="Source"
+					className="w-full sm:w-48"
+					value={source}
+					onChange={setSource}
 					options={[
 						{ value: "", label: "All sources" },
-						{ value: "purchase", label: "Purchase" },
-						{ value: "admin_grant", label: "Admin Grant" },
-						{ value: "app_grant", label: "Granted by App" },
-						{ value: "auto_free", label: "Free Plan at Sign-up" },
-						{ value: "invitation", label: "Invitation" },
+						...Object.entries(SOURCES).map(([value, label]) => ({ value, label })),
 					]}
 				/>
-				<div className="flex-1" />
-				<Button size="sm" onClick={() => setShowGrantModal(true)}>
-					<Icon icon={IconType.Add} size={16} />
-					Grant License
-				</Button>
 			</div>
 
-			{/* Licenses Table */}
-			{licenses.length === 0 ? (
-				<EmptyState
-					icon={IconType.License}
-					title="No licenses"
-					description="No licenses match the current filters"
-				/>
+			{query.isPending ? (
+				<PageLoader />
+			) : !licenses ? (
+				<LoadFailed onRetry={query.refetch}>The licenses did not load.</LoadFailed>
 			) : (
-				<DataTable>
+				<DataTable
+					isEmpty={licenses.length === 0}
+					emptyState={
+						<EmptyState
+							icon={IconType.License}
+							title={filtered ? "No license matches" : "No licenses yet"}
+							description={
+								filtered
+									? "Try another name, status or source."
+									: "A license appears when someone gets a plan."
+							}
+						/>
+					}
+				>
 					<TableHeader>
 						<tr>
-							<TableHead>User</TableHead>
-							<TableHead>Plan</TableHead>
+							<TableHead>Person</TableHead>
+							<TableHead className="max-sm:hidden">Plan</TableHead>
 							<TableHead>Status</TableHead>
-							<TableHead>Source</TableHead>
-							<TableHead>Valid Until</TableHead>
-							<TableHead>Actions</TableHead>
+							<TableHead className="max-lg:hidden">Source</TableHead>
+							<TableHead className="max-md:hidden">Valid until</TableHead>
+							<TableHead>
+								<span className="sr-only">Actions</span>
+							</TableHead>
 						</tr>
 					</TableHeader>
 					<TableBody>
-						{licenses.map((lic) => (
-							<DataTableRow key={lic.licenseId}>
-								<TableCell>
-									<div>
-										<Text className="text-sm font-medium">
-											{lic.userName || lic.userEmail || "—"}
-										</Text>
-										{lic.userEmail && lic.userName && (
-											<Text className="text-xs text-muted">{lic.userEmail}</Text>
-										)}
-										<div className="flex items-center gap-1 mt-0.5">
-											<code className="text-xs font-mono text-muted">{lic.licenseId}</code>
-											<button
-												type="button"
-												className="text-muted hover:text-text-primary"
-												title="Copy license ID"
-												onClick={() => {
-													navigator.clipboard.writeText(lic.licenseId);
-													showToast("License ID copied", "info");
-												}}
-											>
-												<Icon icon={IconType.Copy} size={11} />
-											</button>
-										</div>
+						{licenses.map((license) => (
+							<DataTableRow key={license.licenseId}>
+								<TableCell className="w-full max-w-0">
+									<Person name={license.userName} email={license.userEmail} />
+									<div className="truncate text-sm text-muted sm:hidden">
+										{license.plan?.name ?? "Deleted plan"}
 									</div>
 								</TableCell>
-								<TableCell>
-									<Text className="text-sm">{lic.plan?.name || "—"}</Text>
-								</TableCell>
-								<TableCell>
-									<Chip
-										variant={
-											lic.status === "active"
-												? "success"
-												: lic.status === "suspended"
-													? "danger"
-													: lic.status === "trial"
-														? "info"
-														: "default"
-										}
-										size="sm"
-									>
-										{lic.status}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									<Chip size="sm" variant="default">
-										{lic.source}
-									</Chip>
-								</TableCell>
-								<TableCell>
-									<Text className="text-sm text-muted">
-										{lic.validUntil ? new Date(lic.validUntil).toLocaleDateString() : "—"}
-									</Text>
+								<TableCell className="whitespace-nowrap max-sm:hidden">
+									{license.plan?.name ?? "Deleted plan"}
 								</TableCell>
 								<TableCell>
 									<div className="flex gap-1">
-										<Button
-											size="sm"
-											variant="outline"
-											onClick={() => setViewingHistory(lic.licenseId)}
-										>
-											<Icon icon={IconType.Clock} size={14} />
-										</Button>
-										<Button size="sm" variant="danger" onClick={() => setRevokeTarget(lic)}>
-											<Icon icon={IconType.Delete} size={14} />
-										</Button>
+										<StatusChip status={license.status} />
+										{license.isTest && <TestChip />}
 									</div>
+								</TableCell>
+								<TableCell className="whitespace-nowrap text-muted max-lg:hidden">
+									{SOURCES[license.source] ?? words(license.source)}
+								</TableCell>
+								<TableCell className="whitespace-nowrap text-muted max-md:hidden">
+									{formatValidUntil(license.validUntil)}
+								</TableCell>
+								<TableCell className="text-right">
+									<RowMenu label={`Actions for the license of ${who(license)}`}>
+										<MenuItem onClick={() => setHistory(license)}>
+											<Icon icon={IconType.Clock} />
+											History
+										</MenuItem>
+										<MenuItem
+											onClick={() =>
+												navigator.clipboard.writeText(license.licenseId).then(
+													() => showToast("License ID copied", "success"),
+													() => showToast("Could not copy", "error"),
+												)
+											}
+										>
+											<Icon icon={IconType.Copy} />
+											Copy license ID
+										</MenuItem>
+										<MenuSeparator />
+										<MenuItem onClick={() => setRevoking(license)}>
+											<Icon icon={IconType.Delete} />
+											Revoke
+										</MenuItem>
+									</RowMenu>
 								</TableCell>
 							</DataTableRow>
 						))}
@@ -1253,63 +565,26 @@ function LicensesTab({
 				</DataTable>
 			)}
 
-			{/* Grant License Modal */}
-			<Dialog open={showGrantModal} onOpenChange={setShowGrantModal}>
-				<DialogPopup>
-					<DialogHeader>
-						<DialogTitle>Grant License</DialogTitle>
-					</DialogHeader>
-					<DialogBody className="space-y-4">
-						<div>
-							<Label>User ID (public)</Label>
-							<Input
-								value={grantForm.userId}
-								onChange={(e) => setGrantForm({ ...grantForm, userId: e.target.value })}
-								placeholder="USR0..."
-							/>
-						</div>
-						<div>
-							<Label>Plan</Label>
-							<Select
-								value={grantForm.planId}
-								onChange={(v) => setGrantForm({ ...grantForm, planId: v })}
-								options={[
-									{ value: "", label: "Select plan..." },
-									...plans.map((p) => ({ value: p.planId, label: p.name })),
-								]}
-							/>
-						</div>
-						<div>
-							<Label>Note (optional)</Label>
-							<Input
-								value={grantForm.note}
-								onChange={(e) => setGrantForm({ ...grantForm, note: e.target.value })}
-								placeholder="Granted for beta testing"
-							/>
-						</div>
-					</DialogBody>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setShowGrantModal(false)}>
-							Cancel
-						</Button>
-						<Button onClick={handleGrant} disabled={saving}>
-							{saving ? <Spinner /> : "Grant License"}
-						</Button>
-					</DialogFooter>
-				</DialogPopup>
-			</Dialog>
-
-			{/* License History Modal */}
-			{viewingHistory && (
-				<LicenseHistoryModal appId={appId} licenseId={viewingHistory} onClose={() => setViewingHistory(null)} />
+			{history && (
+				<HistoryDialog appId={appId} license={history} plans={plans} onClose={() => setHistory(null)} />
 			)}
 
 			<ConfirmModal
-				isOpen={!!revokeTarget}
-				onClose={() => setRevokeTarget(null)}
-				onConfirm={() => handleRevoke(revokeTarget!)}
-				title="Revoke License"
-				message={`Are you sure you want to revoke the license for ${revokeTarget?.userEmail || revokeTarget?.userId}?`}
+				isOpen={!!revoking}
+				onClose={() => setRevoking(null)}
+				onConfirm={async () => {
+					if (!revoking) return;
+					await revoke.mutateAsync(revoking.licenseId).then(
+						() => showToast("License revoked", "success"),
+						(error) => showToast(errorText(error), "error"),
+					);
+				}}
+				title={`Revoke the license of ${revoking ? who(revoking) : ""}?`}
+				message={`A subscription that pays for it is canceled at once. Nothing is refunded. ${
+					freePlan
+						? `The license moves to the ${freePlan.name} plan, with no end date.`
+						: "The license is removed and this person loses what it gave."
+				}`}
 				confirmText="Revoke"
 				variant="danger"
 			/>
@@ -1317,60 +592,91 @@ function LicensesTab({
 	);
 }
 
-// ===========================================================================
-// License History Modal
-// ===========================================================================
+const CHANGES: Record<string, string> = {
+	created: "Created",
+	status_changed: "Status changed",
+	plan_changed: "Plan changed",
+	expiry_extended: "End date moved later",
+	expiry_reduced: "End date moved earlier",
+	renewed: "Renewed",
+	expired: "Expired",
+	deleted: "Removed",
+};
 
-function LicenseHistoryModal({ appId, licenseId, onClose }: { appId: string; licenseId: string; onClose: () => void }) {
-	const { data, isLoading } = useV2LicenseHistory(appId, licenseId);
-	const history = data?.history ?? [];
+const REASONS: Record<string, string> = {
+	admin_manual: "By an admin",
+	admin_canceled: "Canceled by an admin",
+	user_canceled: "Canceled by the person",
+	app_canceled: "Canceled by the app",
+	purchase: "Purchase",
+	renewal: "Renewal",
+};
+
+function HistoryDialog({
+	appId,
+	license,
+	plans,
+	onClose,
+}: {
+	appId: string;
+	license: V2License;
+	plans: V2Plan[];
+	onClose: () => void;
+}) {
+	const query = useV2LicenseHistory(appId, license.licenseId);
+	const history = query.data?.history;
+
+	// The API stores what changed as an object. A plan may be an internal number there, which has no name here.
+	const describe = (change: unknown) => {
+		if (!change || typeof change !== "object") return "";
+		const record = change as Record<string, unknown>;
+		const parts: string[] = [];
+		const plan = plans.find((p) => p.planId === record["plan_id"]);
+		if (plan) parts.push(`Plan: ${plan.name}`);
+		const status = record["status"];
+		if (typeof status === "string") parts.push(`Status: ${STATUSES[status] ?? words(status)}`);
+		if ("valid_until" in record) {
+			parts.push(`Valid until: ${formatValidUntil(record["valid_until"] as string | null)}`);
+		}
+		if (record["subscription_status"] === "canceled") parts.push("Subscription canceled at the end of the period");
+		if (record["resumed"]) parts.push("Subscription resumed");
+		return parts.join(" · ");
+	};
 
 	return (
-		<Dialog open onOpenChange={() => onClose()}>
-			<DialogPopup>
+		<Dialog open onOpenChange={(open) => !open && onClose()}>
+			<DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-lg flex-col">
 				<DialogHeader>
-					<DialogTitle>License History</DialogTitle>
+					<DialogTitle>History of {license.userName || license.userEmail || "this license"}</DialogTitle>
 				</DialogHeader>
-				<DialogBody>
-					{isLoading ? (
-						<div className="flex justify-center py-8">
-							<Spinner />
-						</div>
+				<DialogBody className="min-h-0 overflow-y-auto">
+					<p className="text-xs break-all text-muted">
+						<code>{license.licenseId}</code>
+					</p>
+					{query.isPending ? (
+						<PageLoader />
+					) : !history ? (
+						<LoadFailed onRetry={query.refetch}>The history did not load.</LoadFailed>
 					) : history.length === 0 ? (
-						<Text className="text-muted text-center py-8">No history entries</Text>
+						<EmptyState icon={IconType.Clock} title="No changes recorded" />
 					) : (
-						<div className="space-y-3 max-h-96 overflow-y-auto">
+						<ul className="divide-y divide-border">
 							{history.map((entry) => (
-								<div key={entry.historyId} className="p-3 rounded-lg border border-card-border">
-									<div className="flex items-center justify-between mb-1">
-										<Chip size="sm" variant="default">
-											{entry.changeType}
-										</Chip>
-										<Text className="text-xs text-muted">
-											{new Date(entry.createdAt).toLocaleString()}
-										</Text>
+								<li key={entry.historyId} className="py-3 text-sm">
+									<div className="flex flex-wrap justify-between gap-x-3">
+										<span className="font-medium">
+											{CHANGES[entry.changeType] ?? words(entry.changeType)}
+										</span>
+										<span className="text-muted">{formatDateTime(entry.createdAt)}</span>
 									</div>
-									{entry.oldValue && (
-										<Text className="text-xs text-muted">
-											From:{" "}
-											{typeof entry.oldValue === "object"
-												? JSON.stringify(entry.oldValue)
-												: entry.oldValue}
-										</Text>
+									<div className="text-muted">{describe(entry.newValue)}</div>
+									{entry.reason && (
+										<div className="text-muted">{REASONS[entry.reason] ?? words(entry.reason)}</div>
 									)}
-									{entry.newValue && (
-										<Text className="text-xs text-muted">
-											To:{" "}
-											{typeof entry.newValue === "object"
-												? JSON.stringify(entry.newValue)
-												: entry.newValue}
-										</Text>
-									)}
-									{entry.reason && <Text className="text-xs text-muted mt-1">{entry.reason}</Text>}
-									{entry.notes && <Text className="text-xs text-muted italic">{entry.notes}</Text>}
-								</div>
+									{entry.notes && <div>Note: {entry.notes}</div>}
+								</li>
 							))}
-						</div>
+						</ul>
 					)}
 				</DialogBody>
 				<DialogFooter>

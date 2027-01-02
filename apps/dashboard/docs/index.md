@@ -40,7 +40,7 @@ features:
 ## Quick Start
 
 1. Sign in at [manage.nubeauth.com](https://manage.nubeauth.com), create a project and add an app.
-2. In **App Settings → Authentication**, add your callback address to **Redirect URIs** and your site to **CORS Origins**.
+2. In **App settings → Sign-in**, add your callback address to **Redirect URIs** and your site to **CORS origins**.
 3. Install the SDK:
 
 ```bash

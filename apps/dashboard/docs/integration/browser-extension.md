@@ -31,7 +31,7 @@ The ID of an unpacked extension can differ from the one in the store. Add both a
 }
 ```
 
-`host_permissions` lets the extension call the API, so it needs no entry under **CORS Origins**.
+`host_permissions` lets the extension call the API, so it needs no entry under **CORS origins**.
 
 ## Background Service Worker
 
@@ -168,7 +168,7 @@ Run `chrome.identity.getRedirectURL('callback')` in the extension's console, and
 
 ### `Origin not allowed`
 
-The app has **Allowed Hosts** set. Add your extension's ID to the list.
+The app has **Allowed hosts** set. Add your extension's ID to the list.
 
 ## Next Steps
 

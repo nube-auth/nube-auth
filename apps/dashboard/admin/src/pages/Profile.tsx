@@ -1,228 +1,75 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	CardHeader,
-	CardTitle,
-	Chip,
-	Field,
-	Icon,
-	IconType,
-	InfoGrid,
-	Input,
-	Label,
-	ProfileHeader,
-	Spinner,
-	Text,
-} from "@nube-auth/components";
+import { Button, Card, Field, formatDate, Input, initialsOf, Label } from "@nube-auth/components";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
-import { PageLoader } from "../components/PageLoader";
+import { type FormEvent, useState } from "react";
+import { PageHeader } from "../components/Page";
 import { fetchAPI, useMe } from "../hooks/api";
 
 export function ProfilePage() {
 	const queryClient = useQueryClient();
-	const [name, setName] = useState("");
-	const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-	// Fetch profile using shared hook
-	const { data: profile, isLoading } = useMe();
-
-	useEffect(() => {
-		setName(profile?.name || "");
-	}, [profile?.name]);
-
-	// Update profile mutation
-	const updateProfile = useMutation({
-		mutationFn: async (data: { name: string }) => {
-			return fetchAPI("/v1/admin/me", {
-				method: "PATCH",
-				body: JSON.stringify(data),
-			});
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["admin", "me"] });
-			setSuccessMessage("Profile updated successfully!");
-			setTimeout(() => setSuccessMessage(null), 3000);
-		},
+	const { data: me } = useMe();
+	const [typed, setTyped] = useState<string | null>(null);
+	const save = useMutation({
+		mutationFn: (name: string) => fetchAPI("/v1/admin/me", { method: "PATCH", body: JSON.stringify({ name }) }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "me"] }),
 	});
+	// The layout only shows this page to someone who is signed in.
+	if (!me) return null;
 
-	const handleSave = (e: FormEvent) => {
-		e.preventDefault();
-		if (!name.trim()) return;
-		updateProfile.mutate({ name: name.trim() });
-	};
-
-	if (isLoading) {
-		return <PageLoader />;
-	}
-
-	if (!profile) {
-		return <Alert variant="danger">Failed to load profile</Alert>;
-	}
-
-	const email = profile.email || profile.primary_email || "";
-	const createdAt = (profile as { createdAt?: string | null }).createdAt;
-	const formatDate = (value?: string | null) => {
-		if (!value) return "Recently";
-		return new Date(value).toLocaleDateString("en-US", {
-			month: "short",
-			day: "numeric",
-			year: "numeric",
-		});
-	};
-
-	const initials = profile.name
-		? profile.name
-				.split(" ")
-				.map((n) => n[0])
-				.join("")
-				.toUpperCase()
-				.slice(0, 2)
-		: email.charAt(0).toUpperCase() || "U";
+	const email = me.email || me.primary_email || "";
+	const name = typed ?? me.name ?? "";
+	const facts = [
+		["Email", email],
+		["Member since", me.createdAt ? formatDate(me.createdAt) : "–"],
+		["User ID", me.id],
+	];
 
 	return (
-		<div className="space-y-6">
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Profile</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
-			<ProfileHeader
-				name={profile.name || "Admin"}
-				email={email}
-				meta="Admin account"
-				avatar={
-					<div className="size-16 rounded-full bg-primary text-white grid place-items-center font-semibold ring-2 ring-card-border/80 shadow-sm">
-						{initials}
-					</div>
-				}
-			/>
-
-			<Card>
-				<CardBody>
-					<InfoGrid
-						items={[
-							{ label: "Email", value: email },
-							{
-								label: "Status",
-								value: (
-									<span className="inline-flex items-center gap-2">
-										<span className="size-2 rounded-full bg-emerald-500" /> Active
-									</span>
-								),
-							},
-							{
-								label: "Account Type",
-								value: (
-									<span className="inline-flex items-center gap-2">
-										<Icon icon={IconType.User} size={16} /> Admin
-									</span>
-								),
-							},
-							{ label: "Joined", value: formatDate(createdAt) },
-						]}
-						columns={4}
-					/>
-				</CardBody>
-			</Card>
-
-			{/* Success Message */}
-			{successMessage && (
-				<Alert variant="success" className="items-center gap-2">
-					<Icon icon={IconType.CheckCircle} size={20} bold className="shrink-0" />
-					<span>{successMessage}</span>
-				</Alert>
-			)}
-
-			<Card>
-				<CardHeader>
-					<CardTitle>Personal Information</CardTitle>
-				</CardHeader>
-				<CardBody>
-					<form onSubmit={handleSave} className="flex flex-col gap-6">
-						<Field>
-							<Label>Email Address</Label>
-							<div className="flex items-center gap-2">
-								<Input type="email" value={email} disabled className="flex-1" />
-								<Chip variant="success" size="sm" pill>
-									Verified
-								</Chip>
-							</div>
-							<Text className="text-sm text-muted mt-1">Email cannot be changed here.</Text>
-						</Field>
-
-						<Field>
-							<Label htmlFor="displayName">Display Name</Label>
-							<Input
-								id="displayName"
-								type="text"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								placeholder="Enter your name"
-							/>
-							<Text className="text-sm text-muted mt-1">
-								This name is shown across the admin dashboard.
-							</Text>
-						</Field>
-
-						<div>
-							<Button type="submit" disabled={updateProfile.isPending || !name.trim()}>
-								{updateProfile.isPending ? (
-									<>
-										<Spinner />
-										Saving...
-									</>
-								) : (
-									<>
-										<Icon icon={IconType.Check} size={18} bold />
-										Save Changes
-									</>
-								)}
-							</Button>
+		<>
+			<PageHeader title="Profile">Your team and the apps you sign in to see your name.</PageHeader>
+			<Card className="max-w-2xl">
+				<form
+					onSubmit={(event: FormEvent) => {
+						event.preventDefault();
+						save.mutate(name.trim());
+					}}
+					className="flex flex-wrap items-end gap-4 p-5"
+				>
+					<span
+						aria-hidden="true"
+						className="grid size-14 place-items-center self-center rounded-full bg-(--info-bg) text-lg font-semibold text-(--info-text)"
+					>
+						{initialsOf(me.name || email)}
+					</span>
+					<Field className="min-w-52 flex-1">
+						<Label htmlFor="profile-name">Name</Label>
+						<Input
+							id="profile-name"
+							maxLength={100}
+							autoComplete="name"
+							value={name}
+							onChange={(event) => {
+								setTyped(event.target.value);
+								save.reset();
+							}}
+						/>
+					</Field>
+					<Button type="submit" disabled={save.isPending || !name.trim() || name.trim() === me.name}>
+						{save.isPending ? "Saving…" : "Save name"}
+					</Button>
+					<p role="status" className="w-full text-sm empty:hidden">
+						{save.isSuccess && <span className="text-success">Your name is saved.</span>}
+						{save.error && <span className="text-danger">{save.error.message}</span>}
+					</p>
+				</form>
+				<dl className="divide-y divide-border border-t border-border px-5 text-sm">
+					{facts.map(([label, value]) => (
+						<div key={label} className="flex flex-wrap justify-between gap-x-4 py-3.5">
+							<dt className="text-muted">{label}</dt>
+							<dd className="break-all">{value}</dd>
 						</div>
-					</form>
-
-					{updateProfile.isError && (
-						<Alert variant="danger" className="mt-4">
-							{updateProfile.error instanceof Error
-								? updateProfile.error.message
-								: "Failed to update profile"}
-						</Alert>
-					)}
-				</CardBody>
+					))}
+				</dl>
 			</Card>
-
-			<Card>
-				<CardHeader>
-					<CardTitle>Account Information</CardTitle>
-				</CardHeader>
-				<CardBody>
-					<div className="flex flex-col divide-y divide-border">
-						<div className="flex items-center justify-between py-4 first:pt-0 last:pb-0">
-							<div className="flex flex-col gap-1">
-								<Text className="text-sm font-medium">User ID</Text>
-								<Text className="text-sm text-muted">Public identifier</Text>
-							</div>
-							<code className="text-sm bg-accent px-2 py-1 rounded">{profile.id}</code>
-						</div>
-						<div className="flex items-center justify-between py-4 first:pt-0 last:pb-0">
-							<div className="flex flex-col gap-1">
-								<Text className="text-sm font-medium">Account Created</Text>
-								<Text className="text-sm text-muted">When this admin account was created</Text>
-							</div>
-							<Text className="text-sm">{formatDate(createdAt)}</Text>
-						</div>
-					</div>
-				</CardBody>
-			</Card>
-		</div>
+		</>
 	);
 }

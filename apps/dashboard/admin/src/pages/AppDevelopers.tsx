@@ -1,665 +1,266 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Heading,
-	Tabs,
-	TabsItem,
-	TabsList,
-	TabsPanel,
-	Text,
-} from "@nube-auth/components";
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Alert, Card, Tabs, TabsItem, TabsList, TabsPanel } from "@nube-auth/components";
+import type { ReactNode } from "react";
+import { Link, useParams } from "react-router-dom";
+import { CodeBlock } from "../components/CodeBlock";
+import { LoadFailed, PageHeader } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
-import { config } from "../config";
-import { useApp, useProject } from "../hooks/api";
+import config from "../config";
+import { useApp } from "../hooks/api";
+
+function Step({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<Card className="min-w-0 space-y-3 px-5 py-4">
+			<h2 className="font-semibold">{title}</h2>
+			{children}
+		</Card>
+	);
+}
 
 export function AppDevelopersPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const _navigate = useNavigate();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
-	const [copied, setCopied] = useState(false);
-
-	const handleCopy = async (text: string) => {
-		try {
-			await navigator.clipboard.writeText(text);
-			setCopied(true);
-			setTimeout(() => setCopied(false), 2000);
-		} catch (_error) {
-			// Clipboard API may fail silently in some browsers
-		}
-	};
-
-	if (projectLoading || appLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project || !app) {
-		return <Alert variant="danger">Project or App not found</Alert>;
-	}
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
+	const query = useApp(projectId, appId);
+	const app = query.data;
 
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>Integration Guide</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			<PageHeader title="Integration guide">
+				Add sign-in and license checks to {app?.name ?? "your app"}.
+			</PageHeader>
+			{query.isPending ? (
+				<PageLoader />
+			) : !app ? (
+				<LoadFailed onRetry={query.refetch}>The guide did not load.</LoadFailed>
+			) : (
+				<Guide
+					base={`/projects/${projectId}/apps/${appId}`}
+					appId={app.id}
+					redirectUris={app.redirectUris}
+					providers={app.enabledProviders}
+				/>
+			)}
+		</>
+	);
+}
 
-			{/* Page Header */}
-			<Text className="text-muted">Learn how to integrate Nube Auth authentication into your application</Text>
+function Guide({
+	base,
+	appId,
+	redirectUris,
+	providers,
+}: {
+	base: string;
+	appId: string;
+	redirectUris: string[];
+	providers: string[];
+}) {
+	const gatewayUrl = config.gatewayUrl.replace(/\/$/, "");
+	const returnTo = redirectUris[0] ?? "https://yourapp.com/auth/callback";
+	// Without a provider the API uses Google, which this app may have turned off.
+	const github = !providers.includes("google");
+	const link = "text-primary underline";
 
-			{/* Tabs */}
-			<Tabs defaultValue="quickstart">
-				<TabsList>
-					<TabsItem value="quickstart">Quick Start</TabsItem>
-					<TabsItem value="react">React</TabsItem>
-					<TabsItem value="nextjs">Next.js</TabsItem>
+	const client = `const nube = new NubeAuthClient({
+  gatewayUrl: "${gatewayUrl}",
+  appId: "${appId}",
+});`;
+	const buildUrl = (indent: string) =>
+		[
+			"const { url, codeVerifier } = await nube.app.buildOAuthUrl({",
+			`  returnTo: "${returnTo}",`,
+			"});",
+			...(github ? ["const signInUrl = new URL(url);", 'signInUrl.searchParams.set("provider", "github");'] : []),
+		].join(`\n${indent}`);
+	const address = github ? "signInUrl.href" : "url";
+	let providerText = "This signs people in with Google.";
+	if (github) providerText = "The address must say provider=github, because Google is off for this app.";
+	else if (providers.includes("github")) providerText += " For GitHub, add provider=github to the address.";
+	const providerNote = (
+		<p className="text-sm text-muted">
+			{providerText} A provider that is switched off sends people back with{" "}
+			<code>?error=provider_not_enabled</code>.
+		</p>
+	);
+
+	return (
+		<>
+			<Step title="1. Allow your address">
+				<p className="text-sm text-muted">After sign-in, people are sent only to a redirect URI of this app.</p>
+				{redirectUris.length > 0 ? (
+					<ul className="space-y-1 font-mono text-sm break-all">
+						{redirectUris.map((uri) => (
+							<li key={uri}>{uri}</li>
+						))}
+					</ul>
+				) : (
+					<Alert variant="warning">
+						This app has no redirect URI, so sign-in does not work yet. Add one before you go on.
+					</Alert>
+				)}
+				<p className="text-sm text-muted">
+					Change them in{" "}
+					<Link to={`${base}/settings?tab=sign-in`} className={link}>
+						App settings
+					</Link>
+					. If your code calls Nube Auth from a browser, add your site to CORS origins there too.
+				</p>
+			</Step>
+
+			<Tabs defaultValue="javascript">
+				<TabsList className="self-start">
 					<TabsItem value="javascript">JavaScript</TabsItem>
-					<TabsItem value="backend">Backend</TabsItem>
+					<TabsItem value="react">React</TabsItem>
 				</TabsList>
 
-				<TabsPanel value="quickstart">
-					<Heading level={2} size="lg" className="text-xl font-bold mb-4">
-						Quick Start
-					</Heading>
-					<Text className="text-sm text-muted mb-6 leading-relaxed">
-						Get started with Nube Auth in 5 minutes. This guide will walk you through the basic setup.
-					</Text>
+				<TabsPanel value="javascript" className="flex min-w-0 flex-col gap-4">
+					<p className="text-sm text-muted">For a website with a server. The token stays on the server.</p>
+					<Step title="2. Install">
+						<CodeBlock label="Install command" code="npm install @nube-auth/client" />
+					</Step>
+					<Step title="3. Send people to sign in">
+						<CodeBlock
+							label="Sign-in code"
+							code={`import { NubeAuthClient } from "@nube-auth/client";
 
-					{/* Step 1 */}
-					<Card className="mb-4">
-						<CardBody>
-							<div className="flex items-center gap-3 mb-4">
-								<div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">
-									1
-								</div>
-								<Heading level={3} size="md" className="text-base font-semibold">
-									Install the Nube Auth SDK
-								</Heading>
-							</div>
-							<div className="relative">
-								<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0">
-									<code className="text-foreground">npm install @nube-auth/react</code>
-								</pre>
-								<Button
-									type="button"
-									variant="secondary"
-									size="sm"
-									onClick={() => handleCopy("npm install @nube-auth/react")}
-									className="absolute top-3 right-3"
-								>
-									{copied ? "✓ Copied" : "Copy"}
-								</Button>
-							</div>
-						</CardBody>
-					</Card>
+export ${client}
 
-					{/* Step 2 */}
-					<Card className="mb-4">
-						<CardBody>
-							<div className="flex items-center gap-3 mb-4">
-								<div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">
-									2
-								</div>
-								<Heading level={3} size="md" className="text-base font-semibold">
-									Get your App ID
-								</Heading>
-							</div>
-							<Text className="text-sm text-muted mb-3">Your App ID is:</Text>
-							<code className="block py-3 px-4 bg-muted/30 rounded-lg text-sm font-mono text-foreground">
-								{app.id}
-							</code>
-						</CardBody>
-					</Card>
-
-					{/* Step 3 */}
-					<Card className="mb-4">
-						<CardBody>
-							<div className="flex items-center gap-3 mb-4">
-								<div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">
-									3
-								</div>
-								<Heading level={3} size="md" className="text-base font-semibold">
-									Wrap your app with NubeAuthProvider
-								</Heading>
-							</div>
-							<div className="relative">
-								<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-									<code className="text-foreground">{`import { NubeAuthProvider } from '@nube-auth/react';
-
-function App() {
-  return (
-    <NubeAuthProvider appId="${app.id}">
-      <YourApp />
-    </NubeAuthProvider>
-  );
-}`}</code>
-								</pre>
-							</div>
-						</CardBody>
-					</Card>
-
-					{/* Step 4 */}
-					<Card>
-						<CardBody>
-							<div className="flex items-center gap-3 mb-4">
-								<div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">
-									4
-								</div>
-								<Heading level={3} size="md" className="text-base font-semibold">
-									Use the auth hook
-								</Heading>
-							</div>
-							<div className="relative">
-								<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-									<code className="text-foreground">{`import { useAuth } from '@nube-auth/react';
-
-function YourComponent() {
-  const { user, isAuthenticated, login, logout } = useAuth();
-
-  if (!isAuthenticated) {
-    return <Button onClick={() => login('google')}>Sign in</Button>;
-  }
-
-  return (
-    <div>
-      <Text>Welcome, {user.name}!</Text>
-      <Button onClick={logout}>Sign out</Button>
-    </div>
-  );
-}`}</code>
-								</pre>
-							</div>
-						</CardBody>
-					</Card>
-
-					{/* Next Steps */}
-					<div className="mt-8 p-5 bg-muted/30 rounded-lg border border-border">
-						<Heading level={3} size="md" className="text-base font-semibold mb-3">
-							Next Steps
-						</Heading>
-						<ul className="m-0 pl-5 text-sm text-muted leading-loose">
-							<li>Check out framework-specific guides in the tabs above</li>
-							<li>Configure OAuth providers in your app settings</li>
-							<li>Set up backend verification for API routes</li>
-							<li>
-								<Link to={`/projects/${projectId}/apps/${appId}/api-keys`} className="text-primary">
-									Get your API keys
-								</Link>{" "}
-								for backend integration
-							</li>
-						</ul>
-					</div>
+// In your /login route
+export async function startSignIn() {
+  ${buildUrl("  ")}
+  // Keep codeVerifier in an httpOnly cookie, then redirect to the address.
+  return { redirectTo: ${address}, codeVerifier };
+}`}
+						/>
+						{providerNote}
+					</Step>
+					<Step title="4. Swap the code for a session">
+						<p className="text-sm text-muted">
+							Your redirect URI receives <code>?code=</code>. The code works once and lasts 60 seconds.
+						</p>
+						<CodeBlock
+							label="Callback code"
+							code={`// In your callback route, with the code and the cookie from step 3
+export async function finishSignIn(code: string, codeVerifier: string) {
+  const { sessionToken, userId } = await nube.app.exchangeCode(code, { codeVerifier });
+  // Keep both in your own session.
+  return { sessionToken, userId };
+}`}
+						/>
+					</Step>
+					<Step title="5. Check the license">
+						<CodeBlock
+							label="License code"
+							code={`export async function hasLicense(sessionToken: string) {
+  const user = new NubeAuthClient({
+    gatewayUrl: "${gatewayUrl}",
+    appId: "${appId}",
+    sessionToken,
+  });
+  return user.license.isActive();
+}`}
+						/>
+					</Step>
 				</TabsPanel>
 
-				<TabsPanel value="react">
-					<Heading level={2} size="lg" className="text-xl font-bold mb-4">
-						React Integration
-					</Heading>
-					<Text className="text-sm text-muted mb-6 leading-relaxed">
-						Complete guide for integrating Nube Auth into your React application.
-					</Text>
+				<TabsPanel value="react" className="flex min-w-0 flex-col gap-4">
+					<p className="text-sm text-muted">For a React app without a server of its own.</p>
+					<Step title="2. Install">
+						<CodeBlock label="Install command" code="npm install @nube-auth/client" />
+					</Step>
+					<Step title="3. Send people to sign in">
+						<CodeBlock
+							label="Sign-in component"
+							code={`// sign-in.tsx
+import { NubeAuthClient } from "@nube-auth/client";
 
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Installation
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0">
-								<code className="text-foreground">npm install @nube-auth/react</code>
-							</pre>
-						</CardBody>
-					</Card>
+export ${client}
 
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Setup Provider
-							</Heading>
-							<Text className="text-sm text-muted mb-3">
-								Wrap your root component with the NubeAuthProvider:
-							</Text>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`import { NubeAuthProvider } from '@nube-auth/react';
-import { BrowserRouter } from 'react-router-dom';
+export function SignInButton() {
+  const signIn = async () => {
+    ${buildUrl("    ")}
+    sessionStorage.setItem("code_verifier", codeVerifier);
+    window.location.assign(${address});
+  };
+  return <button type="button" onClick={signIn}>Sign in</button>;
+}`}
+						/>
+						{providerNote}
+					</Step>
+					<Step title="4. Swap the code for a session">
+						<p className="text-sm text-muted">
+							Show this at your redirect URI. The code works once and lasts 60 seconds.
+						</p>
+						<CodeBlock
+							label="Callback component"
+							code={`import { useEffect, useRef, useState } from "react";
+import { nube } from "./sign-in";
 
-function App() {
-  return (
-    <BrowserRouter>
-      <NubeAuthProvider 
-        appId="${app.id}"
-        redirectUrl="/dashboard"
-      >
-        <YourRoutes />
-      </NubeAuthProvider>
-    </BrowserRouter>
-  );
-}
+export function Callback() {
+  const started = useRef(false);
+  const [error, setError] = useState<string | null>(null);
 
-export default App;`}</code>
-							</pre>
-						</CardBody>
-					</Card>
+  useEffect(() => {
+    // The code works once, and React's strict mode runs effects twice.
+    if (started.current) return;
+    started.current = true;
 
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								useAuth Hook
-							</Heading>
-							<Text className="text-sm text-muted mb-3">Access authentication state and methods:</Text>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`import { useAuth } from '@nube-auth/react';
-
-function Dashboard() {
-  const { 
-    user,           // User object with name, email, avatar
-    isAuthenticated,// Boolean: true if logged in
-    isLoading,      // Boolean: true while checking auth
-    login,          // Function: login(provider: 'google' | 'github')
-    logout          // Function: logout()
-  } = useAuth();
-
-  if (isLoading) {
-    return <div>Loading...</div>;
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div>
-        <Button onClick={() => login('google')}>
-          Sign in with Google
-        </Button>
-        <Button onClick={() => login('github')}>
-          Sign in with GitHub
-        </Button>
-      </div>
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const codeVerifier = sessionStorage.getItem("code_verifier");
+    if (!code || !codeVerifier) {
+      setError(params.get("error") ?? "no code");
+      return;
+    }
+    nube.app.exchangeCode(code, { codeVerifier }).then(
+      ({ sessionToken }) => {
+        sessionStorage.setItem("session_token", sessionToken);
+        window.location.replace("/");
+      },
+      (reason: Error) => setError(reason.message),
     );
-  }
+  }, []);
 
-  return (
-    <div>
-      <Heading level={1} size="lg">Welcome, {user.name}!</Heading>
-      <img src={user.avatar} alt={user.name} />
-      <Text>{user.email}</Text>
-      <Button onClick={logout}>Sign out</Button>
-    </div>
-  );
-}`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card>
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Protected Routes
-							</Heading>
-							<Text className="text-sm text-muted mb-3">Create a component to protect routes:</Text>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`import { useAuth } from '@nube-auth/react';
-import { Navigate } from 'react-router-dom';
-
-function ProtectedRoute({ children }) {
-  const { isAuthenticated, isLoading } = useAuth();
-
-  if (isLoading) {
-    return <div>Loading...</div>;
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
-}
-
-// Usage:
-<Route path="/dashboard" element={
-  <ProtectedRoute>
-    <Dashboard />
-  </ProtectedRoute>
-} />`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-				</TabsPanel>
-
-				<TabsPanel value="nextjs">
-					<Heading level={2} size="lg" className="text-xl font-bold mb-4">
-						Next.js Integration
-					</Heading>
-					<Text className="text-sm text-muted mb-6 leading-relaxed">
-						Complete guide for integrating Nube Auth into your Next.js application (App Router).
-					</Text>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Installation
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0">
-								<code className="text-foreground">npm install @nube-auth/react</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Setup Provider (app/layout.tsx)
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`'use client';
-
-import { NubeAuthProvider } from '@nube-auth/react';
-
-export default function RootLayout({ children }) {
-  return (
-    <html lang="en">
-      <body>
-        <NubeAuthProvider 
-          appId="${app.id}"
-          redirectUrl="/dashboard"
-        >
-          {children}
-        </NubeAuthProvider>
-      </body>
-    </html>
-  );
-}`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Client Component
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`'use client';
-
-import { useAuth } from '@nube-auth/react';
-
-export default function Dashboard() {
-  const { user, isAuthenticated, login, logout } = useAuth();
-
-  if (!isAuthenticated) {
-    return <Button onClick={() => login('google')}>Sign in</Button>;
-  }
-
-  return (
-    <div>
-      <Heading level={1} size="lg">Welcome, {user.name}!</Heading>
-      <Button onClick={logout}>Sign out</Button>
-    </div>
-  );
-}`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card>
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Server-Side Verification
-							</Heading>
-							<Text className="text-sm text-muted mb-3">
-								Verify sessions in Server Components or API Routes:
-							</Text>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`// app/api/protected/route.ts
-import { verifySession } from '@nube-auth/next';
-
-export async function GET(request: Request) {
-  const session = await verifySession(request);
-  
-  if (!session) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  return Response.json({ 
-    message: 'Protected data',
-    userId: session.userId 
+  return <p>{error ? \`Sign-in failed: \${error}\` : "Signing in"}</p>;
+}`}
+						/>
+					</Step>
+					<Step title="5. Check the license">
+						<CodeBlock
+							label="License code"
+							code={`export async function hasLicense() {
+  const response = await fetch("${gatewayUrl}/v1/license/${appId}?app=${appId}", {
+    headers: { Authorization: \`Bearer \${sessionStorage.getItem("session_token")}\` },
   });
-}`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-				</TabsPanel>
-
-				<TabsPanel value="javascript">
-					<Heading level={2} size="lg" className="text-xl font-bold mb-4">
-						Vanilla JavaScript
-					</Heading>
-					<Text className="text-sm text-muted mb-6 leading-relaxed">
-						Use Nube Auth without any framework.
-					</Text>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Installation
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0">
-								<code className="text-foreground">npm install @nube-auth/client</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Initialize Client
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`import { NubeAuthClient } from '@nube-auth/client';
-
-const client = new NubeAuthClient({
-  appId: '${app.id}',
-  redirectUrl: '/dashboard'
-});
-
-// Login with Google
-document.querySelector('#google-login').addEventListener('click', () => {
-  client.auth.login({ provider: 'google' });
-});
-
-// Check current user
-async function checkAuth() {
-  try {
-    const user = await client.auth.getUser();
-    console.log('Logged in:', user);
-    document.querySelector('#user-name').textContent = user.name;
-  } catch (error) {
-    console.log('Not logged in');
-    window.location.href = '/login';
-  }
-}
-
-// Logout
-document.querySelector('#logout').addEventListener('click', async () => {
-  await client.auth.logout();
-  window.location.href = '/';
-});
-
-checkAuth();`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card>
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								HTML Example
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`<!DOCTYPE html>
-<html>
-<head>
-  <title>My App</title>
-</head>
-<body>
-  <div id="app">
-    <Button id="google-login">Sign in with Google</Button>
-    <div id="user-profile" style="display: none;">
-      <Heading level={2} size="lg">Welcome, <span id="user-name"></span>!</Heading>
-      <Button id="logout">Sign out</Button>
-    </div>
-  </div>
-
-  <script type="module" src="/main.js"></script>
-</body>
-</html>`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-				</TabsPanel>
-
-				<TabsPanel value="backend">
-					<Heading level={2} size="lg" className="text-xl font-bold mb-4">
-						Backend Verification
-					</Heading>
-					<Text className="text-sm text-muted mb-6 leading-relaxed">
-						Verify user sessions and protect your API endpoints.
-					</Text>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Node.js/Express
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`import { verifySession } from '@nube-auth/node';
-
-// Middleware
-async function requireAuth(req, res, next) {
-  const session = await verifySession(
-    req.headers.authorization,
-    { appId: '${app.id}' }
-  );
-
-  if (!session) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
-  req.user = session;
-  next();
-}
-
-// Protected route
-app.get('/api/protected', requireAuth, (req, res) => {
-  res.json({ 
-    message: 'Protected data',
-    userId: req.user.id,
-    email: req.user.email
-  });
-});`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card className="mb-4">
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								Python/Flask
-							</Heading>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`from functools import wraps
-import requests
-
-NUBE_AUTH_API = "${config.gatewayUrl}"
-APP_ID = "${app.id}"
-
-def require_auth(f):
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        token = request.headers.get('Authorization')
-        
-        if not token:
-            return {'error': 'Unauthorized'}, 401
-        
-        # Verify with Nube Auth
-        response = requests.get(
-            f"{NUBE_AUTH_API}/v1/verify",
-            headers={'Authorization': token, 'X-App-ID': APP_ID}
-        )
-        
-        if response.status_code != 200:
-            return {'error': 'Invalid session'}, 401
-        
-        request.user = response.json()
-        return f(*args, **kwargs)
-    
-    return decorated_function
-
-@app.route('/api/protected')
-@require_auth
-def protected_route():
-    return {
-        'message': 'Protected data',
-        'user_id': request.user['id']
-    }`}</code>
-							</pre>
-						</CardBody>
-					</Card>
-
-					<Card>
-						<CardBody>
-							<Heading level={3} size="md" className="text-base font-semibold mb-3">
-								API Keys
-							</Heading>
-							<Text className="text-sm text-muted mb-3">
-								For server-to-server communication, use your Service Token:
-							</Text>
-							<pre className="bg-muted/50 p-4 rounded-lg overflow-x-auto text-sm font-mono m-0 leading-relaxed">
-								<code className="text-foreground">{`// Find or create a user of your app by email
-const response = await fetch('${config.gatewayUrl}/v1/s2s/users/provision', {
-  method: 'POST',
-  headers: {
-    'X-Nube-Service-Token': process.env.NUBE_AUTH_SERVICE_TOKEN,
-    'Content-Type': 'application/json'
-  },
-  body: JSON.stringify({ email: 'user@example.com' })
-});
-
-const { data } = await response.json(); // data.userId`}</code>
-							</pre>
-							<div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-md text-sm text-muted">
-								<strong className="text-amber-500">Important:</strong> Never expose your Service Token
-								in client-side code!{" "}
-								<Link to={`/projects/${projectId}/apps/${appId}/api-keys`} className="text-primary">
-									Get your API keys →
-								</Link>
-							</div>
-						</CardBody>
-					</Card>
+  return response.ok && (await response.json()).status === "active";
+}`}
+						/>
+						<p className="text-sm text-muted">
+							The <code>@nube-auth/react</code> hooks, such as <code>useLicense</code>, work only when
+							your site and the API share a parent domain.
+						</p>
+					</Step>
 				</TabsPanel>
 			</Tabs>
-		</div>
+
+			<Step title="6. From your backend">
+				<p className="text-sm text-muted">
+					This lists the users who have a license. It needs the client secret from{" "}
+					<Link to={`${base}/api-keys`} className={link}>
+						API keys
+					</Link>
+					, which never goes into browser code.
+				</p>
+				<CodeBlock
+					label="Backend request"
+					code={`curl ${gatewayUrl}/v1/app/${appId}/users \\
+  -H "Authorization: Bearer $NUBE_APP_SECRET"`}
+				/>
+			</Step>
+
+			<p>
+				<a href={`${config.docsUrl}/integration/quickstart`} target="_blank" rel="noreferrer" className={link}>
+					Read more in the docs
+				</a>
+			</p>
+		</>
 	);
 }

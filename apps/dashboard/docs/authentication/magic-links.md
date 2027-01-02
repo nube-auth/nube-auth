@@ -5,7 +5,7 @@ description: Sign in with an emailed code or link
 
 One email holds both a six-digit code and a magic link. The user can use either.
 
-The SDK has no method for this, so call the API. From a browser, add `?app=` and list your site under the app's **CORS Origins**.
+The SDK has no method for this, so call the API. From a browser, add `?app=` and list your site under the app's **CORS origins**.
 
 ## Send the Email
 

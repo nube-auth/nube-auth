@@ -1,9 +1,8 @@
-import { Alert, Button, Card, Field, Input, Label } from "@nube-auth/components";
+import { Alert, Button, Card, Field, formatDate, Input, initialsOf, Label } from "@nube-auth/components";
 import { type FormEvent, useEffect, useState } from "react";
 import { PageLoader } from "../components/PageLoader";
 import { PageTitle } from "../components/Section";
 import { useMe } from "../hooks/api";
-import { formatDate, initialsOf } from "../lib/format";
 
 export function ProfilePage() {
 	const { user, isLoading, refetch, update, isUpdating, updateError } = useMe();

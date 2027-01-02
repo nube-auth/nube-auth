@@ -15,11 +15,13 @@ async function loadCatalog(signal: AbortSignal) {
 
 interface IconPickerProps {
 	selectedIconId: string;
+	/** Shown when the saved icon is not in the set. */
+	fallbackId?: string;
 	onSelect: (iconId: string) => void;
 	label?: string;
 }
 
-export function IconPicker({ selectedIconId, onSelect, label = "Icon" }: IconPickerProps) {
+export function IconPicker({ selectedIconId, fallbackId, onSelect, label = "Icon" }: IconPickerProps) {
 	const triggerId = useId();
 	const searchInput = useRef<HTMLInputElement>(null);
 	const [open, setOpen] = useState(false);
@@ -71,10 +73,10 @@ export function IconPicker({ selectedIconId, onSelect, label = "Icon" }: IconPic
 			<Popover.Root open={open} onOpenChange={changeOpen}>
 				<Popover.Trigger
 					id={triggerId}
-					className="flex w-full items-center gap-3 rounded-md border border-card-border bg-card-bg px-3.5 py-2 text-13px text-text-primary transition-colors hover:border-card-hover-border focus-visible:outline-2 focus-visible:outline-primary"
+					className="flex w-full items-center gap-3 rounded-md border border-card-border bg-card-bg px-3.5 py-2 text-[13px] text-text-primary transition-colors hover:border-card-hover-border focus-visible:outline-2 focus-visible:outline-primary"
 				>
-					<span className="flex size-9 items-center justify-center rounded-md bg-surface-secondary">
-						<EntityIcon id={selectedIconId} size={20} className="text-primary" />
+					<span className="flex size-9 items-center justify-center rounded-md bg-(--surface-secondary)">
+						<EntityIcon id={selectedIconId} fallbackId={fallbackId} size={20} className="text-primary" />
 					</span>
 					<span className="flex-1 text-left">{iconLabel(selectedIconId)}</span>
 					<span
@@ -112,12 +114,12 @@ export function IconPicker({ selectedIconId, onSelect, label = "Icon" }: IconPic
 							</div>
 							<div key={page} className="min-h-0 overflow-y-auto p-3">
 								{catalog.isPending ? (
-									<p role="status" className="px-2 py-6 text-center text-13px text-muted">
+									<p role="status" className="px-2 py-6 text-center text-[13px] text-muted">
 										Loading icons…
 									</p>
 								) : catalog.isError ? (
 									<div className="flex flex-col items-center gap-2 py-6">
-										<p role="status" className="text-13px text-muted">
+										<p role="status" className="text-[13px] text-muted">
 											Couldn’t load icons.
 										</p>
 										<Button
@@ -144,10 +146,10 @@ export function IconPicker({ selectedIconId, onSelect, label = "Icon" }: IconPic
 														onSelect(id);
 														changeOpen(false);
 													}}
-													className={`flex min-w-0 flex-col items-center gap-1.5 rounded-md border p-1.5 text-center focus-visible:outline-2 focus-visible:outline-primary ${selected ? "border-primary bg-surface-secondary text-primary" : "border-transparent text-muted hover:bg-surface-hover hover:text-text-primary"}`}
+													className={`flex min-w-0 flex-col items-center gap-1.5 rounded-md border p-1.5 text-center focus-visible:outline-2 focus-visible:outline-primary ${selected ? "border-primary bg-(--surface-secondary) text-primary" : "border-transparent text-muted hover:bg-(--surface-hover) hover:text-text-primary"}`}
 												>
 													<EntityIcon id={id} size={22} />
-													<span className="line-clamp-2 text-11px leading-tight [overflow-wrap:anywhere]">
+													<span className="line-clamp-2 text-[11px] leading-tight [overflow-wrap:anywhere]">
 														{label}
 													</span>
 												</button>
@@ -155,14 +157,14 @@ export function IconPicker({ selectedIconId, onSelect, label = "Icon" }: IconPic
 										})}
 									</div>
 								) : (
-									<p role="status" className="px-2 py-6 text-center text-13px text-muted">
+									<p role="status" className="px-2 py-6 text-center text-[13px] text-muted">
 										No icons match your search.
 									</p>
 								)}
 							</div>
 							{matches.length > 0 && (
 								<div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border px-3 py-2">
-									<p role="status" className="text-11px text-muted">
+									<p role="status" className="text-[11px] text-muted">
 										{page * PAGE_SIZE + 1}–{page * PAGE_SIZE + visibleIcons.length} of{" "}
 										{matches.length.toLocaleString()}
 									</p>

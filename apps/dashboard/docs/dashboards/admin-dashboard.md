@@ -3,22 +3,24 @@ title: Admin Dashboard
 description: Guide to the Nube Auth Admin Dashboard
 ---
 
-Open **[manage.nubeauth.com](https://manage.nubeauth.com)** and sign in with Google. The sidebar changes with where you are: all projects, one project, or one app.
+Open **[manage.nubeauth.com](https://manage.nubeauth.com)** and sign in with Google. The menu changes with where you are: everything, one project, or one app. Inside a project or an app, its name at the top of the menu opens the others.
 
 ## Projects
 
 ### Create a Project
 
-1. Open **Projects** and click **New Project**
+1. Open **Projects** and click **New project**
 2. Enter a name. The slug is filled in for you, and must not be in use yet
-3. Choose an icon and add a description if you like
-4. Click **Create Project**
+3. Add a description and choose an icon if you like
+4. Click **Create project**
 
 ### Overview and Statistics
 
-Both show the number of apps and users, the active licenses and the total revenue. The overview also lists the project's apps and team.
+**Overview** shows the number of apps and users, the licenses in use, what was paid, and the project's apps and team. Each currency has its own amount.
 
-### Settings
+**Statistics** shows the new users of each of the last 12 weeks, the licenses in use for each plan, and the users of each app.
+
+### Project Settings
 
 Change the name, slug and description, or delete the project. Only the owner can delete it.
 
@@ -28,67 +30,66 @@ Nobody can sign in to the apps of a deleted project. Deleting a project or an ap
 
 ## Apps
 
+An app's **Overview** shows its users, licenses, sessions and payments, the new users of each week, and what needs your attention, such as failed webhooks and overdue subscriptions.
+
 ### Create an App
 
-Open **Apps** in a project and click **New App**. There are four steps:
-
-1. **Basics** - name, slug, icon and description
-2. **Sign-in** - Google, GitHub, redirect URIs and allowed hosts
-3. **Session length** - in days
-4. **Licensing** - whether the app uses licenses, and the plan new users get
+Open **Apps** in a project and click **New app**. Enter a name, the redirect URI, and the providers people sign in with. Tick **This app has plans, free or paid** to start with a free plan that everyone gets. Everything else is in the app's settings.
 
 ### App Settings
 
 | Tab | Settings |
 |-----|----------|
 | **General** | Name, slug, description and icon |
-| **Authentication** | Session length, redirect URIs, allowed hosts and CORS origins |
-| **Licensing** | Licensing on or off, and several licenses per user |
-| **Danger Zone** | Delete the app |
+| **Sign-in** | Redirect URIs, CORS origins, allowed hosts and session length |
+| **Licensing** | Licensing on or off, and several licenses per person |
+| **Delete** | Delete the app |
 
-See [Configuration](/getting-started/configuration#app-settings) for what the authentication settings do.
+See [Configuration](/getting-started/configuration#app-settings) for what the sign-in settings do.
 
 ### OAuth Config
 
-Choose whether the app uses Google, GitHub or both. The keys for these providers belong to the whole installation, so there is nothing to enter here.
+Switch Google and GitHub on or off for the app. A provider that is off sends people back to your app with `?error=provider_not_enabled`. Sign-in by email is separate. The keys for these providers belong to the whole installation, so there is nothing to enter here.
 
 ## Users
 
-**App → Users** lists everyone who has signed in to the app, with their plan, license status, the day they joined and when the license ends. Search by name or email, or filter by status.
+**Users** in an app lists everyone who has signed in to it, with all their licenses. Search by name or email, or filter by status and plan.
 
-The menu on each user has:
+Click a person to open their panel:
 
-- **Suspend** or **Activate** - stops or restores the license
-- **Edit license** - changes the plan or status
-- **Remove from app** - ends their sessions in the app, removes their licenses and cancels a running subscription. Their Nube Auth account stays
+- **Change plan**, **Suspend** or **Make active again**, for each license
+- **Give a license**
+- **Remove from app** - ends their sessions in the app, removes their licenses and cancels running subscriptions. Their Nube Auth account stays
 
 ## Licenses & Plans
 
 See [Plans & Tiers](/licensing/plans) for creating plans and prices.
 
-The **Licenses** tab lists the app's licenses, which you can filter by status and source. From there you can see a license's history or revoke it. Revoking also cancels its subscription. If the app has a plan with the slug `free`, the user moves to that plan.
+The **Licenses** tab lists the app's licenses, which you can search, and filter by status and source. From there you can see a license's history or revoke it. Revoking also cancels its subscription. If the app has a plan with the slug `free`, the user moves to that plan.
 
-### Grant a License
+**All licenses** in the main menu lists the licenses of all your apps.
 
-1. Click **Grant License**
-2. Enter the user's ID, which starts with `USR0`
-3. Choose a plan, and add a note if you like
+### Give a License
 
-The license has no end date. If users have one license each in your app, it replaces the one they have.
+1. Click **Give a license**, here or in a user's panel
+2. Choose the person and the plan
+3. Enter a number of days, or leave it empty for a license without an end
+
+If people have one license each in your app, it replaces the one they have.
 
 ## Subscriptions
 
-**App → Subscriptions** lists subscriptions with their plan, price, status and current period.
+**Subscriptions** in an app lists them with their plan, price, status and next date.
 
-- **End now** cancels a subscription at once, also at the payment provider
-- **Resume** undoes a cancellation that has not taken effect yet
+- **End now** ends a subscription and its paid plan at once, also at the payment provider. Nothing is refunded
+- **Keep it running** undoes a cancellation that has not taken effect yet
 
 ## Promotions
 
-**App → Promotions** is for discounts:
+**Promotions** in an app is for discounts:
 
-1. Click **Create Promotion**. Choose a percentage or a fixed amount, when it starts and ends, how often it can be used, which plans it is for, and whether only new customers may use it
-2. Open **Codes** on the promotion and add a code, such as `SUMMER20`
+1. Click **Add a promotion**. Choose a percentage or a fixed amount, when it starts and ends, how often it can be used, which plans it is for, and whether only new customers may use it
+2. Open **Codes** in the menu of the promotion and add a code, such as `SUMMER20`
 
 Promotions are copied to your active payment providers. Pass the code as `promoCode` when you [create a checkout](/licensing/plans#sell-a-plan).
 
@@ -105,7 +106,7 @@ curl https://api.nubeauth.com/v1/app/APP0.../plans \
   -H "Authorization: Bearer YOUR_CLIENT_SECRET"
 ```
 
-Owners and admins can click **Reveal** to see the secret and the token. Create the first service token with **Regenerate Token**. Regenerating either one makes the old one stop working at once.
+Owners and admins can click **Show** to see the secret and the token. **Make a new one** replaces it, and the old one stops working at once.
 
 ::: warning
 Never put the client secret or the service token in browser code or version control.
@@ -113,15 +114,15 @@ Never put the client secret or the service token in browser code or version cont
 
 ## Webhooks to Your App
 
-**App → Webhooks** sends events to your server.
+**Webhooks** in an app sends events to your server.
 
-1. Click **Add Endpoint**, and enter an `https://` address and the events you want
+1. Click **Add an endpoint**, and enter an `https://` address and the events you want
 2. Copy the signing secret. It is shown only once
-3. Use **Send Test** to send a sample event
+3. Use **Send a test** in the endpoint's menu to send a sample event
 
-Your endpoint has 10 seconds to answer with a 2xx status. Otherwise the event is sent again, up to five times in all. The delivery logs show each attempt, and you can send an event again from there. An app can have up to 25 endpoints.
+Your endpoint has 10 seconds to answer with a 2xx status. Otherwise the event is sent again, up to five times in all. The deliveries show each attempt, and you can send an event again from there. An app can have up to 25 endpoints. Deleting one also deletes its deliveries.
 
-These events are sent today:
+These are the events:
 
 | Group | Events |
 |-------|--------|
@@ -130,23 +131,23 @@ These events are sent today:
 | Subscription | `subscription.created`, `subscription.renewed`, `subscription.canceled`, `subscription.resumed`, `subscription.payment_failed`, `subscription.refunded` |
 | Plan | `plan.created`, `plan.updated`, `plan.deleted` |
 
-The list in the dashboard has more names, which are not sent yet. See [how to check the signature](/licensing/overview#webhooks).
+See [how to check the signature](/licensing/overview#webhooks).
 
 ## Payment Providers
 
-Payments are set up per project, by its owner, in **Project → Payment Providers**. Add a provider, choose **Test** or **Production**, and enter its keys. They are encrypted, and the dashboard does not show them again.
+Payments are set up per project, by its owner, in **Payment providers**. Click **Add a provider**, choose **Test** or **Live**, and enter its keys. They are encrypted, and the dashboard does not show them again. To change one key later, enter them all again.
 
-The **default** provider takes the payments. You can change it here, or in **App → Payment Config**. Both change it for the whole project.
+The provider marked **Takes payments** is the one your apps use. Change it with **Use for payments** in the menu of another provider, or in **Payment config** in an app. Both change it for the whole project.
 
 ### Stripe
 
 1. Get your keys from the [Stripe Dashboard](https://dashboard.stripe.com)
 2. Add them to Nube Auth:
-   - **Publishable Key**
-   - **Secret Key**
-   - **Webhook Secret**
-3. In Stripe, add the webhook endpoint shown on the provider's page in the dashboard. It ends in this
-   configuration's ID: `https://api.nubeauth.com/v1/payment/webhooks/stripe/CFG0...`
+   - **Publishable key**
+   - **Secret key**
+   - **Webhook signing secret**, from step 3
+3. In Stripe, add the webhook address shown in the form. It ends in the ID of this provider:
+   `https://api.nubeauth.com/v1/payment/webhooks/stripe/CFG0...`. Stripe then gives you the signing secret
 4. Send it these events:
    - `checkout.session.completed`
    - `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`, for bank payments
@@ -156,35 +157,37 @@ The **default** provider takes the payments. You can change it here, or in **App
 
 ### Dodo Payments
 
-1. Copy the webhook URL shown in the form, and add it as an endpoint in your Dodo dashboard
-2. Enter the API key, and the webhook secret that Dodo gave you
+1. Copy the webhook address shown in the form, and add it as an endpoint in your Dodo dashboard
+2. Enter the API key, and the signing secret that Dodo gave you
 
 ## Team
 
-**Project → Team** lists the members and their [roles](/dashboards/overview#roles).
+**Team** in a project lists the members and their [roles](/dashboards/overview#roles).
 
-Owners and admins can click **Invite Member** and choose **Admin** or **Member**. Someone who already has a Nube Auth account is added at once. Anyone else gets an email, and joins when they sign in with that address within 7 days.
+Owners and admins can click **Invite someone** and choose **Admin** or **Member**. Someone who already has a Nube Auth account is added at once. Anyone else gets an email, and joins when they sign in with that address within 7 days.
 
 Only the owner can change a role. The owner cannot be removed.
 
 ## Billing
 
-**Billing** in the main menu covers all your projects. It shows revenue, refunds, active subscriptions and the latest purchases and transactions, for the dates you choose.
+**Billing** in the main menu covers all your projects. It shows what was paid and refunded, the running subscriptions, and every purchase and transaction, for the dates you choose. Search by customer.
 
-### Export
-
-**Export** downloads transactions as CSV or JSON. Filter by type, status, provider and date. One file holds the latest 100 that match, so use the dates to split a longer list.
+Each currency has its own total. Payments through a provider in **Test** mode are marked as such and are not counted.
 
 ### Refunds
 
-1. Open **Refunds** and click **Create Refund**
-2. Choose the purchase, the amount and the reason
+1. Find the purchase in **Billing**, and choose **Refund** in its menu
+2. Enter the amount and the reason
 
-A full refund ends the license once the payment provider confirms it. A partial refund leaves the license as it is.
+A full refund ends the license once the payment provider confirms it. A partial refund leaves the license as it is. **Refunds** lists the refunds you made.
 
-## Payment Webhooks
+### Export
 
-**Webhooks** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details.
+**Export** downloads your transactions as CSV or JSON. Filter by type, status, provider and date.
+
+## Provider Events
+
+**Provider events** in the main menu shows the events that Stripe and Dodo sent to Nube Auth. Filter by provider, status and date, and open an event to see its details.
 
 A failed event is tried again by itself a few times. You can also:
 

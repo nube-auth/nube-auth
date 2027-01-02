@@ -8,7 +8,7 @@ import config from "./config";
 import { useLogout, useMe } from "./hooks/api";
 import { AppSidebar } from "./layouts/AppSidebar";
 import { DashboardLayout } from "./layouts/DashboardLayout";
-import { LoginPage } from "./pages/Login";
+import { TopBarPath } from "./layouts/TopBarPath";
 import { NotFoundPage } from "./pages/NotFound";
 import { RootPage } from "./pages/Root";
 
@@ -98,10 +98,13 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
 	}
 
 	const topBar = (
-		<div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-			<ThemeToggle theme={theme} onToggle={() => setTheme(cycleTheme(theme))} />
-			<DocsLink href={config.docsUrl} />
-		</div>
+		<>
+			<TopBarPath />
+			<div className="flex shrink-0 items-center gap-2 sm:gap-3">
+				<ThemeToggle theme={theme} onToggle={() => setTheme(cycleTheme(theme))} />
+				<DocsLink href={config.docsUrl} />
+			</div>
+		</>
 	);
 
 	return (
@@ -123,7 +126,7 @@ function App() {
 					<ErrorBoundary>
 						<ThemeWrapper>
 							<Routes>
-								<Route path="/login" element={<LoginPage />} />
+								<Route path="/login" element={<RootPage />} />
 								<Route
 									path="/onboarding"
 									element={

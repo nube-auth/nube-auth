@@ -1,195 +1,102 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Button,
-	Card,
-	CardBody,
-	Chip,
-	Icon,
-	IconType,
-	Text,
-} from "@nube-auth/components";
+import { Card, Icon, IconType, Switch } from "@nube-auth/components";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { ConfirmModal } from "../components/ConfirmModal";
+import { LoadFailed, PageHeader } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
 import { useToast } from "../components/Toast";
-import { useApp, useProject, useUpdateApp } from "../hooks/api";
+import { useApp, useProjectRole, useUpdateApp } from "../hooks/api";
 
-const AVAILABLE_PROVIDERS = [
-	{ id: "google", name: "Google", icon: "🔵" },
-	{ id: "github", name: "GitHub", icon: "⚫" },
+const PROVIDERS = [
+	{ id: "google", name: "Google", icon: IconType.Google },
+	{ id: "github", name: "GitHub", icon: IconType.GitHub },
 ] as const;
 
+type Provider = (typeof PROVIDERS)[number];
+
 export default function AppOAuthPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
-	const _navigate = useNavigate();
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
 	const { showToast } = useToast();
+	const query = useApp(projectId, appId);
+	const update = useUpdateApp(projectId, appId);
+	const role = useProjectRole(projectId);
+	const [turningOff, setTurningOff] = useState<Provider | null>(null);
 
-	const { data: app, isLoading: appLoading, error: appError } = useApp(projectId!, appId!);
-	const { data: project, isLoading: projectLoading } = useProject(projectId!);
-	const updateAppMutation = useUpdateApp(projectId!, appId!);
+	const app = query.data;
+	const enabled = (app?.enabledProviders ?? []) as Provider["id"][];
+	const readOnly = !!role && role !== "owner" && role !== "admin";
 
-	const [isEditing, setIsEditing] = useState(false);
-	const [selectedProviders, setSelectedProviders] = useState<("google" | "github")[]>([]);
-
-	// Initialize selected providers when app data loads
-	if (app && selectedProviders.length === 0 && app.enabledProviders) {
-		setSelectedProviders(app.enabledProviders as ("google" | "github")[]);
-	}
-
-	const handleToggleProvider = (providerId: string) => {
-		const provider = providerId as "google" | "github";
-		setSelectedProviders((prev) =>
-			prev.includes(provider) ? prev.filter((p) => p !== provider) : [...prev, provider],
+	const save = (provider: Provider, on: boolean) => {
+		const others = enabled.filter((id) => id !== provider.id);
+		return update.mutateAsync({ enabledProviders: on ? [...others, provider.id] : others }).then(
+			() => showToast(`${provider.name} sign-in is ${on ? "on" : "off"}`, "success"),
+			(error: Error) => showToast(error.message, "error"),
 		);
 	};
 
-	const handleSave = async () => {
-		try {
-			await updateAppMutation.mutateAsync({ enabledProviders: selectedProviders });
-			showToast("OAuth providers updated successfully", "success");
-			setIsEditing(false);
-		} catch (_error) {
-			showToast("Failed to update OAuth providers", "error");
-		}
-	};
-
-	const handleCancel = () => {
-		setIsEditing(false);
-		setSelectedProviders((app?.enabledProviders as ("google" | "github")[]) || ["google"]);
-	};
-
-	const getProviderIcon = (provider: string) => {
-		switch (provider.toLowerCase()) {
-			case "google":
-				return <Icon icon={IconType.Google} size={24} />;
-			case "github":
-				return <Icon icon={IconType.GitHub} size={24} />;
-			default:
-				return <span className="text-24px">🔐</span>;
-		}
-	};
-
-	if (appLoading || projectLoading) {
-		return <PageLoader />;
-	}
-
-	if (appError || !app) {
-		return <Alert variant="danger">App not found</Alert>;
-	}
-
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project?.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps/${appId}`} />}>
-							{app.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>OAuth</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			<PageHeader title="OAuth config">
+				Choose how people sign in to {app?.name ?? "this app"}. The Google and GitHub keys belong to the whole
+				installation, so there are none to enter here.
+			</PageHeader>
 
-			{/* Page Header */}
-			<div className="flex justify-between items-center">
-				<Text className="text-muted">
-					Select which OAuth providers to enable for <strong>{app.name}</strong>
-				</Text>
-				{!isEditing ? (
-					<Button variant="primary" onClick={() => setIsEditing(true)}>
-						Edit
-					</Button>
-				) : (
-					<div className="flex gap-3">
-						<Button variant="secondary" onClick={handleCancel}>
-							Cancel
-						</Button>
-						<Button variant="primary" onClick={handleSave} disabled={updateAppMutation.isPending}>
-							{updateAppMutation.isPending ? "Saving..." : "Save"}
-						</Button>
-					</div>
-				)}
-			</div>
-
-			{/* Info Banner */}
-			<Alert variant="info">
-				<div className="flex gap-3">
-					<Icon icon={IconType.AlertCircle} size={20} className="text-primary shrink-0" />
-					<div>
-						<Text className="font-semibold text-primary mb-1">Platform-Level Configuration</Text>
-						<Text className="text-muted">
-							OAuth credentials are managed at the platform level. Simply select which providers to enable
-							for your app.
-						</Text>
-					</div>
-				</div>
-			</Alert>
-
-			{/* Providers Grid */}
-			<div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-5">
-				{AVAILABLE_PROVIDERS.map((provider) => {
-					const isSelected = selectedProviders.includes(provider.id);
-
-					return (
-						<Card
-							key={provider.id}
-							className={`transition-all duration-200 border-2 ${
-								isSelected ? "border-primary bg-primary/5" : ""
-							} ${isEditing ? "cursor-pointer" : "cursor-default opacity-80"}`}
-							onClick={() => isEditing && handleToggleProvider(provider.id)}
-						>
-							<CardBody>
-								<div className="flex items-start gap-4 mb-4">
-									<div className="w-12 h-12 rounded-xl bg-muted/30 flex items-center justify-center shrink-0">
-										{getProviderIcon(provider.id)}
+			{query.isPending ? (
+				<PageLoader />
+			) : !app ? (
+				<LoadFailed onRetry={query.refetch}>The sign-in settings did not load.</LoadFailed>
+			) : (
+				<>
+					<Card className="divide-y divide-border">
+						{PROVIDERS.map((provider) => {
+							const on = enabled.includes(provider.id);
+							const last = on && enabled.length === 1;
+							return (
+								<div key={provider.id} className="flex items-center gap-4 px-5 py-4">
+									<Icon icon={provider.icon} size={24} className="shrink-0" />
+									<div className="min-w-0 flex-1">
+										<h2 id={`${provider.id}-name`} className="font-semibold">
+											{provider.name}
+										</h2>
+										<p id={`${provider.id}-help`} className="text-sm text-muted">
+											Lets people sign in to this app with their {provider.name} account.
+											{last && " It stays on, because one provider must."}
+										</p>
 									</div>
-									<div className="flex-1">
-										<div className="flex items-center gap-2 mb-1">
-											<h3 className="text-base font-semibold text-foreground m-0">
-												{provider.name}
-											</h3>
-											<Chip size="sm">Platform</Chip>
-										</div>
-										<p className="text-sm text-muted m-0">Managed by Nube Auth</p>
-									</div>
-								</div>
-
-								<div className="flex items-center justify-between pt-4 border-t border-border">
-									<span
-										className={`text-sm font-medium ${isSelected ? "text-primary" : "text-muted"}`}
-									>
-										{isSelected ? "Enabled" : "Disabled"}
+									<span aria-hidden="true" className="text-sm text-muted">
+										{on ? "On" : "Off"}
 									</span>
-									{isEditing && (
-										<div
-											className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${isSelected ? "bg-primary" : "bg-muted"}`}
-										>
-											<span
-												className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 mt-0.5 ${isSelected ? "translate-x-5" : "translate-x-0.5"}`}
-											/>
-										</div>
-									)}
+									<Switch
+										checked={on}
+										disabled={readOnly || last || update.isPending}
+										aria-labelledby={`${provider.id}-name`}
+										aria-describedby={`${provider.id}-help`}
+										onCheckedChange={(checked) =>
+											checked ? save(provider, true) : setTurningOff(provider)
+										}
+									/>
 								</div>
-							</CardBody>
-						</Card>
-					);
-				})}
-			</div>
-		</div>
+							);
+						})}
+					</Card>
+					<p className="text-sm text-muted">
+						{readOnly && "Only owners and admins of this project can change this. "}A change is saved at
+						once. Sign-in by email code is separate: these switches do not change it.
+					</p>
+				</>
+			)}
+
+			<ConfirmModal
+				isOpen={!!turningOff}
+				onClose={() => setTurningOff(null)}
+				onConfirm={async () => {
+					if (turningOff) await save(turningOff, false);
+				}}
+				title={`Turn off ${turningOff?.name} sign-in?`}
+				message={`People who sign in only with ${turningOff?.name} can no longer sign in to this app.`}
+				confirmText="Turn off"
+				variant="warning"
+			/>
+		</>
 	);
 }

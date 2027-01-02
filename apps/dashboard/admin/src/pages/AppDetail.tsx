@@ -1,205 +1,186 @@
-import {
-	Alert,
-	Breadcrumb,
-	BreadcrumbButton,
-	BreadcrumbItem,
-	BreadcrumbList,
-	Card,
-	CardBody,
-	Chip,
-	Heading,
-	Icon,
-	IconBox,
-	IconType,
-	Text,
-} from "@nube-auth/components";
-import { DEFAULT_APP_ICON_ID } from "@nube-auth/shared";
+import { Button, EmptyState, formatDate, Icon, IconType } from "@nube-auth/components";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { EntityIcon } from "../components/EntityIcon";
+import { Shares, WeekChart } from "../components/Charts";
+import { Person } from "../components/List";
+import { type AttentionItem, NeedsAttention, plural } from "../components/NeedsAttention";
+import { CopyButton, LoadFailed, PageHeader, PaidCard, Panel, StatCard } from "../components/Page";
 import { PageLoader } from "../components/PageLoader";
-import { useApp, useAppStats, useProject } from "../hooks/api";
+import { useApp, useAppStats, useAppUsers, useV2Subscriptions, useWebhookHealth } from "../hooks/api";
+
+const MONTH = 30 * 86_400_000;
 
 export function AppDetailPage() {
-	const { projectId, appId } = useParams<{ projectId: string; appId: string }>();
+	const { projectId = "", appId = "" } = useParams<{ projectId: string; appId: string }>();
 	const navigate = useNavigate();
-	const { data: project, isLoading: projectLoading } = useProject(projectId || "");
-	const { data: app, isLoading: appLoading } = useApp(projectId || "", appId || "");
-	const { data: stats, isLoading: statsLoading } = useAppStats(projectId || "", appId || "");
+	const { data: app, isPending, refetch } = useApp(projectId, appId);
+	const stats = useAppStats(projectId, appId);
+	const users = useAppUsers(projectId, appId);
+	const subscriptions = useV2Subscriptions(appId);
+	const health = useWebhookHealth(appId);
 
-	if (projectLoading || appLoading) {
-		return <PageLoader />;
-	}
-
-	if (!project) {
-		return <Alert variant="danger">Project not found</Alert>;
-	}
-
+	if (isPending) return <PageLoader />;
 	if (!app) {
-		return <Alert variant="danger">App not found</Alert>;
+		return (
+			<>
+				<PageHeader title="App" />
+				<LoadFailed onRetry={refetch}>This app did not load.</LoadFailed>
+			</>
+		);
 	}
 
-	const statItems = [
-		{
-			label: "Total Users",
-			value: statsLoading ? "—" : stats?.totalUsers || 0,
-			icon: IconType.Users,
-			variant: "primary-subtle" as const,
-		},
-		{
-			label: "Active Licenses",
-			value: statsLoading ? "—" : stats?.activeLicenses || 0,
-			icon: IconType.CheckCircle,
-			variant: "success-subtle" as const,
-		},
-		{
-			label: "Active Sessions",
-			value: statsLoading ? "—" : stats?.totalSessions || 0,
-			icon: IconType.Flash,
-			variant: "info-subtle" as const,
-		},
-		{
-			label: "Revenue",
-			value: statsLoading ? "—" : `$${(stats?.totalRevenue || 0).toFixed(2)}`,
-			icon: IconType.DollarCircle,
-			variant: "warning-subtle" as const,
-		},
-	];
+	const base = `/projects/${projectId}/apps/${appId}`;
+	const all = subscriptions.data?.subscriptions ?? [];
+	const pastDue = all.filter((sub) => sub.status === "past_due").length;
+	const endingTrials = all.filter(
+		(sub) =>
+			sub.status === "trialing" &&
+			sub.billingPeriodEnd &&
+			new Date(sub.billingPeriodEnd).getTime() < Date.now() + MONTH,
+	).length;
+	const failedDeliveries = health.data?.health.failed ?? 0;
+	const attention: AttentionItem[] = [];
+	if (app.redirectUris.length === 0)
+		attention.push({
+			icon: IconType.Alert,
+			title: "Nobody can sign in yet",
+			detail: "The app has no address to send people back to.",
+			to: `${base}/settings?tab=sign-in`,
+			link: "Add an address",
+			urgent: true,
+		});
+	if (failedDeliveries > 0)
+		attention.push({
+			icon: IconType.Webhook,
+			title: `${plural(failedDeliveries, "webhook delivery", "webhook deliveries")} failed`,
+			detail: "In the last 7 days.",
+			to: `${base}/webhooks`,
+			link: "See webhooks",
+			urgent: true,
+		});
+	if (pastDue > 0)
+		attention.push({
+			icon: IconType.CreditCard,
+			title: `${plural(pastDue, "subscription")} past due`,
+			detail: "The last payment did not go through.",
+			to: `${base}/subscriptions?status=past_due`,
+			link: "See subscriptions",
+			urgent: true,
+		});
+	if (endingTrials > 0)
+		attention.push({
+			icon: IconType.Clock,
+			title: `${plural(endingTrials, "trial")} ending`,
+			detail: "In the next 30 days.",
+			to: `${base}/subscriptions?status=trialing`,
+			link: "See trials",
+		});
 
-	const quickActions = [
-		{
-			label: "Manage Users",
-			description: "View & invite",
-			icon: IconType.UserMultiple,
-			iconVariant: "primary-subtle" as const,
-			path: `/projects/${projectId}/apps/${appId}/users`,
-		},
-		{
-			label: "Licenses",
-			description: "Plans & billing",
-			icon: IconType.License,
-			iconVariant: "success-subtle" as const,
-			path: `/projects/${projectId}/apps/${appId}/licenses`,
-		},
-		{
-			label: "Settings",
-			description: "Auth & config",
-			icon: IconType.Settings,
-			iconVariant: "info-subtle" as const,
-			path: `/projects/${projectId}/apps/${appId}/settings`,
-		},
-		{
-			label: "API Keys",
-			description: "Integration",
-			icon: IconType.Key,
-			iconVariant: "warning-subtle" as const,
-			path: `/projects/${projectId}/apps/${appId}/api-keys`,
-		},
-	];
+	const newest = [...(users.data?.users ?? [])].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
 
 	return (
-		<div className="space-y-6">
-			{/* Breadcrumb */}
-			<Breadcrumb>
-				<BreadcrumbList>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to="/projects" />}>Projects</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}`} />}>
-							{project.name}
-						</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton render={<Link to={`/projects/${projectId}/apps`} />}>Apps</BreadcrumbButton>
-					</BreadcrumbItem>
-					<BreadcrumbItem>
-						<BreadcrumbButton active>{app.name}</BreadcrumbButton>
-					</BreadcrumbItem>
-				</BreadcrumbList>
-			</Breadcrumb>
+		<>
+			<PageHeader
+				title={app.name}
+				actions={
+					<>
+						<CopyButton value={app.id} label="Copy app ID" />
+						<Button onClick={() => navigate(`${base}/developers`)}>
+							<Icon icon={IconType.Code} size={16} />
+							Connect your app
+						</Button>
+					</>
+				}
+			>
+				{app.description && <p className="max-w-2xl">{app.description}</p>}
+				<p>
+					App ID <span className="font-mono text-sm">{app.id}</span>
+				</p>
+			</PageHeader>
 
-			{/* App Header */}
-			<Card>
-				<CardBody>
-					<div className="flex items-start justify-between gap-8">
-						{/* Left: Main Info */}
-						<div className="flex items-start gap-5 flex-1">
-							<IconBox size="lg" variant="primary-subtle">
-								<EntityIcon id={app.icon} fallbackId={DEFAULT_APP_ICON_ID} size={28} />
-							</IconBox>
-							<div className="flex-1">
-								<div className="mb-2">
-									<Chip variant="success" size="sm">
-										Active
-									</Chip>
-								</div>
-								{app.description && (
-									<Text className="text-muted mb-4 max-w-2xl">{app.description}</Text>
-								)}
-								<div className="flex items-start gap-6">
-									<div>
-										<Text className="text-muted mb-1 uppercase font-medium text-xs">Slug</Text>
-										<Chip variant="info" size="sm">
-											{app.slug}
-										</Chip>
-									</div>
-									<div>
-										<Text className="text-muted mb-1 uppercase font-medium text-xs">App ID</Text>
-										<Chip variant="info" size="sm">
-											{app.id}
-										</Chip>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</CardBody>
-			</Card>
-
-			{/* Stats */}
-			<div className="grid grid-cols-4 gap-4">
-				{statItems.map((stat) => (
-					<Card key={stat.label}>
-						<CardBody className="flex items-center gap-4">
-							<IconBox variant={stat.variant} size="lg">
-								<Icon icon={stat.icon} size={22} />
-							</IconBox>
-							<div>
-								<Text className="text-muted text-sm">{stat.label}</Text>
-								<Heading level={3} size="lg">
-									{stat.value}
-								</Heading>
-							</div>
-						</CardBody>
-					</Card>
-				))}
-			</div>
-
-			{/* Quick Actions */}
-			<div>
-				<Heading level={3} size="lg" className="mb-4">
-					Quick Actions
-				</Heading>
-				<div className="grid grid-cols-4 gap-4">
-					{quickActions.map((action) => (
-						<Card
-							key={action.label}
-							className="cursor-pointer transition-all hover:ring-primary/50 hover:-translate-y-0.5 hover:shadow-md"
-							onClick={() => navigate(action.path)}
+			{stats.isPending ? (
+				<PageLoader />
+			) : !stats.data ? (
+				<LoadFailed onRetry={stats.refetch}>The numbers did not load.</LoadFailed>
+			) : (
+				<>
+					<dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+						<StatCard
+							label="Users"
+							value={stats.data.totalUsers}
+							detail={`${stats.data.newUsersByWeek.slice(-1)[0] ?? 0} new in the last 7 days`}
+						/>
+						<StatCard
+							label="Licenses in use"
+							value={stats.data.activeLicenses}
+							detail={`${stats.data.totalLicenses} given in total`}
+						/>
+						<StatCard
+							label="Open sessions"
+							value={stats.data.totalSessions}
+							detail={`They end after ${plural(app.sessionTtlDays, "day")} without use`}
+						/>
+						<PaidCard live={stats.data.revenueByCurrency} test={stats.data.testRevenueByCurrency} />
+					</dl>
+					<div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+						<Panel title="New users per week">
+							<WeekChart weeks={stats.data.newUsersByWeek} until={stats.dataUpdatedAt} />
+						</Panel>
+						<Panel
+							title="Licenses in use, by plan"
+							action={
+								<Link to={`${base}/licenses`} className="text-sm font-medium text-primary">
+									Edit plans
+								</Link>
+							}
 						>
-							<CardBody className="flex flex-col items-center gap-3 text-center">
-								<IconBox variant={action.iconVariant} size="lg" circle>
-									<Icon icon={action.icon} size={22} />
-								</IconBox>
-								<div>
-									<Text className="font-semibold mb-0.5">{action.label}</Text>
-									<Text className="text-muted text-sm">{action.description}</Text>
-								</div>
-							</CardBody>
-						</Card>
-					))}
-				</div>
+							<Shares
+								rows={stats.data.licensesInUseByPlan.map((row) => ({
+									key: row.plan,
+									name: row.plan,
+									count: row.count,
+								}))}
+								empty="Nobody has a license yet."
+							/>
+						</Panel>
+					</div>
+				</>
+			)}
+
+			<div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+				<NeedsAttention items={attention} failed={subscriptions.isError || health.isError} />
+				<Panel
+					title="Newest users"
+					action={
+						<Link to={`${base}/users`} className="text-sm font-medium text-primary">
+							All users
+						</Link>
+					}
+				>
+					{users.isError ? (
+						<p role="alert" className="py-6 text-center text-muted">
+							The users did not load.
+						</p>
+					) : users.data && newest.length === 0 ? (
+						<EmptyState
+							icon={IconType.UserMultiple}
+							title="No users yet"
+							description="People show up here after they sign in to your app."
+							className="py-6"
+						/>
+					) : (
+						<ul className="divide-y divide-border">
+							{newest.map((user) => (
+								<li key={user.id} className="flex items-center justify-between gap-3 py-3">
+									<Person name={user.name} email={user.email} />
+									<span className="text-sm whitespace-nowrap text-muted">
+										{formatDate(user.createdAt * 1000)}
+									</span>
+								</li>
+							))}
+						</ul>
+					)}
+				</Panel>
 			</div>
-		</div>
+		</>
 	);
 }
