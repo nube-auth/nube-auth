@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { defineConfig } from "vitepress";
 import { nubeHosts, rewriteHosts } from "../../../../scripts/nube-hosts.mjs";
 
@@ -19,7 +20,8 @@ export default defineConfig({
 
 	// Site config
 	lang: "en-US",
-	lastUpdated: true,
+	// Read from the git history, which a Docker build does not have.
+	lastUpdated: existsSync(new URL("../../../../.git", import.meta.url)),
 	cleanUrls: true,
 	ignoreDeadLinks: true, // Ignore dead links during build
 

@@ -12,7 +12,7 @@ import type { QueuedJob } from "./types.ts";
 
 export const db = () => createDb(env.DB);
 
-/** Answers a request, and finishes the background work it started. */
+/** Answers a request. The jobs it queued go on in the background. */
 export async function run(request: Request): Promise<Response> {
 	const ctx = createExecutionContext();
 	const response = await app.fetch(request, env, ctx);

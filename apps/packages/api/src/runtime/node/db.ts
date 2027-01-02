@@ -6,19 +6,16 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema.ts";
 
-/** count() and sum() are 64-bit, which the driver hands over as text. Ours fit in a number. */
-const INT8 = 20;
-const types: pg.CustomTypesConfig = {
-	getTypeParser: ((oid: number, format?: "text" | "binary") =>
-		oid === INT8 ? Number : pg.types.getTypeParser(oid, format as "text")) as typeof pg.types.getTypeParser,
-};
+// The driver hands count(), sum() and divisions over as text. Ours fit in a number, which D1 gives too.
+// Set for the whole process, because Drizzle ignores parsers given to the pool.
+pg.types.setTypeParser(pg.types.builtins.INT8, Number);
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number);
 
 export function createDb(connectionString: string) {
 	const client = new pg.Pool({
 		connectionString,
 		max: Number(process.env["DATABASE_POOL_SIZE"] ?? 20),
 		connectionTimeoutMillis: 5_000,
-		types,
 	});
 	// Without a listener, a connection that drops while idle would end the process.
 	client.on("error", (error) =>

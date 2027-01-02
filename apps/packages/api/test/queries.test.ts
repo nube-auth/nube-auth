@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vite-plus/test";
+import { atomic } from "#runtime/db.ts";
 import {
 	app_users,
 	apps,
@@ -280,13 +281,14 @@ describe("writes that must happen together", () => {
 				starts_at: new Date(),
 			})
 			.returning();
-		const planInserts = Array.from({ length: 120 }, (_, i) =>
-			d
-				.insert(plans)
-				.values({ public_id: uid("pln"), app_id: app.id, name: `Plan ${i}`, slug: uid("plan") })
-				.returning({ id: plans.id }),
-		);
-		const planRows = await d.batch(planInserts as [(typeof planInserts)[number], ...typeof planInserts]);
+		const planRows = await atomic(d, (tx) => {
+			const insert = (i: number) =>
+				tx
+					.insert(plans)
+					.values({ public_id: uid("pln"), app_id: app.id, name: `Plan ${i}`, slug: uid("plan") })
+					.returning({ id: plans.id });
+			return [insert(0), ...Array.from({ length: 119 }, (_, i) => insert(i + 1))];
+		});
 		const planIds = planRows.flat().map((p) => p.id);
 
 		const inserted = await promotionPlanQueries.replaceForPromotion(d, promotion!.id, [...planIds, planIds[0]!]);

@@ -26,10 +26,10 @@ async function idle(): Promise<void> {
 	throw new Error("The workers did not finish");
 }
 
-/** Answers a request, and finishes the background work it started. */
+/** Answers a request. The jobs it queued go on in the workers, as they do on Cloudflare. */
 export async function run(request: Request): Promise<Response> {
 	const response = await app.fetch(request);
-	await idle();
+	await backgroundSettled();
 	return response;
 }
 

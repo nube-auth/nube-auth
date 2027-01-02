@@ -66,7 +66,7 @@ they run: both export the same names, and the build picks one. Sessions are in t
 
 ### With Docker
 
-You need Docker with Compose.
+You need Docker with Compose, or Kiri, which takes the same commands.
 
 ```bash
 git clone https://github.com/nube-auth/nube-auth.git
@@ -82,8 +82,8 @@ This starts Postgres, Redis, the API, a worker and the four sites, and creates t
 - **API**: http://localhost:8787
 - **Home page** and **docs**: http://localhost:4321 and http://localhost:4322
 
-To sign in you need either Google keys or an email API in `.env`. Without an email API no email is sent, and the
-log leaves the code out on purpose.
+The dashboards sign in with Google, so put your own Google keys in `.env` first. Your apps can also sign people in
+by email, which needs an email API: without one no email is sent, and the log leaves the code out on purpose.
 
 #### Running it on a server
 

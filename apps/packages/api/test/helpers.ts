@@ -3,7 +3,7 @@ import { db, run } from "#test/harness.ts";
 
 export { db };
 
-/** Calls the API and waits for its background work to finish. */
+/** Calls the API. Jobs it queues may still be running when this returns. */
 export function call(path: string, init?: RequestInit & { json?: unknown }): Promise<Response> {
 	const { json, ...rest } = init ?? {};
 	return run(

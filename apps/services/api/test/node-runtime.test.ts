@@ -1,9 +1,11 @@
 // What only the Node runtime does: Redis counters, BullMQ jobs, and trusting the caller's address.
 
 import { backgroundSettled, clientIp, waitUntil } from "@nube-auth/api/runtime/node/context.ts";
+import { getDb } from "@nube-auth/api/runtime/node/db.ts";
 import { enqueueNow, queueFor, startSchedule } from "@nube-auth/api/runtime/node/jobs.ts";
 import { hitCounter, withinMinuteLimit } from "@nube-auth/api/runtime/node/rate-limit.ts";
 import { getRedis } from "@nube-auth/api/runtime/node/redis.ts";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -45,6 +47,17 @@ describe("jobs in BullMQ", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect(task).toHaveBeenCalledTimes(1);
 		await Promise.all(schedules.map((schedule) => schedule.close()));
+	});
+});
+
+describe("Postgres", () => {
+	it("gives counts, sums and divisions as numbers", async () => {
+		const [row] = (
+			await getDb().execute(
+				sql`select count(*) as n, sum(n) as total, sum(n) / 100.0 as amount from (values (999), (1)) v(n)`,
+			)
+		).rows;
+		expect(row).toEqual({ n: 2, total: 1000, amount: 10 });
 	});
 });
 
