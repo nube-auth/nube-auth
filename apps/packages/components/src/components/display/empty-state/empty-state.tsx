@@ -21,7 +21,7 @@ export const EmptyState = React.forwardRef<HTMLDivElement, EmptyStateProps>(
 						<Icon icon={icon} size={24} className="text-(--info-text)" />
 					</div>
 				)}
-				<h3 className="text-lg font-semibold mb-2">{title}</h3>
+				<p className="text-lg font-semibold mb-2">{title}</p>
 				{description && <p className="text-muted mb-6 max-w-sm">{description}</p>}
 				{action && <div>{action}</div>}
 			</div>

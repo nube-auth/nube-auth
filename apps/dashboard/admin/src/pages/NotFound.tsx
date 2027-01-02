@@ -15,8 +15,7 @@ export function NotFoundPage() {
 			{/* Content */}
 			<main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
 				<div className="w-full max-w-md">
-					{/* Large 404 */}
-					<p className="text-[120px] font-black leading-none tracking-tighter text-border select-none">404</p>
+					<p className="text-sm font-medium text-primary">404</p>
 
 					<h1 className="text-2xl font-bold mt-2 mb-3">Page not found</h1>
 					<p className="text-muted text-base mb-8">
