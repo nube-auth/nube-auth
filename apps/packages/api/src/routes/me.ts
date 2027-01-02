@@ -1,10 +1,13 @@
 import { idPatterns, serializeError } from "@nube-auth/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import {
 	appQueries,
+	appUserQueries,
 	getDb,
+	identityQueries,
 	licenseQueries,
 	planQueries,
 	priceQueries,
@@ -13,6 +16,7 @@ import {
 	userQueries,
 } from "../db/index.ts";
 import { type AuthContext, getAuth } from "../middleware/auth.ts";
+import { csrfProtection } from "../middleware/csrf.ts";
 import { sessionStore } from "../platform/app-sessions.ts";
 import { createLogger } from "../platform/logger.ts";
 import { isLicenseLive } from "../utils/license.ts";
@@ -228,3 +232,78 @@ meRoutes.post("/subscription/resume", async (c: Context) => {
 		return c.json({ error: "Failed to resume subscription" }, 500);
 	}
 });
+
+/** What a person has across all apps is for them alone: an app's own session never reaches it. */
+const dashboardOnly = createMiddleware(async (c, next) => {
+	if (getAuth(c).appId !== "user-dashboard") return c.json({ error: "Only for the user dashboard" }, 403);
+	return next();
+});
+
+/** GET /v1/me/connections — how the user signs in, and the apps that have them */
+meRoutes.get("/connections", dashboardOnly, async (c: Context) => {
+	try {
+		const { user } = getAuth(c);
+		const db = getDb();
+		const [identities, apps] = await Promise.all([
+			identityQueries.findByUserId(db, user.id),
+			appUserQueries.findAppsByUser(db, user.id),
+		]);
+		return c.json({
+			signIn: identities.map((identity) => ({ provider: identity.provider, email: identity.email })),
+			apps: apps.map((app) => ({
+				...app,
+				createdAt: app.createdAt.toISOString(),
+				lastSeenAt: app.lastSeenAt.toISOString(),
+			})),
+		});
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Get connections error");
+		return c.json({ error: "Failed to get connections" }, 500);
+	}
+});
+
+/** GET /v1/me/subscriptions — in every app */
+meRoutes.get("/subscriptions", dashboardOnly, async (c: Context) => {
+	try {
+		const rows = await subscriptionQueries.findAllByUser(getDb(), getAuth(c).user.id);
+		return c.json({
+			subscriptions: rows.map(({ sub, app, planName }) => ({
+				id: sub.public_id,
+				app: app.name,
+				plan: planName,
+				status: sub.status,
+				amountCents: sub.amount_cents,
+				currency: sub.currency,
+				interval: sub.billing_interval,
+				periodEnd: sub.billing_period_end?.toISOString() ?? null,
+				endedAt: sub.ended_at?.toISOString() ?? null,
+				canCancel: canCancel(sub),
+				canResume: canResume(sub) && (!sub.billing_period_end || sub.billing_period_end > new Date()),
+			})),
+		});
+	} catch (error) {
+		log.error({ err: serializeError(error as Error) }, "Get subscriptions error");
+		return c.json({ error: "Failed to get subscriptions" }, 500);
+	}
+});
+
+/** POST /v1/me/subscriptions/:id/cancel and /resume — the same rules as in one app */
+for (const [action, change] of [
+	["cancel", cancelSubscription],
+	["resume", resumeSubscription],
+] as const) {
+	meRoutes.post(`/subscriptions/:subscriptionId/${action}`, dashboardOnly, csrfProtection, async (c: Context) => {
+		try {
+			const { user } = getAuth(c);
+			const db = getDb();
+			const rows = await subscriptionQueries.findAllByUser(db, user.id);
+			const own = rows.find(({ sub }) => sub.public_id === c.req.param("subscriptionId"));
+			if (!own) return c.json({ error: "Subscription not found" }, 404);
+			const result = await change(db, { app: own.app, sub: own.sub, user, actor: "user" });
+			return result.ok ? c.json(result.body) : c.json({ error: result.error }, result.status);
+		} catch (error) {
+			log.error({ err: serializeError(error as Error) }, `Subscription ${action} error`);
+			return c.json({ error: `Failed to ${action} subscription` }, 500);
+		}
+	});
+}

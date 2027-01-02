@@ -1488,6 +1488,18 @@ export const subscriptionQueries = {
 			.orderBy(desc(subscriptions.created_at));
 	},
 
+	/** Every subscription the user has in any app, newest first, with the app and the plan it pays for. */
+	async findAllByUser(db: DbClient, userId: number) {
+		return db
+			.select({ sub: subscriptions, app: apps, planName: plans.name })
+			.from(subscriptions)
+			.innerJoin(apps, eq(apps.id, subscriptions.app_id))
+			.innerJoin(licenses, eq(licenses.id, subscriptions.license_id))
+			.innerJoin(plans, eq(plans.id, licenses.plan_id))
+			.where(eq(subscriptions.user_id, userId))
+			.orderBy(desc(subscriptions.created_at));
+	},
+
 	async findActiveByUserAndApp(db: DbClient, userId: number, appId: number) {
 		const results = await db
 			.select()
@@ -2373,6 +2385,21 @@ export const appUserQueries = {
 			.from(app_users)
 			.where(eq(app_users.app_id, appId));
 		return Number(result[0]?.count ?? 0);
+	},
+
+	/** The apps that have this user, most recently used first. */
+	async findAppsByUser(db: DbClient, userId: number) {
+		return db
+			.select({
+				id: apps.public_id,
+				name: apps.name,
+				createdAt: app_users.created_at,
+				lastSeenAt: app_users.last_seen_at,
+			})
+			.from(app_users)
+			.innerJoin(apps, eq(apps.id, app_users.app_id))
+			.where(and(eq(app_users.user_id, userId), isNull(apps.deleted_at)))
+			.orderBy(desc(app_users.last_seen_at));
 	},
 
 	async findByAppId(db: DbClient, appId: number) {
