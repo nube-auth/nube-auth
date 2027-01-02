@@ -16,17 +16,17 @@ export function NotFoundPage() {
 			<main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
 				<div className="w-full max-w-md">
 					{/* Large 404 */}
-					<p className="text-[120px] font-black leading-none tracking-tighter text-border select-none">404</p>
+					<p className="text-sm font-medium text-primary">404</p>
 
 					<h1 className="text-2xl font-bold mt-2 mb-3">Page not found</h1>
 					<p className="mb-8 text-base text-muted">
-						The page you're looking for doesn't exist or has been moved.
+						The page you're looking for does not exist, or has moved.
 					</p>
 
 					<div className="flex gap-3 justify-center">
 						<Button variant="outline" size="md" onClick={() => navigate(-1)}>
 							<Icon icon={IconType.ArrowLeft} size={16} />
-							Go Back
+							Go back
 						</Button>
 						<Button variant="primary" size="md" onClick={() => navigate("/")}>
 							<Icon icon={IconType.Home} size={16} />

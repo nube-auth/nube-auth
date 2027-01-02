@@ -11,20 +11,28 @@ import {
 	useTheme,
 } from "@nube-auth/components";
 import type React from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { config } from "./config";
 import { useAuth } from "./hooks/api";
 import { HomePage } from "./pages/Home";
-import { LoginPage } from "./pages/Login";
 import { NotFoundPage } from "./pages/NotFound";
 import { ProfilePage } from "./pages/Profile";
 import { RootPage } from "./pages/Root";
 import { SecurityPage } from "./pages/Security";
 import { SessionsPage } from "./pages/Sessions";
+import { SubscriptionsPage } from "./pages/Subscriptions";
+
+const PAGES = [
+	["/home", "Home"],
+	["/profile", "Profile"],
+	["/subscriptions", "Subscriptions"],
+	["/sessions", "Sessions"],
+	["/security", "Security"],
+] as const;
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
-	const { isAuthenticated, isLoading } = useAuth();
+	const { isAuthenticated, isLoading, logout, isLoggingOut } = useAuth();
 	const { theme, setTheme } = useTheme();
 
 	if (isLoading) {
@@ -43,26 +51,37 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
 	return (
 		<ConsoleShell
 			header={
-				<ConsoleHeader
-					brand={
-						<Link to="/profile" className="text-foreground no-underline">
-							<BrandLockup envTag={config.envTag} />
-						</Link>
-					}
-					theme={theme}
-					onToggleTheme={() => setTheme(cycleTheme(theme))}
-				>
-					<DocsLink href={config.docsUrl} />
-					<Button
-						variant="outline"
-						size="sm"
-						className="max-sm:hidden"
-						onClick={() => window.open(config.homeUrl, "_blank", "noopener,noreferrer")}
+				<>
+					<ConsoleHeader
+						brand={
+							<Link to="/home" className="text-foreground no-underline">
+								<BrandLockup envTag={config.envTag} />
+							</Link>
+						}
+						theme={theme}
+						onToggleTheme={() => setTheme(cycleTheme(theme))}
 					>
-						<Icon icon={IconType.Home} size={16} />
-						Home
-					</Button>
-				</ConsoleHeader>
+						<DocsLink href={config.docsUrl} />
+						<Button variant="outline" size="sm" disabled={isLoggingOut} onClick={() => logout()}>
+							<Icon icon={IconType.Logout} size={16} />
+							<span className="max-sm:sr-only">Sign out</span>
+						</Button>
+					</ConsoleHeader>
+					<nav aria-label="Account" className="overflow-x-auto border-b border-border bg-card px-2 sm:px-4">
+						<ul className="flex">
+							{PAGES.map(([to, label]) => (
+								<li key={to}>
+									<NavLink
+										to={to}
+										className="block whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted no-underline hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+									>
+										{label}
+									</NavLink>
+								</li>
+							))}
+						</ul>
+					</nav>
+				</>
 			}
 		>
 			{children}
@@ -77,7 +96,7 @@ function App() {
 		<BrowserRouter>
 			<ErrorBoundary>
 				<Routes>
-					<Route path="/login" element={<LoginPage />} />
+					<Route path="/login" element={<RootPage />} />
 					<Route
 						path="/profile"
 						element={
@@ -91,6 +110,14 @@ function App() {
 						element={
 							<ProtectedLayout>
 								<SessionsPage />
+							</ProtectedLayout>
+						}
+					/>
+					<Route
+						path="/subscriptions"
+						element={
+							<ProtectedLayout>
+								<SubscriptionsPage />
 							</ProtectedLayout>
 						}
 					/>

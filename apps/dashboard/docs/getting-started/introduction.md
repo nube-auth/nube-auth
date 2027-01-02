@@ -24,7 +24,7 @@ Nube Auth handles sign-in, licenses and payments for your apps.
 |------|-------------|
 | **API** | Signs users in and answers your app's requests |
 | **Admin Dashboard** | Where you manage projects, apps, plans and users |
-| **User Dashboard** | Where your users see their profile and sessions |
+| **User Dashboard** | Where your users see their profile, subscriptions and sessions |
 | **SDK** | `@nube-auth/client` for TypeScript and JavaScript, and `@nube-auth/react` |
 
 You can use the hosted service, or [host it yourself](/self-hosting/docker).

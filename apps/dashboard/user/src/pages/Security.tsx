@@ -1,159 +1,65 @@
-import {
-	Alert,
-	Button,
-	Card,
-	CardBody,
-	CardHeader,
-	CardTitle,
-	Chip,
-	Icon,
-	IconType,
-	InfoGrid,
-	ProfileHeader,
-} from "@nube-auth/components";
-import { PageLoader } from "../components/PageLoader";
-import { TabNavigation } from "../components/TabNavigation";
-import { useMe } from "../hooks/api";
+import { IconType } from "@nube-auth/components";
+import { useConnections } from "../api";
+import { ListCard, ListRow, PageTitle } from "../components/Section";
+import { formatDate } from "../lib/format";
+
+const PROVIDERS: Record<string, { name: string; icon: typeof IconType.Google | typeof IconType.GitHub }> = {
+	google: { name: "Google", icon: IconType.Google },
+	github: { name: "GitHub", icon: IconType.GitHub },
+};
 
 export function SecurityPage() {
-	const { user, isLoading } = useMe();
-
-	if (isLoading) {
-		return <PageLoader message="Loading security settings..." />;
-	}
-
-	if (!user) {
-		return (
-			<Card>
-				<CardBody className="flex flex-col items-center justify-center py-12 text-center">
-					<Icon icon={IconType.Alert} size={28} bold className="text-amber-500 mb-4" />
-					<h3 className="text-lg font-semibold mb-2">User not found</h3>
-					<p className="text-sm text-muted">Unable to load security settings.</p>
-				</CardBody>
-			</Card>
-		);
-	}
-
-	const initials = user.name
-		? user.name
-				.split(" ")
-				.map((n) => n.charAt(0))
-				.join("")
-				.toUpperCase()
-				.slice(0, 2)
-		: user.email?.charAt(0).toUpperCase() || "U";
+	const { data, failed, isLoading, reload } = useConnections();
+	const stateOf = (list: unknown[] | undefined) =>
+		isLoading ? "loading" : failed ? "failed" : list?.length ? "full" : "empty";
 
 	return (
-		<div className="space-y-6">
-			{/* Header */}
-			<ProfileHeader
-				name={user.name || user.email || "User"}
-				email={user.email || ""}
-				meta={`Member since ${new Date(user.createdAt).toLocaleDateString()}`}
-				avatar={
-					<div className="size-16 rounded-full bg-primary text-white grid place-items-center font-semibold ring-2 ring-card-border/80 shadow-sm">
-						{initials}
-					</div>
-				}
-			/>
-
-			{/* Security Stats */}
-			<Card>
-				<CardBody className="py-6">
-					<InfoGrid
-						items={[
-							{
-								label: "Security Level",
-								value: (
-									<span className="inline-flex items-center gap-2">
-										<Icon icon={IconType.Shield} size={16} />
-										<Chip variant="info" size="sm">
-											Standard
-										</Chip>
-									</span>
-								),
-							},
-							{
-								label: "Two-Factor Auth",
-								value: (
-									<span className="inline-flex items-center gap-2">
-										<Chip variant="warning" size="sm">
-											Not Enabled
-										</Chip>
-									</span>
-								),
-							},
-							{
-								label: "Password",
-								value: (
-									<Chip variant="success" size="sm">
-										Secure
-									</Chip>
-								),
-							},
-							{ label: "Connected Apps", value: "0 apps" },
-						]}
-						columns={4}
+		<div className="flex flex-col gap-6">
+			<PageTitle title="Security">
+				Your account has no password, so there is none to lose. Your email and the accounts below are the way
+				in.
+			</PageTitle>
+			<ListCard
+				title="How you sign in"
+				state={stateOf(data?.signIn)}
+				onRetry={reload}
+				empty={{
+					icon: IconType.Key,
+					title: "By email",
+					description: "You sign in with a code we send to your email.",
+				}}
+			>
+				{data?.signIn.map((identity) => {
+					const provider = PROVIDERS[identity.provider];
+					return (
+						<ListRow
+							key={`${identity.provider} ${identity.email}`}
+							icon={provider?.icon ?? IconType.Key}
+							title={provider?.name ?? identity.provider}
+							detail={identity.email ?? "Connected"}
+						/>
+					);
+				})}
+			</ListCard>
+			<ListCard
+				title="Your apps"
+				state={stateOf(data?.apps)}
+				onRetry={reload}
+				empty={{
+					icon: IconType.LayoutGrid,
+					title: "No apps yet",
+					description: "An app appears here after you sign in to it with Nube Auth.",
+				}}
+			>
+				{data?.apps.map((app) => (
+					<ListRow
+						key={app.id}
+						icon={IconType.LayoutGrid}
+						title={app.name}
+						detail={`Since ${formatDate(app.createdAt)}. Last used ${formatDate(app.lastSeenAt)}`}
 					/>
-				</CardBody>
-			</Card>
-
-			{/* Tab Navigation */}
-			<TabNavigation />
-
-			{/* Two-Factor Authentication */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon={IconType.Shield} size={18} />
-						Two-Factor Authentication
-					</CardTitle>
-				</CardHeader>
-				<CardBody className="space-y-4">
-					<Alert variant="info">
-						<Icon icon={IconType.Info} size={18} />
-						Two-factor authentication is not yet available but coming soon.
-					</Alert>
-					<Button variant="primary" disabled>
-						Enable 2FA
-					</Button>
-				</CardBody>
-			</Card>
-
-			{/* Password Management */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon={IconType.Lock} size={18} />
-						Password Management
-					</CardTitle>
-				</CardHeader>
-				<CardBody className="space-y-4">
-					<Alert variant="info">
-						<Icon icon={IconType.Info} size={18} />
-						Password management features are coming soon.
-					</Alert>
-					<Button variant="primary" disabled>
-						Change Password
-					</Button>
-				</CardBody>
-			</Card>
-
-			{/* Connected Applications */}
-			<Card>
-				<CardHeader>
-					<CardTitle className="flex items-center gap-2">
-						<Icon icon={IconType.Flash} size={18} />
-						Connected Applications
-					</CardTitle>
-				</CardHeader>
-				<CardBody className="space-y-4">
-					<Alert variant="info">
-						<Icon icon={IconType.Info} size={18} />
-						No connected applications yet. Connect apps to enhance your Nube Auth experience.
-					</Alert>
-				</CardBody>
-			</Card>
+				))}
+			</ListCard>
 		</div>
 	);
 }

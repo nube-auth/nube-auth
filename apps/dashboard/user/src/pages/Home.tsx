@@ -1,88 +1,73 @@
-import { Card, CardBody, Heading, Icon, IconType, type IconTypeName, Spinner, Text } from "@nube-auth/components";
+import { Card, Icon, IconType, type IconTypeName } from "@nube-auth/components";
 import { Link } from "react-router-dom";
-import { useMe } from "../hooks/api";
+import { useConnections, useSubscriptions } from "../api";
+import { PageTitle } from "../components/Section";
+import { useMe, useSessions } from "../hooks/api";
 
-interface NavCardProps {
-	to: string;
-	icon: IconTypeName;
-	title: string;
-	description: string;
-}
-
-function NavCard({ to, icon, title, description }: NavCardProps) {
+function NavCard({ to, icon, title, detail }: { to: string; icon: IconTypeName; title: string; detail: string }) {
 	return (
-		<Link to={to} className="block group no-underline">
-			<Card className="h-full transition-colors hover:border-primary/50 cursor-pointer">
-				<CardBody className="py-6 px-6 flex flex-col gap-2">
-					<div className="flex items-center gap-3 mb-1">
-						<div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
-							<Icon icon={icon} size={18} className="text-primary" />
-						</div>
-						<Heading level={3} size="sm" className="font-semibold m-0">
-							{title}
-						</Heading>
-					</div>
-					<Text className="text-muted text-sm leading-relaxed">{description}</Text>
-					<div className="flex items-center gap-1 mt-1 text-primary text-sm font-medium">
-						<span>Go to {title}</span>
-						<Icon icon={IconType.ArrowRight} size={14} />
-					</div>
-				</CardBody>
+		<Link to={to} className="group rounded-xl text-foreground no-underline">
+			<Card className="flex h-full items-center gap-3.5 p-5 transition-shadow group-hover:ring-(--card-hover-border)">
+				<span className="grid size-10 shrink-0 place-items-center rounded-md bg-(--info-bg) text-(--info-text)">
+					<Icon icon={icon} size={20} />
+				</span>
+				<span className="min-w-0 flex-1">
+					<span className="block font-semibold">{title}</span>
+					<span className="block text-sm text-muted">{detail}</span>
+				</span>
+				<Icon icon={IconType.ArrowRight} size={16} className="text-muted" />
 			</Card>
 		</Link>
 	);
 }
 
-export function HomePage() {
-	const { user, isLoading } = useMe();
+/** "3 devices", or a plain sentence while the number is not known. */
+const count = (n: number | undefined, one: string, many: string, unknown: string) =>
+	n === undefined ? unknown : `${n} ${n === 1 ? one : many}`;
 
-	const firstName = user?.name?.split(" ")[0] ?? "there";
+export function HomePage() {
+	const { user } = useMe();
+	const { sessions, isLoading, error } = useSessions();
+	const subscriptions = useSubscriptions();
+	const connections = useConnections();
+	const running = subscriptions.data?.subscriptions.filter((sub) => !sub.endedAt).length;
+	const devices = isLoading || error ? undefined : sessions.length;
 
 	return (
-		<div className="flex flex-col gap-8 max-w-3xl">
-			{/* Greeting */}
-			<div>
-				{isLoading ? (
-					<div className="flex items-center gap-3">
-						<Spinner className="w-5 h-5" />
-						<Text className="text-muted">Loading...</Text>
-					</div>
-				) : (
-					<>
-						<Heading level={1} size="lg" className="font-bold">
-							Welcome back, {firstName}
-						</Heading>
-						{user?.email && <Text className="text-muted mt-1">{user.email}</Text>}
-					</>
-				)}
-				<Text className="text-muted mt-2">Manage your account, sessions, and security settings.</Text>
-			</div>
-
-			{/* Navigation cards */}
-			<div>
-				<Heading level={2} size="sm" className="font-semibold mb-3 text-muted uppercase tracking-wide text-xs">
-					Your Account
-				</Heading>
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-					<NavCard
-						to="/profile"
-						icon={IconType.User}
-						title="Profile"
-						description="View and update your personal information and display name."
-					/>
-					<NavCard
-						to="/sessions"
-						icon={IconType.Key}
-						title="Sessions"
-						description="See where you're logged in and revoke active sessions."
-					/>
-					<NavCard
-						to="/security"
-						icon={IconType.Shield}
-						title="Security"
-						description="Manage two-factor authentication and connected accounts."
-					/>
-				</div>
+		<div className="flex flex-col gap-6">
+			<PageTitle title={user?.name ? `Hello, ${user.name.split(" ")[0]}` : "Your account"}>
+				One account for every app that uses Nube Auth.
+			</PageTitle>
+			<div className="grid gap-4 sm:grid-cols-2">
+				<NavCard
+					to="/profile"
+					icon={IconType.User}
+					title="Profile"
+					detail={user?.email ?? "Your name and email"}
+				/>
+				<NavCard
+					to="/subscriptions"
+					icon={IconType.CreditCard}
+					title="Subscriptions"
+					detail={count(running, "subscription", "subscriptions", "What you pay for")}
+				/>
+				<NavCard
+					to="/sessions"
+					icon={IconType.Computer}
+					title="Sessions"
+					detail={count(devices, "open session", "open sessions", "Where you are signed in")}
+				/>
+				<NavCard
+					to="/security"
+					icon={IconType.Shield}
+					title="Security"
+					detail={count(
+						connections.data?.apps.length,
+						"connected app",
+						"connected apps",
+						"Your apps and sign-in",
+					)}
+				/>
 			</div>
 		</div>
 	);
