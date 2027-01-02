@@ -30,7 +30,7 @@ jobs:
           POSTGRES_USER: nube
           POSTGRES_PASSWORD: nube
           POSTGRES_DB: nube_test
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 12
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 12
         ports: ["15432:5432"]
       redis:
         image: redis:7-alpine

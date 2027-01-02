@@ -31,7 +31,8 @@ services:
     ports: ["127.0.0.1:5432:5432"]
     volumes: [postgres:/var/lib/postgresql/data]
     healthcheck:
-      test: pg_isready -U nube -d nube_auth
+      # Over TCP: while it sets itself up, Postgres already answers on its socket, then restarts.
+      test: pg_isready -h 127.0.0.1 -U nube -d nube_auth
       interval: 5s
       retries: 12
     restart: unless-stopped
