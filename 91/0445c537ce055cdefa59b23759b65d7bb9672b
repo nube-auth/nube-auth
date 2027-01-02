@@ -1,0 +1,48 @@
+apps/dashboard/docs/integration/browser-extension.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 34,171
+apps/dashboard/docs/authentication/oauth-providers.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 15
+  s_2bbd77f4d930f6::t_83ceacfb224552 38
+apps/dashboard/docs/licensing/plans.md
+  s_2bbd77f4d930f6::t_83ceacfb224552 28
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 106
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10,110
+apps/dashboard/docs/integration/quickstart.md
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 184
+  s_2bbd77f4d930f6::t_c65683e8712e9f 19,100,194
+apps/dashboard/docs/authentication/magic-links.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 8
+apps/dashboard/docs/licensing/overview.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 67
+  s_2bbd77f4d930f6::t_bcbe1480dfac38 92
+apps/dashboard/docs/getting-started/installation.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10
+apps/dashboard/docs/sessions/token-refresh.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 10
+apps/dashboard/docs/api/rest.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 31
+apps/dashboard/docs/getting-started/configuration.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 33,37,43-44
+apps/dashboard/docs/getting-started/quickstart.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 13
+apps/dashboard/docs/dashboards/admin-dashboard.md
+  s_2bbd77f4d930f6::t_44cd29a5b579a8 33,35,37,44-46,48,52,56,58,60-62,68,70,72,74-78,82,84-85,89,91-92,109,117,119,121,123,125,134,173,175,179-184,186
+apps/dashboard/docs/index.md
+  s_2bbd77f4d930f6::t_c65683e8712e9f 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "910445c537ce055cdefa59b23759b65d7bb9672b",
+  "prompts": {},
+  "sessions": {
+    "s_2bbd77f4d930f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8982885-bc48-4c5d-b82f-4a5846247864",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Devendra Pratap <dps.manit@gmail.com>"
+    }
+  }
+}
