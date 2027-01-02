@@ -5,7 +5,7 @@
 [![Security Rating](https://img.shields.io/badge/Security-A%2B%20(94%2F100)-brightgreen)](./docs/security/README.md)
 [![Build Status](https://img.shields.io/badge/Build-Passing-success)]()
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)]()
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-blue)](https://www.typescriptlang.org/)
 
 Nube Auth is a comprehensive authentication and licensing platform that provides secure user management, OAuth integration, session handling, and subscription licensing out of the box.
 
@@ -14,7 +14,7 @@ Nube Auth is a comprehensive authentication and licensing platform that provides
 ### 🔐 Authentication
 - **OAuth 2.0 Integration**: Google, GitHub, and custom providers
 - **Magic Link Authentication**: Passwordless email-based login
-- **Session Management**: Secure, Redis-backed sessions (365 days for users, 2 hours + 15-min inactivity for admins)
+- **Session Management**: Sessions you can end at once, kept in the database (365 days for users, 2 hours + 15-min inactivity for admins)
 - **Multi-tenancy**: Project and app-level isolation
 - **Admin Security**: Separate session policies with enhanced timeout protection
 
@@ -27,7 +27,7 @@ Nube Auth is a comprehensive authentication and licensing platform that provides
 ### 🛡️ Security
 - **A+ Security Rating (94/100)**: Enterprise-grade security
 - **Session Hijacking Protection**: IP and User-Agent fingerprinting
-- **Rate Limiting**: Redis-based sliding window (disabled in dev mode for DX)
+- **Rate Limiting**: Per caller and per app (off in development)
 - **CSRF Protection**: Token-based protection for state-changing operations
 - **Input Validation**: Comprehensive Zod schemas + JSONB validation
 - **Atomic Database Operations**: Race-condition-free JSONB updates
@@ -49,171 +49,144 @@ Nube Auth is a comprehensive authentication and licensing platform that provides
 
 ## 🏗️ Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        Frontend Layer                       │
-├──────────────┬──────────────┬──────────────┬────────────────┤
-│ Admin        │ User         │ Marketing    │ Documentation  │
-│ Dashboard    │ Dashboard    │ Website      │ Site           │
-│ (React)      │ (React)      │ (Astro)      │ (Starlight)    │
-└──────────────┴──────────────┴──────────────┴────────────────┘
-                       │                │
-                       ▼                ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Gateway Layer                          │
-├─────────────────────────────────────────────────────────────┤
-│  • Rate Limiting          • Session Management              │
-│  • CSRF Protection        • Request Routing                 │
-│  • Security Headers       • Audit Logging                   │
-└──────────────┬──────────────┬──────────────┬────────────────┘
-               │                             │
-               ▼                             ▼
-┌────────────────────────────────┐ ┌──────────────────────┐
-│        Core Service            │ │    Workers Service   │
-│  Auth · Licensing · Sessions   │ │  (Background Jobs)   │
-│  Projects · Apps · Payments    │ │                      │
-└────────────────────────────────┘ └──────────────────────┘
-                │
-                ▼
-         ┌──────────────────────────────────────────┐
-         │         Data & Cache Layer               │
-         ├──────────────────┬───────────────────────┤
-         │   PostgreSQL     │        Redis          │
-         │   (Primary DB)   │   (Cache/Sessions)    │
-         └──────────────────┴───────────────────────┘
-```
+One API that runs in two places. Pick either; the behaviour and the tests are the same.
+
+| | On Cloudflare | In Docker |
+|---|---|---|
+| API | a Worker (`apps/cf/api`) | a Node server (`apps/services/api`) |
+| Background jobs | the same Worker, with a cron trigger for retries | a separate `worker` process (BullMQ) |
+| Database | D1 | Postgres |
+| Job queue and rate limits | D1 and the rate limit binding | Redis |
+| Dashboards, home page, docs | a Worker (`apps/cf/web`) | nginx (`docker/nginx.conf.template`) |
+
+The API itself is in `apps/packages/api`. Only `src/runtime/cloudflare` and `src/runtime/node` know where
+they run: both export the same names, and the build picks one. Sessions are in the database on both.
 
 ## 🚀 Quick Start
 
-### Prerequisites
+### With Docker
 
-- **Node.js** 22+ and **pnpm** 8+
-- **Docker** and **Docker Compose** (for local development)
-- **PostgreSQL** 16+ (or use Docker)
-- **Redis** 7+ (or use Docker)
-
-### 1. Clone and Install
+You need Docker with Compose.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourorg/nube-auth.git
+git clone https://github.com/nube-auth/nube-auth.git
 cd nube-auth
-
-# Install dependencies
-pnpm install
+cp .env.example .env      # then fill in the empty secrets
+docker compose up -d --build
 ```
 
-### 2. Start Infrastructure
-
-```bash
-# Start PostgreSQL and Redis with Docker
-docker compose -f nube-scripts/deploy/docker/docker-compose.yml up -d postgres redis
-
-# Verify services are running
-docker compose -f nube-scripts/deploy/docker/docker-compose.yml ps
-```
-
-### 3. Configure Environment
-
-```bash
-# Copy environment templates
-cp .env.example .env
-cp .env.local.example .env.local
-
-# Edit .env.local with your configuration
-# Required: DATABASE_URL, REDIS_URL, SESSION_SECRET
-```
-
-### 4. Setup Database
-
-```bash
-# Run migrations
-pnpm db:migrate
-
-# (Optional) Seed with sample data
-pnpm db:seed
-```
-
-### 5. Start Development Servers
-
-```bash
-# Start all services
-pnpm dev
-
-# Or start individually:
-pnpm --filter @nube-auth/gateway dev    # API Gateway (port 3004)
-pnpm --filter @nube-auth/core dev       # Core Service (port 3003)
-pnpm --filter @nube-auth/workers dev    # Workers Service (background jobs)
-pnpm --filter @nube-auth/dashboard-admin dev  # Admin UI (port 5174)
-pnpm --filter @nube-auth/dashboard-user dev   # User UI (port 5173)
-```
-
-### 6. Access Applications
+This starts Postgres, Redis, the API, a worker and the four sites, and creates the database tables:
 
 - **Admin Dashboard**: http://localhost:5174
 - **User Dashboard**: http://localhost:5173
-- **API Gateway**: http://localhost:3004
-- **Core Service**: http://localhost:3003
+- **API**: http://localhost:8787
+- **Home page** and **docs**: http://localhost:4321 and http://localhost:4322
+
+To sign in you need either Google keys or an email API in `.env`. Without an email API no email is sent, and the
+log leaves the code out on purpose.
+
+#### Running it on a server
+
+1. Put an HTTPS proxy (Caddy, nginx, Cloudflare Tunnel) in front. The ports only listen on the machine itself.
+2. In `.env`, set `NODE_ENV=production`, the public addresses, and `CLIENT_IP_HEADER` to the header your proxy
+   always overwrites with the caller's address. Never let callers reach the API around the proxy.
+3. Set `NUBE_DOMAIN`, then run `docker compose up -d --build`. Run the same command for each new version.
+4. Back up the `postgres` volume, and keep `PAYMENT_CONFIGS_KEY` somewhere safe as well: without it the stored
+   payment and sign-in secrets cannot be read.
+
+More jobs than one worker can handle: `docker compose up -d --scale worker=3`.
+
+### On Cloudflare
+
+You need Node.js 24 and pnpm 12. To run it on your machine:
+
+```bash
+pnpm install
+cp apps/cf/api/.dev.vars.example apps/cf/api/.dev.vars      # then fill in the empty values
+pnpm --filter @nube-auth/cf-api db:migrate:local
+pnpm dev:cf               # the API, on http://localhost:8787
+pnpm dev:admin            # the admin dashboard, on http://localhost:5174
+```
+
+`apps/cf/api/cloudflare.config.ts` and `apps/cf/web/cloudflare.config.ts` describe what is deployed.
 
 ## 📦 Monorepo Structure
 
 ```
 nube-auth/
 ├── apps/
-│   ├── gateway/          # API Gateway (Hono)
-│   ├── core/             # Core Service (Hono)
-│   ├── dashboard/
-│   │   ├── admin/        # Admin Dashboard (React + Vite)
-│   │   ├── user/         # User Dashboard (React + Vite)
-│   │   ├── home/         # Marketing Site (Astro)
-│   │   └── docs/         # Documentation (Starlight)
-├── packages/
-│   ├── db/               # Database (Drizzle ORM + PostgreSQL)
-│   ├── cache/            # Cache Layer (Redis)
-│   ├── auth/             # Authentication Logic
-│   ├── client/           # TypeScript SDK
-│   ├── react/            # React Hooks & Components
-│   └── shared/           # Shared Utilities
-├── docs/
-│   ├── security/         # Security Documentation
-│   └── guides/           # Development Guides
-└── nube-scripts/       # Deployment configs, scripts, docs, Dockerfiles, docker-compose
+│   ├── cf/
+│   │   ├── api/          # The API as a Worker: config, D1 migrations
+│   │   └── web/          # The four sites as one Worker
+│   ├── services/
+│   │   └── api/          # The API on Node: server, worker, Postgres migrations
+│   ├── packages/
+│   │   ├── api/          # The API itself, and the tests both versions must pass
+│   │   ├── auth/         # Google and GitHub sign-in, session tokens
+│   │   ├── client/       # TypeScript SDK
+│   │   ├── react/        # React hooks
+│   │   ├── components/   # Shared UI components
+│   │   └── shared/       # Shared utilities
+│   └── dashboard/
+│       ├── admin/        # Admin dashboard (React + Vite)
+│       ├── user/         # User dashboard (React + Vite)
+│       ├── home/         # Home page (Astro)
+│       └── docs/         # Documentation (VitePress)
+├── docker/               # nginx config for the sites
+├── Dockerfile
+└── docker-compose.yml
 ```
 
 ## 🛠️ Development
 
-### Available Scripts
+To work on the Node version without rebuilding images:
 
 ```bash
-# Development
-pnpm dev                  # Start all services
-pnpm dev:gateway          # Start API Gateway only
-pnpm dev:core             # Start Core Service only
-pnpm dev:admin            # Start Admin Dashboard only
-
-# Building
-pnpm build                # Build all packages
-pnpm build:packages       # Build shared packages only
-pnpm build:apps           # Build applications only
-
-# Database
-pnpm db:migrate           # Run migrations
-pnpm db:push              # Push schema changes
-pnpm db:studio            # Open Drizzle Studio
-
-# Testing
-pnpm test                 # Run all tests
-pnpm test:unit            # Unit tests only
-pnpm test:e2e             # E2E tests only
-
-# Linting & Formatting
-pnpm lint                 # Lint all packages
-pnpm lint:fix             # Fix linting issues
-pnpm format               # Format code with Prettier
-
-# Type Checking
-pnpm typecheck            # Type check all packages
+pnpm install
+docker compose up -d postgres redis
+pnpm --filter @nube-auth/api-node db:migrate
+pnpm dev:api              # the API
+pnpm dev:worker           # background jobs
 ```
+
+### Scripts
+
+```bash
+pnpm dev:api              # The API on Node
+pnpm dev:worker           # The worker on Node
+pnpm dev:cf               # The API on Cloudflare's local runtime
+pnpm dev:admin            # Admin dashboard (also dev:user, dev:home, dev:docs)
+pnpm build                # Build everything
+pnpm check                # Lint and format check (check:fix to fix)
+pnpm typecheck            # Type check everything
+pnpm test                 # Every test, on both versions
+```
+
+### Changing the database
+
+Both databases have the same tables. Change `schema.ts` in `apps/packages/api/src/runtime/node` and in
+`runtime/cloudflare`, then make both migrations. A test fails when the two differ.
+
+```bash
+pnpm --filter @nube-auth/api-node db:generate
+pnpm --filter @nube-auth/cf-api db:generate
+```
+
+### Tests
+
+The tests in `apps/packages/api/test` run on both versions. For Node they need a Postgres and a Redis, which they
+empty every time:
+
+```bash
+docker run --rm -d --name nube-test-postgres -p 15432:5432 \
+  -e POSTGRES_USER=nube -e POSTGRES_PASSWORD=nube -e POSTGRES_DB=nube_test postgres:17-alpine
+docker run --rm -d --name nube-test-redis -p 16379:6379 redis:7-alpine
+
+pnpm --filter @nube-auth/api-node test     # Postgres and Redis
+pnpm --filter @nube-auth/cf-api test       # Cloudflare, needs neither
+```
+
+`TEST_DATABASE_URL` and `TEST_REDIS_URL` point them at other ones. The database name must end in `_test`.
 
 ### Tech Stack
 
@@ -226,44 +199,26 @@ pnpm typecheck            # Type check all packages
 
 **Backend**
 - Hono (lightweight web framework)
-- Drizzle ORM + PostgreSQL
-- Redis for caching and sessions
+- Drizzle ORM, on Postgres or D1
+- BullMQ and Redis for background jobs in Docker
 - Zod for validation
 - Pino for structured logging
 
 **Build & Tooling**
 - Turborepo for monorepo management
 - pnpm workspaces
-- TypeScript 5.9
+- TypeScript 7
 - Biome for linting/formatting
 - Vite for frontend builds
 
 **Infrastructure**
-- Docker & Docker Compose
-- PostgreSQL 16 (primary database)
-- Redis 7 (cache and sessions)
-- Vercel (deployment)
+- Cloudflare Workers and D1, or
+- Docker with Postgres 17, Redis 7 and nginx
 
 ## 📚 Documentation
 
-### Getting Started
-- **[Setup Guide](./SETUP.md)** - Complete installation and development setup
-- **[Deployment Guide](./docs/DEPLOYMENT.md)** - Railway + Vercel deployment
-- **[Stage and prod builds](./docs/BUILD_STAGE_AND_PROD.md)** - GitHub Actions image build and Railway publish
-
-### Core Documentation
-- **[Architecture](./docs/ARCHITECTURE.md)** - System design, ID management, security patterns
-- **[Product Spec](./docs/PRODUCT_SPEC.md)** - Complete product specification
-- **[Payments](./docs/PAYMENTS.md)** - Payment integration and subscription management
 - **[Dodo Payments setup](./docs/DODO_PAYMENTS_SETUP.md)** - API key permissions and provider configuration
-- **[JSONB Patterns](./docs/JSONB.md)** - Atomic database update patterns
-- **[Security](./docs/ADMIN_SESSION_SECURITY.md)** - Admin session security
-- **[Dashboard Guide](./docs/DASHBOARDS_COMPLETE_GUIDE.md)** - Admin and user dashboard reference
-- **[Browser Extension Integration](./docs/BROWSER_EXTENSION_INTEGRATION.md)** - SDK usage in extensions
-
-### API References
-- **[Admin API](./docs/ADMIN_API_QUICK_REFERENCE.md)** - Admin endpoints reference
-- **[Payment System Design](./docs/PAYMENT_SYSTEM_DESIGN.md)** - Complete payment architecture
+- **Product documentation**: https://docs.nubeauth.com (source in `apps/dashboard/docs`)
 
 ## 🔒 Security
 
@@ -274,7 +229,7 @@ Nube Auth has achieved an **A+ security rating (94/100)** through comprehensive 
 ✅ **Cryptographically Secure Sessions** - 256-bit tokens using crypto.randomBytes  
 ✅ **Session Hijacking Protection** - IP and User-Agent fingerprinting  
 ✅ **Admin Route Security** - Blocks Postman/curl, requires browser context  
-✅ **Rate Limiting** - Redis-based sliding window (auth: 10/5min, API: 100/min)  
+✅ **Rate Limiting** - auth: 10 per 5 minutes, API: 100 per minute  
 ✅ **CSRF Protection** - Token-based for all state-changing operations  
 ✅ **Input Validation** - 15+ Zod schemas for all endpoints  
 ✅ **SQL Injection Protection** - Drizzle ORM with no raw SQL  

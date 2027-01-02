@@ -5,15 +5,15 @@
 	"description": "The Nube Auth API on Node, with Postgres and Redis",
 	"type": "module",
 	"scripts": {
-		"dev": "tsx watch --env-file-if-exists=.env src/server.ts",
-		"dev:worker": "tsx watch --env-file-if-exists=.env src/worker.ts",
+		"dev": "tsx watch --env-file-if-exists=../../../.env src/server.ts",
+		"dev:worker": "tsx watch --env-file-if-exists=../../../.env src/worker.ts",
 		"build": "tsdown",
 		"start": "node dist/server.js",
 		"start:worker": "node dist/worker.js",
 		"typecheck": "tsc --noEmit -p .",
 		"test": "vp test run",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "tsx --env-file-if-exists=.env src/migrate.ts"
+		"db:migrate": "tsx --env-file-if-exists=../../../.env src/migrate.ts"
 	},
 	"dependencies": {
 		"@hono/node-server": "^2.2.0",

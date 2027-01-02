@@ -1,0 +1,16 @@
+.git
+.claude
+.env
+.env.*
+**/.dev.vars*
+**/node_modules
+**/dist
+**/.turbo
+**/.astro
+**/.vitepress/cache
+**/.cloudflare
+apps/cf/web/site
+graphify-out
+nube-scripts
+nube-templates
+docker-compose.yml

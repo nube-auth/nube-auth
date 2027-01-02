@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 const url = process.env["DATABASE_URL"];
 if (!url) throw new Error("Missing required environment variable: DATABASE_URL");
-const migrationsFolder = process.env["MIGRATIONS_DIR"] ?? fileURLToPath(new URL("../migrations", import.meta.url));
+const migrationsFolder = fileURLToPath(new URL("../migrations", import.meta.url));
 
 /** Any number, the same everywhere: two releases starting together take turns. */
 const LOCK = 7_301_946;

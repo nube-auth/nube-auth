@@ -8,7 +8,7 @@ import { closeQueues } from "@nube-auth/api/runtime/node/jobs.ts";
 import { closeRedis } from "@nube-auth/api/runtime/node/redis.ts";
 import { onShutdown } from "./shutdown.ts";
 
-const port = Number(process.env["PORT"] ?? 8080);
+const port = Number(process.env["PORT"] ?? 8787);
 const server = serve({ fetch: app.fetch, port }, () => console.log(JSON.stringify({ msg: "api listening", port })));
 
 onShutdown(async () => {

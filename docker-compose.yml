@@ -1,0 +1,97 @@
+# All of Nube Auth on one machine:
+#   cp .env.example .env    then fill in the secrets
+#   docker compose up -d --build
+#
+# Ports open on this machine only. On a server, put an HTTPS proxy in front and read
+# "Running it on a server" in README.md.
+
+name: nube-auth
+
+x-api: &api
+  build:
+    context: .
+    target: api
+  image: nube-auth-api
+  env_file: .env
+  environment:
+    PORT: 8787
+    DATABASE_URL: postgres://nube:${POSTGRES_PASSWORD}@postgres:5432/nube_auth
+    REDIS_URL: redis://redis:6379
+  # The API and the worker take up to 25 seconds to finish what is under way.
+  stop_grace_period: 30s
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: nube
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: nube_auth
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U nube -d nube_auth
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Queued jobs live here: keep them over a restart, and never drop them to free memory.
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: redis-cli ping
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    command: node dist/migrate.js
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *api
+    ports: ["127.0.0.1:8787:8787"]
+    depends_on: &ready
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: wget -qO /dev/null http://127.0.0.1:8787/ready
+      interval: 10s
+      start_period: 20s
+
+  # More at once: docker compose up -d --scale worker=3
+  worker:
+    <<: *api
+    command: node dist/worker.js
+    depends_on: *ready
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        NUBE_DOMAIN: ${NUBE_DOMAIN:-nubeauth.com}
+    image: nube-auth-web
+    environment:
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL}
+      HOME_URL: ${HOME_URL:-http://localhost:4321}
+      DOCS_URL: ${DOCS_URL:-http://localhost:4322}
+      ENV_TAG: ${ENV_TAG:-}
+      COOKIE_NAMESPACE: ${COOKIE_NAMESPACE:-}
+    ports:
+      - "127.0.0.1:5174:5174" # admin dashboard
+      - "127.0.0.1:5173:5173" # user dashboard
+      - "127.0.0.1:4321:4321" # home page
+      - "127.0.0.1:4322:4322" # docs
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  redis:
