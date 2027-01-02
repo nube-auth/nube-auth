@@ -52,7 +52,7 @@ function ApiKeys({ projectId, appId }: { projectId: string; appId: string }) {
 	const path = `/v1/admin/projects/${projectId}/apps/${appId}`;
 	const failed = (error: Error) => showToast(error.message, "error");
 	const reveal = useMutation({
-		mutationFn: (key: Key) => fetchAPI<Keys>(`${path}/api-keys`).then((keys) => keys[key]),
+		mutationFn: (key: Key) => fetchAPI<Keys>(`${path}/api-keys/${key}`).then((keys) => keys[key]),
 		onSuccess: (value, key) => setShown((before) => ({ ...before, [key]: value })),
 		onError: failed,
 	});

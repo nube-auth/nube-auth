@@ -10,7 +10,10 @@ import {
 } from "@nube-auth/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import config from "../config";
+import { ApiError } from "../lib/api-error";
 import { pingpong } from "../lib/pingpong";
+import { ME_KEY, noteRequest, signedOut } from "../lib/session";
+import { askForCode } from "../lib/two-factor";
 import type {
 	App,
 	CreateAppRequest,
@@ -52,10 +55,19 @@ export async function fetchAPI<T>(path: string, options?: RequestInit, schema?: 
 		headers,
 	});
 
+	if (response.status === 401) {
+		signedOut();
+		throw new ApiError("You are signed out", 401);
+	}
+	noteRequest();
 	if (!response.ok()) {
 		// The API answers errors with { error: "..." }; some routes use { message: "..." }.
 		const error = response.data ?? {};
-		throw new Error(error.message || error.error || "Request failed");
+		// It wants a two-factor code first. With one, the same request goes through.
+		if (error.code === "TWO_FACTOR_CODE" || error.code === "TWO_FACTOR_SETUP") {
+			if (await askForCode(error.code === "TWO_FACTOR_SETUP")) return fetchAPI(path, options, schema);
+		}
+		throw new ApiError(error.message || error.error || "Request failed", response.status);
 	}
 
 	const json = response.data;
@@ -88,11 +100,15 @@ export interface AdminUser {
 	primary_email?: string;
 	/** Whether this API has the payment test page (ENABLE_PAYMENT_PLAYGROUND). */
 	paymentPlayground?: boolean;
+	/** Whether codes from an authenticator app are on. */
+	twoFactor?: boolean;
+	/** When the session ends: at endsAt, or after idleSeconds without a request. */
+	session: { endsAt: number; idleSeconds: number };
 }
 
 export function useMe() {
 	return useQuery<AdminUser | null>({
-		queryKey: ["admin", "me"],
+		queryKey: ME_KEY,
 		queryFn: async () => {
 			const response = await fetch(`${GATEWAY_URL}/v1/admin/me`, {
 				credentials: "include",
@@ -100,7 +116,10 @@ export function useMe() {
 			});
 			if (response.status === 401) return null;
 			if (!response.ok) throw new Error("Could not check the admin session");
-			return (await response.json()) as AdminUser;
+			noteRequest();
+			const { session, ...user } = await response.json();
+			// From seconds, so that a wrong clock on this computer does not matter.
+			return { ...user, session: { ...session, endsAt: Date.now() + session.endsInSeconds * 1000 } } as AdminUser;
 		},
 		retry: false,
 		refetchOnWindowFocus: false,
@@ -505,32 +524,15 @@ export function useInviteTeamMember(projectId: string) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: async (data: { email: string; role?: string }) => {
-			return fetchAPI<
-				| {
-						type: "member";
-						id: number;
-						userId: string;
-						email: string;
-						name: string | null;
-						role: string;
-						createdAt: number;
-				  }
-				| {
-						type: "invitation";
-						id: string;
-						email: string;
-						role: string;
-						status: string;
-						createdAt: number;
-						expiresAt: number;
-				  }
-			>(`/v1/admin/projects/${projectId}/members`, {
-				method: "POST",
-				body: JSON.stringify(data),
-			});
+			return fetchAPI<{ id: string; email: string; role: string; expiresAt: string }>(
+				`/v1/admin/projects/${projectId}/members`,
+				{
+					method: "POST",
+					body: JSON.stringify(data),
+				},
+			);
 		},
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["project-members", projectId] });
 			queryClient.invalidateQueries({ queryKey: ["project-invitations", projectId] });
 		},
 	});
@@ -668,24 +670,6 @@ export function useAvailablePaymentProviders() {
 			return data;
 		},
 		enabled: true,
-		staleTime: 5 * 60 * 1000,
-		refetchOnWindowFocus: false,
-	});
-}
-
-/**
- * Get selected payment provider for an app
- */
-export function useSelectedPaymentProvider(projectId: string, appId: string) {
-	return useQuery({
-		queryKey: ["payment-providers", "selected", projectId, appId],
-		queryFn: async () => {
-			const data = await fetchAPI<{ selected: any | null }>(
-				`/v1/admin/projects/${projectId}/apps/${appId}/provider-selection`,
-			);
-			return data.selected;
-		},
-		enabled: !!projectId && !!appId,
 		staleTime: 5 * 60 * 1000,
 		refetchOnWindowFocus: false,
 	});
@@ -979,9 +963,11 @@ export interface WebhookLog {
 }
 
 interface WebhookDetail extends WebhookLog {
-	request_body: Record<string, any>;
-	request_headers: Record<string, string>;
-	signature: string;
+	/** Hidden from members, and cleared after 90 days. */
+	content: "shown" | "hidden" | "cleared";
+	request_body: Record<string, any> | null;
+	request_headers: Record<string, string> | null;
+	signature: string | null;
 	error_stack?: string;
 	processing_started_at?: string;
 	last_retry_at?: string;

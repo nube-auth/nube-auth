@@ -1,14 +1,17 @@
 import { cycleTheme, DocsLink, Spinner, ThemeToggle, Toast, useTheme } from "@nube-auth/components";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { SessionWatch } from "./components/SessionWatch";
 import { ToastProvider } from "./components/Toast";
+import { TwoFactorGate } from "./components/TwoFactor";
 import config from "./config";
 import { useLogout, useMe } from "./hooks/api";
 import { AppSidebar } from "./layouts/AppSidebar";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { TopBarPath } from "./layouts/TopBarPath";
+import { queryClient } from "./lib/session";
 import { NotFoundPage } from "./pages/NotFound";
 import { RootPage } from "./pages/Root";
 
@@ -68,8 +71,6 @@ const RefundProcessingPage = lazy(() => import("./pages/RefundProcessing"));
 const TransactionExportPage = lazy(() => import("./pages/TransactionExport"));
 const WebhookMonitoringPage = lazy(() => import("./pages/WebhookMonitoring"));
 
-const queryClient = new QueryClient();
-
 // Theme wrapper to apply theme globally to all routes
 function ThemeWrapper({ children }: { children: ReactNode }) {
 	useTheme(); // Initialize theme on document root
@@ -80,7 +81,7 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
 	const { data: user, isLoading } = useMe();
 	const { theme, setTheme } = useTheme();
 	const { mutate: logout, isPending: isLoggingOut } = useLogout();
-	const _location = useLocation();
+	const { pathname, search } = useLocation();
 
 	if (isLoading) {
 		return (
@@ -94,7 +95,7 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
 	}
 
 	if (!user) {
-		return <Navigate to="/" replace />;
+		return <Navigate to={`/login?next=${encodeURIComponent(pathname + search)}`} replace />;
 	}
 
 	const topBar = (
@@ -112,6 +113,8 @@ function ProtectedLayout({ children }: { children: ReactNode }) {
 			sidebar={<AppSidebar user={user} onLogout={logout} isLoggingOut={isLoggingOut} />}
 			topBar={topBar}
 		>
+			<SessionWatch />
+			<TwoFactorGate />
 			<Suspense fallback={<Spinner className="mx-auto my-10" />}>{children}</Suspense>
 		</DashboardLayout>
 	);

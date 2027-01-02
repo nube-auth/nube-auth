@@ -256,7 +256,8 @@ function EventDetails({ id, back }: { id: string; back: string }) {
 			<PageHeader
 				title={<span className="break-all">{event.event_type}</span>}
 				actions={
-					event.status === "failed" && (
+					event.status === "failed" &&
+					event.content === "shown" && (
 						<Button disabled={retrying === event.id} onClick={() => retry(event.id)}>
 							{retrying === event.id ? "Retrying…" : "Retry event"}
 						</Button>
@@ -290,19 +291,31 @@ function EventDetails({ id, back }: { id: string; back: string }) {
 				</Panel>
 			)}
 
-			<Panel title="Body">
-				<Code>{JSON.stringify(event.request_body, null, 2)}</Code>
-			</Panel>
+			{event.content === "shown" ? (
+				<>
+					<Panel title="Body">
+						<Code>{JSON.stringify(event.request_body, null, 2)}</Code>
+					</Panel>
 
-			<Panel title="Headers">
-				<Code>
-					{Object.entries(event.request_headers ?? {})
-						.map(([name, value]) => `${name}: ${value}`)
-						.join("\n") || "None"}
-				</Code>
-				<h3 className="mt-4 font-medium">Signature</h3>
-				<Code>{event.signature || "None"}</Code>
-			</Panel>
+					<Panel title="Headers">
+						<Code>
+							{Object.entries(event.request_headers ?? {})
+								.map(([name, value]) => `${name}: ${value}`)
+								.join("\n") || "None"}
+						</Code>
+						<h3 className="mt-4 font-medium">Signature</h3>
+						<Code>{event.signature || "None"}</Code>
+					</Panel>
+				</>
+			) : (
+				<Panel title="Content">
+					<p className="text-muted">
+						{event.content === "hidden"
+							? "It can name customers, so only owners and admins of the project see it."
+							: "Cleared, because it can name customers and the event is more than 90 days old."}
+					</p>
+				</Panel>
+			)}
 		</>
 	);
 }

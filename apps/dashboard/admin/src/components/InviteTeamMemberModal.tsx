@@ -35,11 +35,8 @@ export function InviteTeamMemberModal({ projectId, onClose }: { projectId: strin
 		invite(
 			{ email, role },
 			{
-				onSuccess: (result) => {
-					showToast(
-						result.type === "member" ? `${email} is now in the team` : `Invitation sent to ${email}`,
-						"success",
-					);
+				onSuccess: () => {
+					showToast(`Invitation sent to ${email}`, "success");
 					onClose();
 				},
 			},
@@ -55,8 +52,7 @@ export function InviteTeamMemberModal({ projectId, onClose }: { projectId: strin
 				<form onSubmit={submit}>
 					<DialogBody className="space-y-5">
 						<DialogDescription>
-							Someone with a Nube Auth account joins at once. Anyone else gets an email, and has 7 days to
-							sign in with that address.
+							They get an email, and have 7 days to sign in with that address and join.
 						</DialogDescription>
 						<Field>
 							<Label htmlFor="invite-email">Email</Label>

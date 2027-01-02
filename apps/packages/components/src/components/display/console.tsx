@@ -60,6 +60,8 @@ export interface ConsoleLandingProps {
 	subtitle: string;
 	envTag: string;
 	errorMessage?: string | null;
+	/** Why the person sees this screen, when nothing went wrong. An error takes its place. */
+	notice?: string | null;
 	busy?: boolean;
 	onSignIn: () => void;
 	termsUrl: string;
@@ -72,6 +74,7 @@ export function ConsoleLanding({
 	subtitle,
 	envTag,
 	errorMessage,
+	notice,
 	busy = false,
 	onSignIn,
 	termsUrl,
@@ -94,6 +97,10 @@ export function ConsoleLanding({
 						<Alert variant="danger" role="alert" className="mt-5 py-2.5 text-left text-sm">
 							<Icon icon={IconType.AlertCircle} size={16} />
 							<span>{errorMessage}</span>
+						</Alert>
+					) : notice ? (
+						<Alert variant="info" role="status" className="mt-5 py-2.5 text-left text-sm">
+							<span>{notice}</span>
 						</Alert>
 					) : null}
 					<Button variant="outline" size="lg" className="mt-6 w-full" onClick={onSignIn} disabled={busy}>
