@@ -65,9 +65,12 @@ export function PlanPrices({
 	const update = useUpdateV2Price(appId, plan.planId);
 	const [editing, setEditing] = useState<V2Price | null>(null);
 	const [toggling, setToggling] = useState<V2Price | null>(null);
+	const [showArchived, setShowArchived] = useState(false);
 
 	const failed = (error: unknown) => showToast(error instanceof Error ? error.message : "That did not work", "error");
 	const prices = query.data?.prices;
+	const archived = (prices ?? []).filter((price) => !price.isActive);
+	const shown = [...(prices ?? []).filter((price) => price.isActive), ...(showArchived ? archived : [])];
 
 	return (
 		<>
@@ -75,9 +78,12 @@ export function PlanPrices({
 				<PageLoader />
 			) : !prices ? (
 				<LoadFailed onRetry={query.refetch}>The prices of {plan.name} did not load.</LoadFailed>
-			) : prices.length === 0 ? (
+			) : shown.length === 0 ? (
 				<Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-					<p className="text-muted">No prices yet, so people cannot buy this plan.</p>
+					<p className="text-muted">
+						{archived.length > 0 ? "All prices are archived" : "No prices yet"}, so people cannot buy this
+						plan.
+					</p>
 					<Button variant="outline" size="sm" onClick={() => onAddingChange(true)}>
 						Add a price
 					</Button>
@@ -94,7 +100,7 @@ export function PlanPrices({
 						</tr>
 					</TableHeader>
 					<TableBody>
-						{prices.map((price) => (
+						{shown.map((price) => (
 							<DataTableRow key={price.priceId}>
 								<TableCell className="w-full">
 									<div className="flex flex-wrap items-center gap-2">
@@ -159,6 +165,18 @@ export function PlanPrices({
 						))}
 					</TableBody>
 				</DataTable>
+			)}
+			{archived.length > 0 && (
+				<Button
+					variant="plain"
+					size="sm"
+					className="self-start text-muted"
+					aria-expanded={showArchived}
+					onClick={() => setShowArchived(!showArchived)}
+				>
+					{showArchived ? "Hide" : "Show"} {archived.length} archived{" "}
+					{archived.length === 1 ? "price" : "prices"}
+				</Button>
 			)}
 
 			{(adding || editing) && (
