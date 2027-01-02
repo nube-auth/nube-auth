@@ -25,6 +25,7 @@ interface AppSidebarProps {
 		name?: string;
 		email?: string;
 		primary_email?: string;
+		paymentPlayground?: boolean;
 	};
 	onLogout: () => void;
 	isLoggingOut: boolean;
@@ -73,6 +74,7 @@ export function AppSidebar({ user, onLogout, isLoggingOut }: AppSidebarProps) {
 							projectId={projectId}
 							appId={appId}
 							isLinkActive={isLinkActive}
+							paymentPlayground={user.paymentPlayground}
 						/>
 					</SidebarList>
 				</SidebarMenu>
@@ -125,11 +127,13 @@ function Navigation({
 	projectId,
 	appId,
 	isLinkActive,
+	paymentPlayground,
 }: {
 	location: ReturnType<typeof useLocation>;
 	projectId?: string;
 	appId?: string;
 	isLinkActive: (path: string) => boolean;
+	paymentPlayground?: boolean;
 }) {
 	// Determine which items to show based on context
 	let items: Array<{ to: string; label: string; icon: (typeof IconType)[keyof typeof IconType] }> = [];
@@ -142,7 +146,7 @@ function Navigation({
 		{ to: "/webhooks", label: "Webhooks", icon: IconType.CloudUpload },
 		{ to: "/refunds", label: "Refunds", icon: IconType.ReturnRequest },
 		{ to: "/export", label: "Export", icon: IconType.FileExport },
-		{ to: "/playground/payments", label: "Playground", icon: IconType.TestTube },
+		...(paymentPlayground ? [{ to: "/playground/payments", label: "Playground", icon: IconType.TestTube }] : []),
 	];
 
 	// Project context navigation items

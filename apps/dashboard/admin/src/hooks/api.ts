@@ -92,6 +92,8 @@ export interface AdminUser {
 	email?: string;
 	name?: string;
 	primary_email?: string;
+	/** Whether this API has the payment test page (ENABLE_PAYMENT_PLAYGROUND). */
+	paymentPlayground?: boolean;
 }
 
 export function useMe() {
